@@ -1,0 +1,44 @@
+<%# A material list: its name and what one build takes. No prices, no "for": those come on the request and the order. %>
+<%- include('partials/page-header', {
+  crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Material lists', href: '/material-lists' }, list ? list.name : 'New'],
+  heading: list ? `Edit ${list.name}` : 'New material list',
+  sub: 'The materials for a single build. When it is used, the quantities are multiplied by how many are being built.',
+}) %>
+
+<form method="post" action="<%= list ? `/material-lists/${list.id}` : '/material-lists' %>" novalidate
+      x-data="purchaseOrderForm(<%= JSON.stringify({ rows, items }) %>)">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <section class="card mb-4">
+    <div class="card-body d-grid gap-3">
+      <div class="jt-fields">
+        <%- include('partials/field', { name: 'name', label: 'Name', value: values.name, error: errors.name, attrs: 'maxlength="80" required', hint: 'e.g. New tipper body, Semi-trailer 3 axles' }) %>
+        <%- include('partials/field', { name: 'description', label: 'Description', value: values.description, error: errors.description, attrs: 'maxlength="255"', hint: 'Optional. e.g. 6 m, 5 mm floor, 4 mm sides' }) %>
+      </div>
+    </div>
+  </section>
+
+  <section class="card mb-4">
+    <div class="card-header"><h2 class="h6 mb-0">Materials for one build</h2></div>
+    <div class="card-body d-grid gap-3">
+      <%- include('purchasing/views/lines', { errors, jobs: [], canAddItems, prices: false, forField: false }) %>
+    </div>
+  </section>
+
+  <div class="jt-savebar">
+    <span class="jt-savebar-note"><i class="bi bi-list-check"></i>Requests made from it copy its lines; changing it later doesn’t change them.</span>
+    <div class="jt-savebar-actions">
+      <a class="btn btn-outline-secondary" href="/material-lists">Cancel</a>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg"></i><%= list ? 'Save changes' : 'Save list' %></button>
+    </div>
+  </div>
+</form>
+
+<% if (list) { %>
+  <form method="post" action="/material-lists/<%= list.id %>/delete" class="mt-4" x-data @submit="if (!confirm(<%= JSON.stringify(`Delete the material list “${list.name}”?`) %>)) $event.preventDefault()">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i>Delete this list</button>
+  </form>
+<% } %>
+
+<% if (canAddItems) { %><%- include('purchasing/views/quick-add-item', { categories }) %><% } %>

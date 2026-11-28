@@ -35,7 +35,7 @@ export const nav = [
       { label: 'Issue materials', href: '/stores/issue', icon: 'box-seam', permission: ['stores.issue', 'inventory.manage'], ready: true },
       { label: 'Inventory', href: '/inventory', icon: 'stack', permission: ['inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve'], ready: true },
       // Purchasing: Requests · Orders · Received (goods received, with the gate's At the gate tab) on one page.
-      { label: 'Purchasing', href: '/purchasing', icon: 'cart', permission: MENU_PURCHASING, match: ['/purchase-requests', '/purchase-orders', '/goods-received'], ready: true },
+      { label: 'Purchasing', href: '/purchasing', icon: 'cart', permission: MENU_PURCHASING, match: ['/purchase-requests', '/purchase-orders', '/goods-received', '/material-lists'], ready: true },
       // The gate's part of Received, for a guard who has no other part of Purchasing.
       { label: 'Goods received', href: '/goods-received/gate', icon: 'box-arrow-in-down', permission: 'goods.gate', unless: MENU_PURCHASING, ready: true },
       { label: 'Suppliers', href: '/suppliers', icon: 'building', permission: ['purchasing.manage', 'purchasing.approve'], ready: true },

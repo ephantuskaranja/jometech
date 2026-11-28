@@ -5,6 +5,33 @@
   sub: 'What is needed, how many, and what it is for. Stores order it once it is approved.',
 }) %>
 
+<%# Start from a material list: fills the lines below for that many builds (a GET, so it can't lose a saved request). %>
+<% if (!request && materialLists.length) { %>
+  <form method="get" action="/purchase-requests/new" class="card mb-4">
+    <div class="card-body d-flex flex-wrap align-items-end gap-3">
+      <% if (job) { %><input type="hidden" name="job" value="<%= job %>"><% } %>
+      <div class="flex-grow-1" style="min-width: 14rem">
+        <label class="form-label" for="from-list">Start from a material list</label>
+        <select class="form-select" id="from-list" name="list" required>
+          <option value="">Choose a list</option>
+          <% materialLists.forEach((m) => { %><option value="<%= m.id %>"<%= from?.id === m.id ? ' selected' : '' %>><%= m.name %><%= m.description ? ` · ${m.description}` : '' %></option><% }) %>
+        </select>
+      </div>
+      <div style="width: 7rem">
+        <label class="form-label" for="from-times">How many</label>
+        <input class="form-control text-end jt-num" id="from-times" name="times" type="number" min="1" max="50" step="1" value="<%= from?.times ?? 1 %>" required>
+      </div>
+      <button class="btn btn-outline-primary" type="submit"><i class="bi bi-list-check"></i>Fill in the materials</button>
+    </div>
+    <% if (from) { %>
+      <div class="card-footer small text-body-secondary">
+        <i class="bi bi-check2-circle text-success"></i> Filled in from <strong><%= from.name %></strong> × <%= from.times %>. Check the lines and change what this build needs differently.
+        <% if (from.skipped) { %><span class="d-block text-warning-emphasis"><%= from.skipped %> item<%= from.skipped === 1 ? ' is' : 's are' %> no longer in use and left out.</span><% } %>
+      </div>
+    <% } %>
+  </form>
+<% } %>
+
 <form method="post" action="<%= request ? `/purchase-requests/${request.id}` : '/purchase-requests' %>" novalidate
       x-data="purchaseOrderForm(<%= JSON.stringify({ rows, items }) %>)">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">

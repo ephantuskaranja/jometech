@@ -1,0 +1,97 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { canAny } from '../../core/auth.js';
+import { check, httpError, optionalText } from '../../core/validate.js';
+import * as orders from './service.js';
+import * as lists from './material-lists.js';
+import { readLines, blankRow, rowsOf } from './lines.js';
+import { listCategories } from '../items/service.js';
+
+// Material lists (Purchasing → Requests → Material lists): what one build takes, to fill a purchase request.
+
+export const router = Router();
+const view = canAny('purchasing.request', 'purchasing.manage', 'purchasing.approve');
+const keep = canAny('purchasing.manage', 'purchasing.approve');
+
+const schema = z.object({
+  name: z.string().trim().min(2, 'Give it a name, e.g. New tipper body').max(80, 'Keep the name to 80 characters'),
+  description: optionalText(255),
+});
+
+async function loadList(req) {
+  const id = Number(req.params.id);
+  const list = Number.isInteger(id) ? await lists.getList(id) : null;
+  if (!list) throw httpError(404, 'That material list doesn’t exist.');
+  return list;
+}
+
+async function renderForm(req, res, { status = 200, list = null, values, rows = [], errors = {} }) {
+  const canAddItems = req.user.can('purchasing.manage') || req.user.can('inventory.manage');
+  res.status(status).render('purchasing/views/material-list-form', {
+    title: list ? `Edit ${list.name}` : 'New material list',
+    list, values, errors, canAddItems,
+    rows: rows.length ? rows : [blankRow()],
+    items: await orders.itemOptions(),
+    categories: canAddItems ? await listCategories() : [],
+  });
+}
+
+async function validate(body) {
+  const { data, errors } = check(schema, body);
+  const { rows, lines, error } = await readLines(body, { prices: false });
+  const all = { ...errors, ...(error ? { lines: error } : {}) };
+  if (data) data.lines = lines;
+  return { data, rows, errors: all };
+}
+
+router.get('/material-lists', view, async (req, res) => {
+  res.render('purchasing/views/material-lists', {
+    title: 'Material lists',
+    list: await lists.listLists(),
+    canKeep: req.user.can('purchasing.manage') || req.user.can('purchasing.approve'),
+    canAsk: req.user.can('purchasing.request') || req.user.can('purchasing.manage'),
+  });
+});
+
+router.get('/material-lists/new', keep, (req, res) => renderForm(req, res, { values: { name: '', description: '' } }));
+
+router.post('/material-lists', keep, async (req, res) => {
+  const values = { name: '', description: '', ...req.body };
+  const { data, rows, errors } = await validate(req.body);
+  if (Object.keys(errors).length) return renderForm(req, res, { status: 422, values, rows, errors });
+  try {
+    await lists.createList(data, req);
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    return renderForm(req, res, { status: 422, values, rows, errors: { name: err.message } });
+  }
+  req.session.flash = { type: 'success', text: `Material list “${data.name}” saved. Use it on Ask for materials.` };
+  res.redirect('/material-lists');
+});
+
+router.get('/material-lists/:id/edit', keep, async (req, res) => {
+  const list = await loadList(req);
+  await renderForm(req, res, { list, values: { name: list.name, description: list.description ?? '' }, rows: rowsOf(list.lines) });
+});
+
+router.post('/material-lists/:id', keep, async (req, res) => {
+  const list = await loadList(req);
+  const values = { name: '', description: '', ...req.body };
+  const { data, rows, errors } = await validate(req.body);
+  if (Object.keys(errors).length) return renderForm(req, res, { status: 422, list, values, rows, errors });
+  try {
+    await lists.updateList(list.id, data, req);
+  } catch (err) {
+    if (err.status !== 409) throw err;
+    return renderForm(req, res, { status: 422, list, values, rows, errors: { name: err.message } });
+  }
+  req.session.flash = { type: 'success', text: `Saved changes to “${data.name}”.` };
+  res.redirect('/material-lists');
+});
+
+router.post('/material-lists/:id/delete', keep, async (req, res) => {
+  const list = await loadList(req);
+  await lists.deleteList(list.id, req);
+  req.session.flash = { type: 'warning', text: `Material list “${list.name}” deleted. Requests already made from it keep their lines.` };
+  res.redirect('/material-lists');
+});

@@ -8,6 +8,7 @@ import * as orders from './service.js';
 import * as requests from './requests.js';
 import { readLines, blankRow, rowsOf } from './lines.js';
 import { listCategories } from '../items/service.js';
+import * as materialLists from './material-lists.js';
 
 // Purchase requests: the workshop asks for materials, a manager approves, stores order them.
 
@@ -34,7 +35,7 @@ async function loadRequest(req) {
   return request;
 }
 
-async function renderForm(req, res, { status = 200, request = null, values, rows = [], errors = {} }) {
+async function renderForm(req, res, { status = 200, request = null, values, rows = [], errors = {}, from = null }) {
   const canAddItems = req.user.can('purchasing.manage') || req.user.can('inventory.manage');
   res.status(status).render('purchasing/views/request-form', {
     title: request ? `Edit ${request.number}` : 'Ask for materials',
@@ -45,6 +46,9 @@ async function renderForm(req, res, { status = 200, request = null, values, rows
     categories: canAddItems ? await listCategories() : [],
     willApprove: req.user.can('purchasing.approve'),
     today: localDay(),
+    // A new request can start from a material list (× how many builds).
+    materialLists: request ? [] : await materialLists.listLists(),
+    from, job: String(req.query.job ?? '').slice(0, 30),
   });
 }
 
@@ -79,8 +83,19 @@ router.get('/purchase-requests/new', ask, async (req, res) => {
   if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
   // From a job's page: the job is filled in as what it's for.
   const job = req.query.job ? (await orders.jobOptions(req.user.sites.map((s) => s.id))).find((j) => j.number === req.query.job) : null;
-  const rows = job ? [{ ...blankRow(), for: `${job.number} ${job.customer_name}` }] : [];
-  await renderForm(req, res, { values: { needed_by: '', notes: '' }, rows });
+  const forText = job ? `${job.number} ${job.customer_name}` : '';
+  let rows = job ? [{ ...blankRow(), for: forText }] : [];
+  // From a material list: its lines for that many builds, all "for" the job when there is one.
+  let from = null;
+  if (req.query.list) {
+    const list = await materialLists.getList(Number(req.query.list));
+    if (!list) throw httpError(404, 'That material list doesn’t exist.');
+    const times = Number(req.query.times ?? 1);
+    if (!Number.isInteger(times) || times < 1 || times > materialLists.MAX_TIMES) throw httpError(400, `How many builds? A whole number from 1 to ${materialLists.MAX_TIMES}.`);
+    rows = rowsOf(materialLists.multiplied(list, times)).map((r) => ({ ...r, for: forText }));
+    from = { id: list.id, name: list.name, times, skipped: list.lines.length - rows.length };
+  }
+  await renderForm(req, res, { values: { needed_by: '', notes: from ? `From material list: ${from.name} × ${from.times}` : '' }, rows, from });
 });
 
 router.post('/purchase-requests', ask, async (req, res) => {
