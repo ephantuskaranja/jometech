@@ -69,7 +69,7 @@ export const nav = [
       { label: 'Job types & steps', href: '/admin/job-types', icon: 'list-check', permission: 'system.settings', ready: true },
       { label: 'Quality checklist', href: '/admin/qc-checklist', icon: 'clipboard-check', permission: 'system.settings', ready: true },
       { label: 'Closed days', href: '/admin/closed-days', icon: 'calendar-x', permission: 'system.settings', ready: true },
-      { label: 'Pricing', href: '/admin/pricing', icon: 'tags', permission: 'system.settings', ready: true },
+      { label: 'Settings', href: '/admin/settings', icon: 'sliders', permission: 'system.settings', ready: true },
       { label: 'Import data', href: '/admin/import', icon: 'file-earmark-arrow-up', sysadminOnly: true, ready: true },
       { label: 'Backups', href: '/admin/backups', icon: 'database-check', sysadminOnly: true, ready: true },
     ],

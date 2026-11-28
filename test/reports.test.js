@@ -5,7 +5,7 @@ import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
 import { periodOf } from '../src/modules/reports/service.js';
-import { makeUser, loginAs, cleanup } from './helpers.js';
+import { makeUser, loginAs, cleanup, useEnquiries } from './helpers.js';
 
 const app = createApp();
 let admin, manager, supervisor, storekeeper, hq, siteB, done, late, bolt, issueId;
@@ -13,6 +13,7 @@ let admin, manager, supervisor, storekeeper, hq, siteB, done, late, bolt, issueI
 const daysAgo = (n) => localDay(new Date(Date.now() - n * 86_400_000));
 
 before(async () => {
+  await useEnquiries(); // Enquiries are off by default (System → Settings)
   hq = await db('sites').where({ code: 'HQ' }).first();
   siteB = await db('sites').where({ code: 'SITEB' }).first();
   admin = await loginAs(app, await makeUser(85, ['admin']));

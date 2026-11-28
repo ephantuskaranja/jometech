@@ -1,3 +1,4 @@
+import { switchedOffPermissions } from './settings.js';
 import { randomInt } from 'node:crypto';
 import argon2 from 'argon2';
 import { db } from './db.js';
@@ -60,6 +61,8 @@ export async function loadUser(id) {
       .distinct('permissions.key')).map((p) => p.key),
   );
 
+  const off = new Set(await switchedOffPermissions());
+
   const sites = roles.some((r) => r.all_sites)
     ? await db('sites').where({ is_active: true }).orderBy('name').select('id', 'code', 'name')
     : await db('sites')
@@ -79,7 +82,8 @@ export async function loadUser(id) {
     sites,
     // Gate and Reception: choose a site when logging in, then keep it until logout.
     siteAtLogin: roles.some((r) => r.site_at_login),
-    can: (permission) => isAdmin || permissions.has(permission),
+    // A part of the app switched off in System → Settings (e.g. Enquiries): nobody, admins included.
+    can: (permission) => !off.has(permission) && (isAdmin || permissions.has(permission)),
   };
 }
 

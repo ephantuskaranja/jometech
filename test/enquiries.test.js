@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
-import { makeUser, loginAs, csrfFrom, cleanup } from './helpers.js';
+import { makeUser, loginAs, csrfFrom, cleanup, useEnquiries } from './helpers.js';
 
 const app = createApp();
 let sales, supervisor, customer, vehicle;
 
 before(async () => {
+  await useEnquiries(); // Enquiries are off by default (System → Settings)
   sales = await loginAs(app, await makeUser(91, ['sales']));
   supervisor = await loginAs(app, await makeUser(92, ['supervisor']));
   const csrf = csrfFrom((await sales.get('/customers/new')).text);

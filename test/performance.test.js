@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
-import { makeUser, loginAs, cleanup } from './helpers.js';
+import { makeUser, loginAs, cleanup, useEnquiries } from './helpers.js';
 
 // Keeps pages light: each main page may run at most this many database queries
 // (for a manager, who sees the most). If a change goes over, make the page do less
@@ -29,6 +29,7 @@ let queries = 0;
 const countQuery = () => { queries += 1; };
 
 before(async () => {
+  await useEnquiries(); // Enquiries are off by default (System → Settings)
   agent = await loginAs(app, await makeUser(39, ['manager']));
   db.on('query', countQuery);
 });

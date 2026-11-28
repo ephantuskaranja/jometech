@@ -163,16 +163,22 @@ router.get('/api/pricing-guide', seeCosts, async (req, res) => {
   res.json(await guide({ jobTypeId, q: String(req.query.q ?? '').slice(0, 80), siteIds: req.user.sites.map((s) => s.id) }));
 });
 
-router.get('/admin/pricing', can('system.settings'), async (req, res) => {
-  res.render('costing/views/pricing', { title: 'Pricing', values: { target_margin: await getSetting('costing.target_margin') }, errors: {} });
+// System → Settings (was Pricing): the target margin for pricing advice, and parts of the app switched on
+// or off (Enquiries: off until Jome-Tech is ready for them, client meeting 2026-11-29).
+const settingsValues = async () => ({ target_margin: await getSetting('costing.target_margin'), use_enquiries: (await getSetting('features.enquiries')) ? '1' : '' });
+
+router.get(['/admin/settings', '/admin/pricing'], can('system.settings'), async (req, res) => {
+  res.render('costing/views/pricing', { title: 'Settings', values: await settingsValues(), errors: {} });
 });
 
-router.post('/admin/pricing', can('system.settings'), async (req, res) => {
+router.post(['/admin/settings', '/admin/pricing'], can('system.settings'), async (req, res) => {
   const margin = Number(String(req.body.target_margin ?? '').replace('%', '').trim());
   if (!Number.isFinite(margin) || margin < 0 || margin > 90 || String(req.body.target_margin ?? '').trim() === '') {
-    return res.status(422).render('costing/views/pricing', { title: 'Pricing', values: req.body, errors: { target_margin: 'Use a margin from 0 to 90%' } });
+    return res.status(422).render('costing/views/pricing', { title: 'Settings', values: req.body, errors: { target_margin: 'Use a margin from 0 to 90%' } });
   }
   await setSetting('costing.target_margin', Math.round(margin * 10) / 10, req);
-  req.session.flash = { type: 'success', text: `Target margin set to ${Math.round(margin * 10) / 10}%. Pricing advice on proformas uses it now.` };
-  res.redirect('/admin/pricing');
+  const enquiriesOn = ['1', 'on'].includes(req.body.use_enquiries);
+  await setSetting('features.enquiries', enquiriesOn ? 1 : 0, req);
+  req.session.flash = { type: 'success', text: `Settings saved. Target margin ${Math.round(margin * 10) / 10}%; Enquiries ${enquiriesOn ? 'in use' : 'hidden'}.` };
+  res.redirect('/admin/settings');
 });

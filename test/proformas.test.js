@@ -4,7 +4,7 @@ import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
 import { config } from '../src/config.js';
-import { makeUser, loginAs, csrfFrom, cleanup } from './helpers.js';
+import { makeUser, loginAs, csrfFrom, cleanup, useEnquiries } from './helpers.js';
 
 const app = createApp();
 let sales, supervisor, customer, other, vehicle;
@@ -12,6 +12,7 @@ let sales, supervisor, customer, other, vehicle;
 const fresh = !(await db('number_sequences').where({ seq_key: 'PF' }).first());
 
 before(async () => {
+  await useEnquiries(); // Enquiries are off by default (System → Settings)
   sales = await loginAs(app, await makeUser(93, ['sales']));
   supervisor = await loginAs(app, await makeUser(94, ['supervisor']));
   const csrf = csrfFrom((await sales.get('/customers/new')).text);
@@ -192,4 +193,44 @@ test('declined needs a reason and closes the enquiry as lost; revising it reopen
   assert.equal(res.status, 302);
   e = await db('enquiries').where({ id: enquiry.id }).first();
   assert.equal(e.status, 'open', 'live again while the new price is worked out');
+});
+
+test('a proforma to a new customer (no enquiry): they are added only when they accept, or matched by phone', async () => {
+  // Name and phone are needed.
+  let res = await post('/proformas', { customer_mode: 'new', prospect_name: '', prospect_phone: '', proforma_date: localDay(), line_description: ['Tipper body'], line_price: ['900000'] });
+  assert.equal(res.status, 422);
+  assert.match(res.text, /Type their name/);
+  assert.match(res.text, /Type their phone number/);
+
+  res = await post('/proformas', { customer_mode: 'new', prospect_name: 'Kamau Transporters', prospect_phone: '0700 000 805', proforma_date: localDay(),
+    line_description: ['18 m³ tipper body on an FVZ'], line_price: ['1,250,000'] });
+  assert.equal(res.status, 302, res.text.slice(0, 400));
+  const id = idOf(res.headers.location);
+  let p = await db('proformas').where({ id }).first();
+  assert.equal(p.customer_id, null);
+  assert.equal(p.prospect_name, 'Kamau Transporters');
+  assert.equal(p.prospect_phone, '+254700000805');
+  assert.equal(await db('customers').where({ phone: '+254700000805' }).first('id'), undefined, 'not a customer yet');
+  assert.match((await sales.get(`/proformas/${id}`)).text, /Kamau Transporters[\s\S]{0,300}prospect: becomes a customer when they accept/);
+  assert.match((await sales.get(`/proformas/${id}/print`)).text, /Kamau Transporters/);
+  assert.match((await sales.get(`/proformas/${id}/edit`)).text, /value="Kamau Transporters"/, 'edits as a new customer');
+
+  await post(`/proformas/${id}/send`, {});
+  await post(`/proformas/${id}/accept`, {});
+  const added = await db('customers').where({ phone: '+254700000805' }).first();
+  assert.ok(added, 'added on accepting');
+  assert.equal(added.name, 'Kamau Transporters');
+  p = await db('proformas').where({ id }).first();
+  assert.equal(p.customer_id, added.id);
+
+  // Someone already a customer (same phone) is matched, not added twice.
+  res = await post('/proformas', { customer_mode: 'new', prospect_name: 'Kamau T. (again)', prospect_phone: '0700000805', proforma_date: localDay(), line_description: ['Dropside'], line_price: ['500000'] });
+  const again = idOf(res.headers.location);
+  await post(`/proformas/${again}/send`, {});
+  await post(`/proformas/${again}/accept`, {});
+  assert.equal(await db('customers').where({ phone: '+254700000805' }).count({ n: '*' }).first().then((r) => Number(r.n)), 1);
+  assert.equal((await db('proformas').where({ id: again }).first()).customer_id, added.id);
+
+  // No "Vehicle (if not registered)" box: the lines describe the vehicle.
+  assert.doesNotMatch((await sales.get('/proformas/new')).text, /Vehicle \(if not registered\)/);
 });

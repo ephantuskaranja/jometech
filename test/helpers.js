@@ -5,11 +5,20 @@ import { db } from '../src/core/db.js';
 import { sessionStore } from '../src/core/session.js';
 import { createUser } from '../src/modules/users/service.js';
 import { removeFile } from '../src/core/storage.js';
+import { clearSettingsCache } from '../src/core/settings.js';
 
 export const PASSWORD = 'workshop-test-1';
 
 // Counter values before this test file ran (restored in cleanup).
 const counters = await db('number_sequences').select('seq_key', 'period', 'counter');
+// The Enquiries switch (System → Settings) before this test file ran (restored in cleanup).
+const enquiriesSetting = await db('settings').where({ key: 'features.enquiries' }).first('value');
+
+/** Switches Enquiries on (off by default) for a test file that uses them; cleanup puts it back. */
+export async function useEnquiries(on = true) {
+  await db('settings').insert({ key: 'features.enquiries', value: on ? '1' : '0' }).onConflict('key').merge();
+  clearSettingsCache();
+}
 
 /** Creates a test user at HQ (or the sites in extra.siteIds); returns the phone number as typed (07…). */
 export async function makeUser(phoneSuffix, roles, extra = {}) {
@@ -126,6 +135,9 @@ export async function cleanup() {
   await db('audit_log').where({ entity: 'user' }).whereIn('entity_id', ids).delete();
   await db('users').whereIn('id', ids).delete();
   await db('sites').whereIn('code', ['TSTATT', 'TSTAT2']).delete(); // the attendance tests' own sites
+  if (enquiriesSetting) await db('settings').where({ key: 'features.enquiries' }).update({ value: enquiriesSetting.value });
+  else await db('settings').where({ key: 'features.enquiries' }).delete();
+  clearSettingsCache();
   await sessionStore.close();
   await db.destroy();
 }

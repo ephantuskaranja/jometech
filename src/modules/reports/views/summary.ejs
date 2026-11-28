@@ -304,6 +304,8 @@
   <% } %>
 </section>
 
+<%# Only while Enquiries are in use (System → Settings). %>
+<% if (useEnquiries) { %>
 <section class="card mb-3 jt-report-section">
   <% const enq = front.enquiries; %>
   <%- head('New enquiries', enq.count, `${enq.won} won · ${enq.lost} lost in the period`) %>
@@ -326,6 +328,7 @@
     </table></div>
   <% } %>
 </section>
+<% } %>
 
 <h2 class="h5 mt-4 mb-3">Money</h2>
 

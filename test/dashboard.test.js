@@ -1,12 +1,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
-import { makeUser, loginAs, cleanup } from './helpers.js';
+import { makeUser, loginAs, cleanup, useEnquiries } from './helpers.js';
 
 const app = createApp();
 const as = {};
 
 before(async () => {
+  await useEnquiries(); // Enquiries are off by default (System → Settings)
   as.manager = await loginAs(app, await makeUser(15, ['manager']));
   as.storekeeper = await loginAs(app, await makeUser(16, ['storekeeper']));
   as.sales = await loginAs(app, await makeUser(17, ['sales']));

@@ -7,6 +7,7 @@ import { httpError } from '../../core/validate.js';
 import { localDay } from '../../core/dates.js';
 import { vehicleLabel } from '../../core/vehicle-format.js';
 import { makeCustomer } from '../enquiries/service.js';
+import { createCustomer } from '../customers/service.js';
 
 // Proforma invoices: what the customer is offered, at what price (VAT included).
 //
@@ -56,12 +57,21 @@ async function checkJob(trx, input, selfId = null) {
 async function checkLinks(trx, input, selfId = null) {
   if (input.for_job_id) await checkJob(trx, input, selfId);
   if (!input.customer_id) {
+    input.vehicle_id = null;
+    // A new customer typed on the proforma (no enquiry): their name and phone wait on it until they accept.
+    if (input.prospect_name || input.prospect_phone) {
+      if (!input.prospect_name) throw err(422, 'Type the new customer’s name', 'prospect_name');
+      if (!input.prospect_phone) throw err(422, 'Type their phone number: they are added as a customer from it when they accept', 'prospect_phone');
+      return;
+    }
+    // An enquiry's caller who isn't a customer yet.
     const e = input.enquiry_id ? await trx('enquiries').where({ id: input.enquiry_id }).first('customer_id', 'caller_phone') : null;
     if (!e || e.customer_id) throw err(422, 'Choose the customer', 'customer_id');
     if (!e.caller_phone) throw err(422, 'Add the caller’s phone number on the enquiry first: they are added as a customer from it when they accept.', 'customer_id');
-    input.vehicle_id = null;
     return;
   }
+  input.prospect_name = null;
+  input.prospect_phone = null;
   if (!(await trx('customers').where({ id: input.customer_id }).first('id'))) throw err(422, 'That customer no longer exists.', 'customer_id');
   if (input.vehicle_id) {
     const v = await trx('vehicles').where({ id: input.vehicle_id }).first('customer_id');
@@ -70,7 +80,7 @@ async function checkLinks(trx, input, selfId = null) {
   if (input.enquiry_id && !(await trx('enquiries').where({ id: input.enquiry_id }).first('id'))) throw err(422, 'That enquiry no longer exists.', 'enquiry_id');
 }
 
-const FIELDS = ['enquiry_id', 'for_job_id', 'customer_id', 'vehicle_id', 'vehicle_description', 'proforma_date', 'notes'];
+const FIELDS = ['enquiry_id', 'for_job_id', 'customer_id', 'prospect_name', 'prospect_phone', 'vehicle_id', 'vehicle_description', 'proforma_date', 'notes'];
 const pick = (input) => Object.fromEntries(FIELDS.map((k) => [k, input[k] ?? null]));
 const totalOf = (lines) => Math.round(lines.reduce((sum, l) => sum + l.amount, 0) * 100) / 100;
 
@@ -164,10 +174,18 @@ async function attachToJob(trx, p, actor) {
 export async function closeProforma(id, { status, reason = null }, actor) {
   // Accepted by a prospect: only now do they become a customer (found by phone, or added), and the
   // proforma, its other versions and the enquiry are theirs.
-  const before = await db('proformas').where({ id }).first('status', 'customer_id', 'enquiry_id');
-  if (status === 'accepted' && before?.status === 'sent' && !before.customer_id && before.enquiry_id) {
-    const e = await db('enquiries').where({ id: before.enquiry_id }).first('customer_id');
-    if (!e?.customer_id) await makeCustomer(before.enquiry_id, actor);
+  const before = await db('proformas').where({ id }).first('status', 'customer_id', 'enquiry_id', 'base_no', 'prospect_name', 'prospect_phone');
+  if (status === 'accepted' && before?.status === 'sent' && !before.customer_id) {
+    if (before.prospect_phone) {
+      // A new customer typed on the proforma: found by phone, or added now; all its versions become theirs.
+      const found = await db('customers').where({ phone: before.prospect_phone, is_stock: false }).first('id');
+      const customer = found ?? await createCustomer({ name: before.prospect_name, phone: before.prospect_phone, category: 'individual' }, actor);
+      await db('proformas').where({ base_no: before.base_no }).whereNull('customer_id').update({ customer_id: customer.id });
+      if (before.enquiry_id) await db('enquiries').where({ id: before.enquiry_id }).whereNull('customer_id').update({ customer_id: customer.id });
+    } else if (before.enquiry_id) {
+      const e = await db('enquiries').where({ id: before.enquiry_id }).first('customer_id');
+      if (!e?.customer_id) await makeCustomer(before.enquiry_id, actor);
+    }
   }
   await db.transaction(async (trx) => {
     const p = await trx('proformas').where({ id }).forUpdate().first();
@@ -222,7 +240,7 @@ export async function getProforma(id) {
     .leftJoin('jobs as fj', 'fj.id', 'p.for_job_id')
     .where('p.id', id)
     // A prospect (no customer yet): the enquiry caller's name and phone.
-    .first('p.*', db.raw('COALESCE(c.name, e.caller_name) as customer_name'), 'c.number as customer_number', db.raw('COALESCE(c.phone, e.caller_phone) as customer_phone'), 'c.town as customer_town',
+    .first('p.*', db.raw('COALESCE(c.name, p.prospect_name, e.caller_name) as customer_name'), 'c.number as customer_number', db.raw('COALESCE(c.phone, p.prospect_phone, e.caller_phone) as customer_phone'), 'c.town as customer_town',
       'c.address as customer_address', 'c.kra_pin as customer_pin', 'v.reg_no', 'v.chassis_no', 'v.temp_tag', 'v.make', 'v.model',
       'e.number as enquiry_number', 'u.name as created_name', 'r.number as replaced_by_number', 'fj.number as for_job_number');
   if (!p) return null;
@@ -245,11 +263,11 @@ export async function listProformas({ tab = 'sent', q = '' } = {}) {
     .leftJoin('users as u', 'u.id', 'p.created_by')
     .limit(200)
     .select('p.id', 'p.number', 'p.status', 'p.total', 'p.proforma_date', 'p.sent_at', 'p.closed_at', 'p.declined_reason', 'p.vehicle_description',
-      db.raw('COALESCE(c.name, e.caller_name) as customer_name'), db.raw('p.customer_id IS NULL as is_prospect'), 'u.name as created_name',
+      db.raw('COALESCE(c.name, p.prospect_name, e.caller_name) as customer_name'), db.raw('p.customer_id IS NULL as is_prospect'), 'u.name as created_name',
       db('proforma_lines').where('proforma_id', db.ref('p.id')).orderBy('sort_order').limit(1).select('description').as('first_line'));
   const term = q.trim();
   if (term) {
-    query.where((w) => w.where('p.number', 'like', `${term}%`).orWhere('c.name', 'like', `%${term}%`).orWhere('e.caller_name', 'like', `%${term}%`)
+    query.where((w) => w.where('p.number', 'like', `${term}%`).orWhere('c.name', 'like', `%${term}%`).orWhere('e.caller_name', 'like', `%${term}%`).orWhere('p.prospect_name', 'like', `%${term}%`)
       .orWhereExists(db('proforma_lines as l').whereRaw('l.proforma_id = p.id').where('l.description', 'like', `%${term}%`)));
   } else {
     tabFilter(query, tab);

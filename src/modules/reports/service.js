@@ -190,7 +190,7 @@ async function frontOffice(p, siteId) {
   const proformas = (column, where) => atSite(inPeriod(db('proformas as pf'), `pf.${column}`, p), 'pf.site_id', siteId)
     .modify(where).leftJoin('customers as c', 'c.id', 'pf.customer_id').leftJoin('enquiries as e', 'e.id', 'pf.enquiry_id') // a prospect: no customer yet
     .orderBy(`pf.${column}`)
-    .select('pf.id', 'pf.number', 'pf.total', `pf.${column} as at`, db.raw('COALESCE(c.name, e.caller_name) as customer_name'));
+    .select('pf.id', 'pf.number', 'pf.total', `pf.${column} as at`, db.raw('COALESCE(c.name, pf.prospect_name, e.caller_name) as customer_name'));
   const sent = await proformas('sent_at', () => {});
   const accepted = await proformas('closed_at', (q) => q.where('pf.status', 'accepted'));
   const declined = await proformas('closed_at', (q) => q.where('pf.status', 'declined'));

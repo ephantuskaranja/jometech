@@ -3,11 +3,14 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
-import { makeUser, loginAs, cleanup } from './helpers.js';
+import { makeUser, loginAs, cleanup, useEnquiries } from './helpers.js';
 
 const app = createApp();
 let admin;
-before(async () => { admin = await loginAs(app, await makeUser(64, ['admin'])); });
+before(async () => {
+  await useEnquiries(); // Enquiries are off by default (System → Settings)
+  admin = await loginAs(app, await makeUser(64, ['admin']));
+});
 after(cleanup);
 
 const note = (html) => /class="jt-sort-note[^"]*"><i class="bi bi-sort-down"><\/i> ([^<]+)</.exec(html)?.[1];

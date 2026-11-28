@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { canAny } from '../../core/auth.js';
 import { history } from '../../core/audit.js';
 import { isDay, localDay } from '../../core/dates.js';
-import { check, httpError, optionalId, optionalText } from '../../core/validate.js';
+import { check, httpError, optionalId, optionalPhone, optionalText } from '../../core/validate.js';
 import { config } from '../../config.js';
 import { readLines } from '../../core/price-lines.js';
 import { fileTitle } from '../../core/file-title.js';
@@ -22,6 +22,10 @@ const manage = canAny('quotations.manage');
 const proformaSchema = z.object({
   // Empty for a prospect (an enquiry's caller, not a customer yet): checked in the service.
   customer_id: optionalId(),
+  // "New customer" (no enquiry): who it's for; they are added as a customer only when they accept.
+  customer_mode: z.enum(['existing', 'new']).catch('existing'),
+  prospect_name: optionalText(150),
+  prospect_phone: optionalPhone(),
   enquiry_id: optionalId(),
   for_job_id: optionalId(),
   vehicle_id: optionalId(),
@@ -36,8 +40,17 @@ function validate(body) {
   const { rows, lines, error } = readLines(body);
   const all = { ...errors };
   if (error) all.lines = error;
-  // A customer, unless it is for an enquiry's prospect or a job (both checked in the service).
-  if (data && !data.customer_id && !data.enquiry_id && !data.for_job_id) all.customer_id = 'Choose the customer';
+  if (data?.customer_mode === 'new' && !data.for_job_id) {
+    // Someone who isn't a customer yet: a name and a phone (to find or add them when they accept).
+    data.customer_id = null;
+    if (!data.prospect_name || data.prospect_name.length < 2) all.prospect_name = 'Type their name';
+    if (!data.prospect_phone) all.prospect_phone ??= 'Type their phone number: they are added as a customer from it when they accept';
+  } else if (data) {
+    data.prospect_name = null;
+    data.prospect_phone = null;
+    // A customer, unless it is for an enquiry's prospect or a job (both checked in the service).
+    if (!data.customer_id && !data.enquiry_id && !data.for_job_id) all.customer_id = 'Choose the customer';
+  }
   if (data) {
     data.lines = lines;
     if (!data.customer_id) data.vehicle_id = null;
@@ -45,7 +58,7 @@ function validate(body) {
   return { data, rows, errors: all };
 }
 
-const blank = () => ({ customer_id: '', enquiry_id: '', for_job_id: '', vehicle_id: '', vehicle_description: '', proforma_date: localDay(), notes: '', copied_from: '' });
+const blank = () => ({ customer_id: '', customer_mode: 'existing', prospect_name: '', prospect_phone: '', enquiry_id: '', for_job_id: '', vehicle_id: '', vehicle_description: '', proforma_date: localDay(), notes: '', copied_from: '' });
 const blankRow = () => ({ quantity: '1', unit: 'Unit', description: '', unit_price: '' });
 
 async function loadProforma(req) {
@@ -170,6 +183,7 @@ router.get('/proformas/:id/edit', manage, async (req, res) => {
   const proforma = await loadProforma(req);
   if (proforma.status !== 'draft') throw httpError(409, `${proforma.number} has been sent, so it can’t be changed. Use “Revise” to make a new version.`);
   const values = Object.fromEntries(Object.keys(blank()).map((k) => [k, proforma[k] ?? '']));
+  if (proforma.prospect_phone) values.customer_mode = 'new'; // for someone who isn't a customer yet
   const rows = proforma.lines.map((l) => ({ quantity: String(Number(l.quantity)), unit: l.unit, description: l.description, unit_price: String(Number(l.unit_price)) }));
   await renderForm(res, { proforma, values, rows });
 });

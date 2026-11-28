@@ -7,6 +7,7 @@ import { config } from '../../config.js';
 import * as reports from './service.js';
 import * as more from './more.js';
 import { METHODS as PAYMENT_METHODS } from '../invoices/service.js';
+import { getSetting } from '../../core/settings.js';
 
 // Period summary: a day or a range, one site or all. Printed from the browser, or downloaded as Excel.
 
@@ -36,13 +37,14 @@ router.get('/reports/summary', see, async (req, res) => {
     changes: reports.JOB_CHANGES,
     methods: PAYMENT_METHODS,
     s: await reports.summary(p, site?.id ?? null, today),
+    useEnquiries: Boolean(await getSetting('features.enquiries')),
   });
 });
 
 router.get('/reports/summary.xlsx', see, async (req, res) => {
   const { today, p, site } = choice(req);
   const s = await reports.summary(p, site?.id ?? null, today);
-  const book = workbook(s, { p, site, today });
+  const book = workbook(s, { p, site, today, useEnquiries: Boolean(await getSetting('features.enquiries')) });
   res.attachment(`summary-${p.from}${p.to === p.from ? '' : `-to-${p.to}`}${site ? `-${site.code}` : ''}.xlsx`);
   await book.xlsx.write(res);
   res.end();
@@ -62,7 +64,7 @@ function sheet(book, name, columns, rows) {
   return ws;
 }
 
-function workbook(s, { p, site, today }) {
+function workbook(s, { p, site, today, useEnquiries }) {
   const { jobs, stores, front, money } = s;
   const book = new ExcelJS.Workbook();
   book.creator = config.company?.name ?? 'Jome-Tech';
@@ -89,7 +91,7 @@ function workbook(s, { p, site, today }) {
     ['Proformas sent (KES)', front.proformas.sentValue],
     ['Proformas accepted', front.proformas.accepted.length],
     ['Proformas accepted (KES)', front.proformas.acceptedValue],
-    ['New enquiries', front.enquiries.count],
+    ...(useEnquiries ? [['New enquiries', front.enquiries.count]] : []),
     ['Invoiced (KES)', money.issuedValue],
     ['Payments received (KES)', money.receivedValue],
   ]);
@@ -126,8 +128,8 @@ function workbook(s, { p, site, today }) {
     ...front.proformas.declined.map((r) => ({ ...r, what: 'Declined' })),
   ].map((r) => ({ ...r, when: fmt.dateTime(r.at), total: Number(r.total) })));
   sheet(book, 'Check-ins by purpose', [['Purpose', 'purpose', 24], ['Vehicles checked in', 'n', 20]], front.byPurpose);
-  sheet(book, 'Enquiries by type', [['Enquiry type', 'kind', 24], ['New enquiries', 'n', 14]], front.enquiries.byKind);
-  sheet(book, 'Enquiries', [['Body type', 'work_type', 30], ['New enquiries', 'n', 14]], front.enquiries.byWorkType)
+  if (useEnquiries) sheet(book, 'Enquiries by type', [['Enquiry type', 'kind', 24], ['New enquiries', 'n', 14]], front.enquiries.byKind);
+  if (useEnquiries) sheet(book, 'Enquiries', [['Body type', 'work_type', 30], ['New enquiries', 'n', 14]], front.enquiries.byWorkType)
     .addRows([[], ['Won in the period', front.enquiries.won], ['Lost in the period', front.enquiries.lost]]);
   sheet(book, 'Invoices', [['Invoice', 'number'], ['Issued', 'when', 20], ['Job', 'job_number'], ['Customer', 'customer_name', 28], ['Total incl. VAT (KES)', 'total', 20, MONEY], ['Note', 'note', 12]],
     money.issued.map((i) => ({ ...i, when: fmt.dateTime(i.issued_at), total: Number(i.total), note: i.status === 'cancelled' ? 'Cancelled' : '' })));

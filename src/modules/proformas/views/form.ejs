@@ -51,25 +51,39 @@
           They become a customer only when they accept this proforma; until then they stay off the customer list.</span></div>
         <% if (errors.customer_id) { %><div class="jt-error-text"><%= errors.customer_id %></div><% } %>
         <div class="jt-fields">
-          <%- include('partials/field', { name: 'vehicle_description', label: 'Vehicle', value: values.vehicle_description, error: errors.vehicle_description, placeholder: 'e.g. Sinotruck Howo H3 6 wheeler' }) %>
           <div style="max-width: 14rem">
             <%- include('partials/field', { name: 'proforma_date', label: 'Date', type: 'date', value: values.proforma_date, error: errors.proforma_date, required: true }) %>
           </div>
         </div>
       <% } else { %>
-      <div class="jt-fields">
-        <%- include('partials/field', { name: 'customer_id', label: 'Customer', type: 'select', url: '/api/customers', required: true,
-              options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Type a name, phone or CUS number',
-              hint: 'Not found? Type the name and choose “Add new customer”.',
-              attrs: 'x-ref="customer" data-tom-create="customer" @change="customerChanged($el.value)"' }) %>
-        <div style="max-width: 14rem">
-          <%- include('partials/field', { name: 'proforma_date', label: 'Date', type: 'date', value: values.proforma_date, error: errors.proforma_date, required: true }) %>
+      <%# Existing customer, or someone who isn't one yet: they are added as a customer only when they accept (client meeting 2026-11-29). %>
+      <div x-data="{ mode: <%= JSON.stringify(values.customer_mode === 'new' ? 'new' : 'existing') %> }" class="d-grid gap-3">
+        <div class="btn-group align-self-start" role="group" aria-label="Who it is for">
+          <input type="radio" class="btn-check" name="customer_mode" id="mode-existing" value="existing" x-model="mode">
+          <label class="btn btn-outline-primary" for="mode-existing"><i class="bi bi-person-check"></i>Existing customer</label>
+          <input type="radio" class="btn-check" name="customer_mode" id="mode-new" value="new" x-model="mode">
+          <label class="btn btn-outline-primary" for="mode-new"><i class="bi bi-person-plus"></i>New customer</label>
         </div>
-      </div>
-      <div class="jt-fields">
-        <div x-show="hasCustomer && vehicles.length" x-cloak>
-          <div class="jt-field">
-            <label class="form-label" for="f-vehicle_id">Their vehicle</label>
+        <div class="jt-fields">
+          <div x-show="mode === 'existing'">
+            <%- include('partials/field', { name: 'customer_id', label: 'Customer', type: 'select', url: '/api/customers', required: true,
+                  options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Type a name, phone or CUS number',
+                  hint: 'Not found? Choose New customer above.',
+                  attrs: 'x-ref="customer" @change="customerChanged($el.value)"' }) %>
+          </div>
+          <div style="max-width: 14rem">
+            <%- include('partials/field', { name: 'proforma_date', label: 'Date', type: 'date', value: values.proforma_date, error: errors.proforma_date, required: true }) %>
+          </div>
+        </div>
+        <div class="jt-fields" x-show="mode === 'new'" x-cloak>
+          <%- include('partials/field', { name: 'prospect_name', label: 'Their name', value: values.prospect_name, error: errors.prospect_name, required: true, placeholder: 'Person or company', attrs: 'maxlength="150"' }) %>
+          <%- include('partials/field', { name: 'prospect_phone', label: 'Phone', type: 'tel', value: values.prospect_phone ? fmt.phone(values.prospect_phone) : '', error: errors.prospect_phone, required: true, placeholder: '0712 345 678',
+                hint: 'Not a customer yet: they are added (or found by this phone) only when they accept.' }) %>
+        </div>
+        <%# The vehicle is described in the lines; an existing customer's registered vehicle can be picked, which saves choosing it again for the job. %>
+        <div x-show="mode === 'existing' && hasCustomer && vehicles.length" x-cloak>
+          <div class="jt-field" style="max-width: 32rem">
+            <label class="form-label" for="f-vehicle_id">Their vehicle (optional)</label>
             <select class="form-select<%= errors.vehicle_id ? ' is-invalid' : '' %>" id="f-vehicle_id" name="vehicle_id">
               <option value="">Not one of these</option>
               <template x-for="v in vehicles" :key="v.value"><option :value="v.value" x-text="v.label" :selected="String(v.value) === <%= JSON.stringify(String(values.vehicle_id ?? '')) %>"></option></template>
@@ -77,7 +91,6 @@
             <% if (errors.vehicle_id) { %><div class="invalid-feedback d-block"><%= errors.vehicle_id %></div><% } %>
           </div>
         </div>
-        <%- include('partials/field', { name: 'vehicle_description', label: 'Vehicle (if not registered)', value: values.vehicle_description, error: errors.vehicle_description, placeholder: 'e.g. Sinotruck Howo H3 6 wheeler' }) %>
       </div>
       <% } %>
     </div>
