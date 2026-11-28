@@ -10,7 +10,7 @@
       <div class="jt-record-title">
         <h1 class="h3">Proforma <%= proforma.number %> <%- include('partials/pill', { text: st.label, tone: st.tone }) %></h1>
         <div class="jt-meta">
-          <span><i class="bi bi-person"></i><a href="/customers/<%= proforma.customer_id %>"><%= proforma.customer_name %></a></span>
+          <span><i class="bi bi-person"></i><% if (proforma.customer_id) { %><a href="/customers/<%= proforma.customer_id %>"><%= proforma.customer_name %></a><% } else { %><%= proforma.customer_name %> <span class="text-body-tertiary">(prospect)</span><% } %></span>
           <span><i class="bi bi-calendar"></i><%= fmt.date(`${proforma.proforma_date}T12:00:00Z`) %></span>
           <span><i class="bi bi-cash"></i>KES <%= fmt.money(proforma.total) %></span>
           <% if (proforma.enquiry_id) { %><span><i class="bi bi-inbox"></i><a href="/enquiries/<%= proforma.enquiry_id %>"><%= proforma.enquiry_number %></a></span><% } %>
@@ -162,12 +162,12 @@
       <div class="card-header"><h2 class="h6 mb-0">For</h2></div>
       <div class="card-body">
         <dl class="jt-kv">
-          <div><dt>Customer</dt><dd><a href="/customers/<%= proforma.customer_id %>"><%= proforma.customer_name %></a> <span class="text-body-tertiary small text-nowrap"><%= proforma.customer_number %></span></dd></div>
+          <div><dt>Customer</dt><dd><% if (proforma.customer_id) { %><a href="/customers/<%= proforma.customer_id %>"><%= proforma.customer_name %></a> <span class="text-body-tertiary small text-nowrap"><%= proforma.customer_number %></span><% } else { %><%= proforma.customer_name %><span class="d-block small text-body-secondary"><%= proforma.customer_phone ? fmt.phone(proforma.customer_phone) + ' · ' : '' %>prospect: becomes a customer when they accept</span><% } %></dd></div>
           <div><dt>KRA PIN</dt><dd class="font-monospace"><%= proforma.customer_pin ?? '—' %></dd></div>
           <div><dt>Vehicle</dt><dd><% if (proforma.vehicle_id) { %><a href="/vehicles/<%= proforma.vehicle_id %>"><%= proforma.vehicle_label %></a><% } else { %><%= proforma.vehicle_description ?? '—' %><% } %></dd></div>
           <div><dt>Prepared by</dt><dd><%= proforma.created_name ?? '—' %></dd></div>
         </dl>
-        <% if (!proforma.customer_pin) { %><div class="form-text">The paper proforma shows the customer’s KRA PIN. Add it on the <a href="/customers/<%= proforma.customer_id %>/edit">customer</a> if they need it.</div><% } %>
+        <% if (proforma.customer_id && !proforma.customer_pin) { %><div class="form-text">The paper proforma shows the customer’s KRA PIN. Add it on the <a href="/customers/<%= proforma.customer_id %>/edit">customer</a> if they need it.</div><% } %>
       </div>
     </section>
 

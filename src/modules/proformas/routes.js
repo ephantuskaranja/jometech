@@ -20,7 +20,8 @@ export const router = Router();
 const manage = canAny('quotations.manage');
 
 const proformaSchema = z.object({
-  customer_id: optionalId().refine((v) => v !== null, 'Choose the customer'),
+  // Empty for a prospect (an enquiry's caller, not a customer yet): checked in the service.
+  customer_id: optionalId(),
   enquiry_id: optionalId(),
   for_job_id: optionalId(),
   vehicle_id: optionalId(),
@@ -35,6 +36,8 @@ function validate(body) {
   const { rows, lines, error } = readLines(body);
   const all = { ...errors };
   if (error) all.lines = error;
+  // A customer, unless it is for an enquiry's prospect or a job (both checked in the service).
+  if (data && !data.customer_id && !data.enquiry_id && !data.for_job_id) all.customer_id = 'Choose the customer';
   if (data) {
     data.lines = lines;
     if (!data.customer_id) data.vehicle_id = null;
@@ -241,18 +244,14 @@ router.get('/proformas/:id/print', manage, async (req, res) => {
   });
 });
 
-// From an enquiry: a prospect becomes a customer first (a proforma is addressed to a customer).
+// From an enquiry. A prospect stays a prospect: they become a customer only when they accept the
+// proforma (sheet: no customer record for callers who never buy). Their phone is needed to add them then.
 router.post('/enquiries/:id/proforma', manage, async (req, res) => {
   const enquiry = await enquiries.getEnquiry(Number(req.params.id));
   if (!enquiry) throw httpError(404, 'That enquiry doesn’t exist.');
-  if (!enquiry.customer_id) {
-    try {
-      await enquiries.makeCustomer(enquiry.id, req);
-    } catch (err) {
-      if (err.status !== 422) throw err;
-      req.session.flash = { type: 'warning', text: err.message };
-      return res.redirect(`/enquiries/${enquiry.id}`);
-    }
+  if (!enquiry.customer_id && !enquiry.caller_phone) {
+    req.session.flash = { type: 'warning', text: 'Add the caller’s phone number first (Edit): they are added as a customer from it when they accept.' };
+    return res.redirect(`/enquiries/${enquiry.id}`);
   }
   res.redirect(`/proformas/new?enquiry=${enquiry.id}`);
 });

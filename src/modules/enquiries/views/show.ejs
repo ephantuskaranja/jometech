@@ -114,7 +114,7 @@
         <form method="post" action="/enquiries/<%= enquiry.id %>/proforma" class="card-body<%= proformas.length ? ' border-top' : '' %>">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button class="btn btn-outline-primary w-100" type="submit"><i class="bi bi-file-earmark-plus"></i><%= proformas.length ? 'Another proforma' : 'Create proforma' %></button>
-          <div class="form-text"><%= enquiry.customer_id ? 'Starts with what they asked for; you can copy an earlier proforma too.' : 'The caller is added as a customer first, because a proforma is addressed to them.' %></div>
+          <div class="form-text"><%= enquiry.customer_id ? 'Starts with what they asked for; you can copy an earlier proforma too.' : 'Addressed to the caller as a prospect: they are added as a customer only if they accept it.' %></div>
         </form>
       <% } else if (!proformas.length) { %>
         <div class="card-body small text-body-secondary">No proforma for this enquiry.</div>

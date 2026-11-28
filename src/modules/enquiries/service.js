@@ -136,6 +136,8 @@ export async function makeCustomer(id, actor) {
   const customer = existing ?? { ...(await createCustomer({ name: e.caller_name, phone: e.caller_phone, category: 'individual' }, actor)), name: e.caller_name };
   await db.transaction(async (trx) => {
     await trx('enquiries').where({ id }).update({ customer_id: customer.id });
+    // Proformas made for the prospect (no customer yet) are now theirs too.
+    await trx('proformas').where({ enquiry_id: id }).whereNull('customer_id').update({ customer_id: customer.id });
     await audit(trx, actor, {
       entity: 'enquiry', id, action: 'customer_linked',
       summary: existing ? `Linked to existing customer ${customer.name} (${customer.number})` : `Added as customer ${customer.number}`,

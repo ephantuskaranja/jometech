@@ -118,27 +118,58 @@ test('copying another proforma brings its lines and notes, for any customer', as
   assert.notEqual(copy.base_no, source.base_no);
 });
 
-test('from an enquiry: a prospect becomes a customer; sent → "Proforma sent", accepted → won', async () => {
+test('from an enquiry: a prospect gets the proforma; they become a customer only when they accept (won)', async () => {
   const csrf = csrfFrom((await sales.get('/enquiries')).text);
   await sales.post('/enquiries').type('form').send({ _csrf: csrf, caller_name: 'Wanjiru Kamau', caller_phone: '0700 000 803', kind: 'fabrication', work_type: 'Tipper', description: '18 m³ tipper body' });
   const enquiry = await db('enquiries').where({ caller_name: 'Wanjiru Kamau' }).first();
 
   let res = await post(`/enquiries/${enquiry.id}/proforma`, {});
   assert.equal(res.headers.location, `/proformas/new?enquiry=${enquiry.id}`);
-  const linked = await db('enquiries').where({ id: enquiry.id }).first();
-  assert.ok(linked.customer_id, 'added as a customer');
+  assert.equal((await db('enquiries').where({ id: enquiry.id }).first()).customer_id, null, 'still a prospect');
+  assert.equal(await db('customers').where({ phone: '+254700000803' }).first('id'), undefined, 'no customer record yet');
   const form = (await sales.get(res.headers.location)).text;
   assert.match(form, /18 m³ tipper body/, 'starts with what they asked for');
+  assert.match(form, /Wanjiru Kamau[\s\S]{0,200}\(prospect\)/, 'addressed to the prospect');
 
-  res = await post('/proformas', { enquiry_id: enquiry.id, customer_id: linked.customer_id, proforma_date: localDay(), line_description: ['18 m³ tipper body'], line_price: ['1,200,000'] });
+  res = await post('/proformas', { enquiry_id: enquiry.id, customer_id: '', proforma_date: localDay(), vehicle_description: 'New FVZ', line_description: ['18 m³ tipper body'], line_price: ['1,200,000'] });
+  assert.equal(res.status, 302, res.text.slice(0, 400));
   const id = idOf(res.headers.location);
+  assert.equal((await db('proformas').where({ id }).first()).customer_id, null);
+  assert.match((await sales.get(`/proformas/${id}`)).text, /prospect: becomes a customer when they accept/);
+  assert.match((await sales.get('/proformas?show=draft')).text, /Wanjiru Kamau <span class="text-body-tertiary small">\(prospect\)/);
+  assert.match((await sales.get(`/proformas/${id}/print`)).text, /Wanjiru Kamau/, 'the printout is addressed to them');
   await post(`/proformas/${id}/send`, {});
   assert.equal((await db('enquiries').where({ id: enquiry.id }).first()).status, 'quoted');
   assert.match((await sales.get(`/enquiries/${enquiry.id}`)).text, new RegExp(`/proformas/${id}`));
 
+  // Accepted: now they are a customer (by their phone), and the proforma and enquiry are theirs.
   await post(`/proformas/${id}/accept`, {});
-  assert.equal((await db('proformas').where({ id }).first()).status, 'accepted');
-  assert.equal((await db('enquiries').where({ id: enquiry.id }).first()).status, 'won');
+  const p = await db('proformas').where({ id }).first();
+  assert.equal(p.status, 'accepted');
+  const added = await db('customers').where({ phone: '+254700000803' }).first();
+  assert.ok(added, 'added as a customer on accepting');
+  assert.equal(added.name, 'Wanjiru Kamau');
+  assert.equal(p.customer_id, added.id);
+  const won = await db('enquiries').where({ id: enquiry.id }).first();
+  assert.equal(won.status, 'won');
+  assert.equal(won.customer_id, added.id);
+});
+
+test('a prospect who declines never becomes a customer', async () => {
+  const csrf = csrfFrom((await sales.get('/enquiries')).text);
+  await sales.post('/enquiries').type('form').send({ _csrf: csrf, caller_name: 'Otieno Prospect', caller_phone: '0700 000 804', kind: 'fabrication', work_type: 'Dropside', description: 'Dropside 20 ft' });
+  const enquiry = await db('enquiries').where({ caller_name: 'Otieno Prospect' }).first();
+
+  const res = await post('/proformas', { enquiry_id: enquiry.id, customer_id: '', proforma_date: localDay(), line_description: ['Dropside 20 ft'], line_price: ['600000'] });
+  const id = idOf(res.headers.location);
+  await post(`/proformas/${id}/send`, {});
+  await post(`/proformas/${id}/decline`, { reason: 'Went elsewhere' });
+  assert.equal((await db('proformas').where({ id }).first()).status, 'declined');
+  assert.equal((await db('enquiries').where({ id: enquiry.id }).first()).status, 'lost');
+  assert.equal(await db('customers').where({ phone: '+254700000804' }).first('id'), undefined, 'no customer record');
+  // Its revision is still for the prospect.
+  const rev = await post(`/proformas/${id}/revise`, {});
+  assert.equal((await db('proformas').where({ id: idOf(rev.headers.location) }).first()).customer_id, null);
 });
 
 test('declined needs a reason and closes the enquiry as lost; revising it reopens the enquiry', async () => {

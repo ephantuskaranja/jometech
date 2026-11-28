@@ -46,7 +46,7 @@
             <tr>
               <td><a class="jt-row-link font-monospace" href="/proformas/<%= p.id %>"><%= p.number %></a>
                 <span class="d-block mt-1"><%- include('partials/pill', { text: st.label, tone: st.tone }) %></span></td>
-              <td><%= p.customer_name %><% if (p.declined_reason) { %><span class="jt-sub"><%= p.declined_reason %></span><% } %></td>
+              <td><%= p.customer_name %><% if (p.is_prospect) { %> <span class="text-body-tertiary small">(prospect)</span><% } %><% if (p.declined_reason) { %><span class="jt-sub"><%= p.declined_reason %></span><% } %></td>
               <td><span class="jt-clamp"><%= String(p.first_line ?? '').split('\n')[0] %></span></td>
               <td class="d-none d-md-table-cell text-nowrap"><%= fmt.date(`${p.proforma_date}T12:00:00Z`) %></td>
               <td class="text-end jt-num"><%= fmt.money(p.total) %></td>

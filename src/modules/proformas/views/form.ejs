@@ -44,6 +44,18 @@
         </div>
         <div class="jt-field"><span class="form-label d-block">Vehicle</span><div><%= forJob.vehicle_label ?? forJob.vehicle_description ?? '—' %></div></div>
         <% if (errors.for_job_id) { %><div class="invalid-feedback d-block"><%= errors.for_job_id %></div><% } %>
+      <% } else if (enquiry && !enquiry.customer_id && !values.customer_id) { %>
+        <%# A prospect: the enquiry's caller, not a customer yet. They are added as a customer only when they accept. %>
+        <input type="hidden" name="customer_id" value="">
+        <div class="jt-info-box"><i class="bi bi-person"></i><span><strong><%= enquiry.caller_name %></strong><%= enquiry.caller_phone ? ` · ${fmt.phone(enquiry.caller_phone)}` : '' %> <span class="text-body-secondary">(prospect)</span>.
+          They become a customer only when they accept this proforma; until then they stay off the customer list.</span></div>
+        <% if (errors.customer_id) { %><div class="jt-error-text"><%= errors.customer_id %></div><% } %>
+        <div class="jt-fields">
+          <%- include('partials/field', { name: 'vehicle_description', label: 'Vehicle', value: values.vehicle_description, error: errors.vehicle_description, placeholder: 'e.g. Sinotruck Howo H3 6 wheeler' }) %>
+          <div style="max-width: 14rem">
+            <%- include('partials/field', { name: 'proforma_date', label: 'Date', type: 'date', value: values.proforma_date, error: errors.proforma_date, required: true }) %>
+          </div>
+        </div>
       <% } else { %>
       <div class="jt-fields">
         <%- include('partials/field', { name: 'customer_id', label: 'Customer', type: 'select', url: '/api/customers', required: true,
