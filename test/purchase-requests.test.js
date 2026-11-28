@@ -60,7 +60,7 @@ test('who can ask, and who can see requests', async () => {
   await technician.get('/purchase-requests').expect(403);
   await supervisor.get('/purchase-orders').expect(403); // asking isn't ordering
   const page = await supervisor.get('/').expect(200);
-  assert.match(page.text, /href="\/purchase-requests"/, 'the menu has Purchase requests');
+  assert.match(page.text, /class="jt-nav-link[^"]*" href="\/purchasing"/, 'the menu has Purchasing');
   assert.match(page.text, /Ask for materials/, 'a quick button on the dashboard');
 });
 

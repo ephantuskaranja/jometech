@@ -1,9 +1,10 @@
 <%- include('partials/page-header', {
-  crumb: ['Stores', 'Goods received'],
-  heading: 'Goods received',
-  sub: 'Deliveries taken into stock. The gate logs a delivery in when the truck arrives; receive it from here or from its purchase order.',
+  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, 'Received'],
+  heading: 'Purchasing',
+  sub: 'Received: deliveries taken into stock (goods received notes). The gate logs a delivery in when the truck arrives; receive it from here or from its purchase order.',
   sort: 'Newest first',
 }) %>
+<%- include('partials/purchasing-tabs', { tab: 'received' }) %>
 <%- include('stock/views/receipt-tabs', { tab: 'received', canGate, canReceipts: true, standalone: true }) %>
 
 <%# Logged in at the gate, not yet received: one GRN per arrival. A no-order arrival is linked to an order first, or closed. %>

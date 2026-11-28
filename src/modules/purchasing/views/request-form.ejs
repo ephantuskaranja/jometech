@@ -1,6 +1,6 @@
 <%# Ask stores for materials, or change a request still waiting for approval. No prices: stores add them on the order. %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Purchase requests', href: '/purchase-requests' }, request ? request.number : 'New'],
+  crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Requests', href: '/purchase-requests' }, request ? request.number : 'New'],
   heading: request ? `Edit ${request.number}` : 'Ask for materials',
   sub: 'What is needed, how many, and what it is for. Stores order it once it is approved.',
 }) %>

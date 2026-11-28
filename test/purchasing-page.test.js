@@ -1,0 +1,57 @@
+// Purchasing on one page (client meeting 2026-11-29): one menu item, tabs Requests · Orders · Received,
+// each saying what it is for. Each person sees the tabs their work needs; a guard keeps Goods received.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../src/app.js';
+import { makeUser, loginAs, cleanup } from './helpers.js';
+
+const app = createApp();
+let store, supervisor, gate, admin;
+const menuLinks = (html) => [...html.matchAll(/class="jt-nav-link[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
+const activeLink = (html) => [...html.matchAll(/class="jt-nav-link active" href="([^"]+)"/g)].map((m) => m[1]);
+const tabs = (html) => [...html.matchAll(/<nav class="nav nav-tabs jt-tabs jt-tabs-hinted[\s\S]*?<\/nav>/g)].map((m) => [...m[0].matchAll(/<span>([^<]+)<\/span>/g)].map((x) => x[1]));
+
+before(async () => {
+  store = await loginAs(app, await makeUser(61, ['storekeeper']));
+  supervisor = await loginAs(app, await makeUser(62, ['supervisor']));
+  gate = await loginAs(app, await makeUser(63, ['gate']));
+  admin = await loginAs(app, await makeUser(64, ['admin']));
+});
+after(cleanup);
+
+test('one Purchasing item in the menu, in place of Purchase requests, Purchase orders and Goods received', async () => {
+  const links = menuLinks((await store.get('/').expect(200)).text);
+  assert.ok(links.includes('/purchasing'));
+  for (const old of ['/purchase-requests', '/purchase-orders', '/goods-received', '/goods-received/gate']) assert.ok(!links.includes(old), old);
+  assert.ok(!menuLinks((await admin.get('/').expect(200)).text).includes('/goods-received/gate'), 'the gate tab is inside Purchasing for admins');
+});
+
+test('Purchasing opens the first tab each person sees; the tabs say what they are for', async () => {
+  assert.equal((await store.get('/purchasing').expect(302)).headers.location, '/purchase-requests');
+  const page = (await store.get('/purchase-orders').expect(200)).text;
+  assert.deepEqual(tabs(page), [['Requests', 'Orders', 'Received']]);
+  assert.match(page, /What the workshop needs[\s\S]*Ordered from suppliers[\s\S]*Taken into stock/);
+  assert.match(page, /<h1>Purchasing<\/h1>/);
+  assert.match(page, /href="\/purchase-orders\/new"/, 'the tab’s own button in the header');
+  assert.deepEqual(activeLink(page), ['/purchasing']);
+  for (const url of ['/purchase-requests', '/goods-received', '/goods-received/gate']) {
+    const html = (await admin.get(url).expect(200)).text;
+    assert.deepEqual(activeLink(html), ['/purchasing'], url);
+    assert.equal(tabs(html).length, 1, url);
+  }
+});
+
+test('a supervisor only asks: Purchasing is just Requests, with no tab strip', async () => {
+  assert.equal((await supervisor.get('/purchasing').expect(302)).headers.location, '/purchase-requests');
+  assert.deepEqual(tabs((await supervisor.get('/purchase-requests').expect(200)).text), []);
+});
+
+test('the gate keeps Goods received (its At the gate tab), not Purchasing', async () => {
+  const html = (await gate.get('/').expect(200)).text;
+  assert.ok(menuLinks(html).includes('/goods-received/gate'));
+  assert.ok(!menuLinks(html).includes('/purchasing'));
+  await gate.get('/purchasing').expect(403);
+  const page = (await gate.get('/goods-received/gate').expect(200)).text;
+  assert.deepEqual(activeLink(page), ['/goods-received/gate']);
+  assert.deepEqual(tabs(page), []);
+});

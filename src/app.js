@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { logger } from './core/logger.js';
 import { dbIsUp } from './core/db.js';
 import { navFor, isActive } from './core/nav.js';
-import { VIEW_CUSTOMERS } from './core/access.js';
+import { VIEW_CUSTOMERS, purchasingTabsFor } from './core/access.js';
 import { formatPhone } from './core/phone.js';
 import { fmt } from './core/format.js';
 import { sessionMiddleware, csrfProtection, generateCsrfToken } from './core/session.js';
@@ -101,7 +101,7 @@ export function createApp() {
   app.use((req, res, next) => {
     Object.assign(res.locals, {
       appName: config.appName, title: config.appName, path: req.path,
-      isActive, formatPhone, fmt, revealUrl, assetVersion, nav: [], user: null, site: null, siteLocked: false, flash: null, csrfToken: '',
+      isActive, purchasingTabsFor, formatPhone, fmt, revealUrl, assetVersion, nav: [], user: null, site: null, siteLocked: false, flash: null, csrfToken: '',
     });
     next();
   });

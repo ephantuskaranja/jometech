@@ -1,6 +1,6 @@
 <%# Write a purchase order or change a draft. Plates ask for their size; prices are optional. %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Purchase orders', href: '/purchase-orders' }, order ? order.number : 'New'],
+  crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Orders', href: '/purchase-orders' }, order ? order.number : 'New'],
   heading: order ? `Edit ${order.number}` : 'New purchase order',
   sub: 'Prices are optional and exclude VAT. They can be filled in when the goods arrive.',
 }) %>

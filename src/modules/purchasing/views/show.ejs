@@ -7,7 +7,7 @@
 %>
 <section class="card mb-4">
   <div class="card-body jt-record">
-    <div class="jt-crumb">Stores <i class="bi bi-chevron-right"></i><a href="/purchase-orders">Purchase orders</a><i class="bi bi-chevron-right"></i><span><%= order.number %></span></div>
+    <div class="jt-crumb">Stores <i class="bi bi-chevron-right"></i><a href="/purchasing">Purchasing</a><i class="bi bi-chevron-right"></i><a href="/purchase-orders">Orders</a><i class="bi bi-chevron-right"></i><span><%= order.number %></span></div>
     <div class="jt-record-top">
       <div class="jt-record-title">
         <h1 class="h3"><%= order.number %> <%- include('partials/pill', { text: st.label, tone: st.tone }) %></h1>

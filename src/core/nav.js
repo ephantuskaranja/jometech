@@ -1,7 +1,8 @@
-import { MENU_CUSTOMERS } from './access.js';
+import { MENU_CUSTOMERS, MENU_PURCHASING } from './access.js';
 
 // Sidebar navigation. Icons are Bootstrap Icons names (https://icons.getbootstrap.com).
-// `permission`: who sees the item (one key, or a list meaning "any of these"). `adminOnly`: admins only. `sysadminOnly`: the System Administrator only.
+// `permission`: who sees the item (one key, or a list meaning "any of these"). `unless`: hidden from anyone with one of these.
+// `adminOnly`: admins only. `sysadminOnly`: the System Administrator only. `match`: other paths that light the item up.
 // Items without `ready: true` show as "Soon" until their module is built.
 
 export const nav = [
@@ -33,10 +34,10 @@ export const nav = [
       { label: 'Items', href: '/items', icon: 'box', permission: ['inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve'], ready: true },
       { label: 'Issue materials', href: '/stores/issue', icon: 'box-seam', permission: ['stores.issue', 'inventory.manage'], ready: true },
       { label: 'Inventory', href: '/inventory', icon: 'stack', permission: ['inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve'], ready: true },
-      { label: 'Purchase requests', href: '/purchase-requests', icon: 'inbox', permission: ['purchasing.request', 'purchasing.manage', 'purchasing.approve'], ready: true },
-      { label: 'Purchase orders', href: '/purchase-orders', icon: 'cart', permission: ['purchasing.manage', 'purchasing.approve'], ready: true },
-      // Goods received holds the gate's part too (At the gate tab): supplier trucks, transfers, materials going out.
-      { label: 'Goods received', href: '/goods-received', icon: 'box-arrow-in-down', permission: ['purchasing.manage', 'purchasing.approve', 'inventory.manage', 'goods.gate'], ready: true },
+      // Purchasing: Requests · Orders · Received (goods received, with the gate's At the gate tab) on one page.
+      { label: 'Purchasing', href: '/purchasing', icon: 'cart', permission: MENU_PURCHASING, match: ['/purchase-requests', '/purchase-orders', '/goods-received'], ready: true },
+      // The gate's part of Received, for a guard who has no other part of Purchasing.
+      { label: 'Goods received', href: '/goods-received/gate', icon: 'box-arrow-in-down', permission: 'goods.gate', unless: MENU_PURCHASING, ready: true },
       { label: 'Suppliers', href: '/suppliers', icon: 'building', permission: ['purchasing.manage', 'purchasing.approve'], ready: true },
     ],
   },
@@ -85,18 +86,21 @@ export const nav = [
 
 /** The menu with only the items this user may see; empty groups are dropped. */
 export function navFor(user) {
-  const allowed = (item) => (!item.adminOnly || user.isAdmin) && (!item.sysadminOnly || user.isSysAdmin) && (!item.permission || [].concat(item.permission).some((p) => user.can(p)));
+  const allowed = (item) => (!item.adminOnly || user.isAdmin) && (!item.sysadminOnly || user.isSysAdmin) && (!item.permission || [].concat(item.permission).some((p) => user.can(p)))
+    && !(item.unless ?? []).some((p) => user.can(p));
   return nav
     .map((group) => ({ ...group, items: group.items.filter(allowed) }))
     .filter((group) => group.items.length > 0);
 }
 
 const under = (href, path) => path === href || path.startsWith(href + '/');
-const allHrefs = nav.flatMap((group) => group.items.map((item) => item.href));
 
-/** True when `href` is the current page or a parent of it, and no other menu item matches it more closely
- *  (/visitors/expected lights up "Expected visitors", not "Visitors" as well). */
-export function isActive(href, path) {
+/** True when the item's page (or one of its `match` paths) is the current page or a parent of it, and no other
+ *  item in this user's menu matches it more closely. Takes a menu item, or an href. */
+export function isActive(item, path, menu = nav) {
+  const { href, match = [] } = typeof item === 'string' ? { href: item } : item;
   if (href === '/') return path === '/';
-  return under(href, path) && !allHrefs.some((other) => other.length > href.length && other.startsWith(href + '/') && under(other, path));
+  const hrefs = menu.flatMap((group) => group.items.map((i) => i.href));
+  const mine = [href, ...match].filter((h) => under(h, path));
+  return mine.some((h) => !hrefs.some((other) => other !== href && other.length > h.length && other.startsWith(h + '/') && under(other, path)));
 }

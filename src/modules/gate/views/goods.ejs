@@ -7,11 +7,12 @@
   const unitOf = (l) => (l.size_key ? (Number(l.quantity) === 1 ? 'piece' : 'pieces') : l.unit);
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Goods received', href: canReceipts ? '/goods-received' : '/goods-received/gate' }, 'At the gate'],
+  crumb: ['Stores', canReceipts ? { label: 'Purchasing', href: '/purchasing' } : 'Goods received', 'At the gate'],
   heading: 'Goods at the gate',
   sub: `At ${site.name}. Check what is on the truck against the list, then tap the button.`,
   actions: showForm ? [] : [{ label: 'Log a delivery', href: '/goods-received/gate?log=1', icon: 'box-arrow-in-left', primary: true }],
 }) %>
+<% if (canReceipts) { %><%- include('partials/purchasing-tabs', { tab: 'received' }) %><% } %>
 <%- include('stock/views/receipt-tabs', { tab: 'gate', canGate: true, canReceipts, standalone: true }) %>
 
 <%# One transfer card: what it carries, and the guard's button. %>

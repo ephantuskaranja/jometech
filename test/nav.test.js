@@ -16,7 +16,7 @@ test('each menu page highlights its own menu item', async () => {
   const hrefs = navFor(user).flatMap((g) => g.items).filter((i) => i.ready && !i.newTab).map((i) => i.href); // the guides are PDFs, not pages
   const wrong = [];
   for (const href of hrefs) {
-    const res = await agent.get(href);
+    const res = await agent.get(href).redirects(1); // Purchasing opens its first tab
     if (res.status !== 200) { wrong.push(`${href}: status ${res.status}`); continue; }
     const active = [...res.text.matchAll(/<a class="jt-nav-link active" href="([^"]+)"/g)].map((m) => m[1]);
     if (active.length !== 1 || active[0] !== href) wrong.push(`${href}: highlighted ${JSON.stringify(active)}`);

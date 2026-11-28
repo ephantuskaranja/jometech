@@ -3,7 +3,7 @@
   the only one the gate sees) · Received (GRNs, for stores and managers).
   Locals: tab ('gate' | 'received'), canGate, canReceipts.
 %>
-<nav class="nav nav-tabs jt-tabs<%= locals.standalone ? ' mb-4' : '' %>">
+<nav class="nav nav-tabs jt-tabs<%= locals.standalone ? ' jt-tabs-flush mb-4' : '' %>">
   <% if (canGate) { %><a class="nav-link<%= tab === 'gate' ? ' active' : '' %>" href="/goods-received/gate"<%- tab === 'gate' ? ' aria-current="page"' : '' %>>At the gate</a><% } %>
-  <% if (canReceipts) { %><a class="nav-link<%= tab === 'received' ? ' active' : '' %>" href="/goods-received"<%- tab === 'received' ? ' aria-current="page"' : '' %>>Received</a><% } %>
+  <% if (canReceipts) { %><a class="nav-link<%= tab === 'received' ? ' active' : '' %>" href="/goods-received"<%- tab === 'received' ? ' aria-current="page"' : '' %>>Goods received notes</a><% } %>
 </nav>

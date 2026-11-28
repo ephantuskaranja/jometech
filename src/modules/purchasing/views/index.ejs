@@ -9,12 +9,13 @@
   };
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', 'Purchase orders'],
-  heading: 'Purchase orders',
-  sub: 'What has been ordered from suppliers.',
+  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, 'Orders'],
+  heading: 'Purchasing',
+  sub: 'Orders: what has been ordered from suppliers, from approval until the goods arrive.',
   sort: 'Newest first',
   actions: canManage ? [{ label: 'New order', href: '/purchase-orders/new', icon: 'plus-lg', primary: true }] : [],
 }) %>
+<%- include('partials/purchasing-tabs', { tab: 'orders' }) %>
 
 <section class="card">
   <nav class="nav nav-tabs jt-tabs">

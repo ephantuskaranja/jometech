@@ -13,6 +13,7 @@ import { listCategories } from '../items/service.js';
 import { receiptsForOrder, RECEIVABLE } from '../stock/service.js';
 import { waitingFor } from '../gate/deliveries.js';
 import { staffSignatures } from '../../core/staff-signatures.js';
+import { MENU_PURCHASING, purchasingTabsFor } from '../../core/access.js';
 
 // Purchase orders: write one, have it approved, print it for the supplier.
 
@@ -21,6 +22,9 @@ const view = canAny('purchasing.manage', 'purchasing.approve');
 const manage = canAny('purchasing.manage');
 const approve = canAny('purchasing.approve');
 const manageOrApprove = view;
+
+/** The Purchasing menu item: the first of its tabs this person sees. */
+router.get('/purchasing', canAny(...MENU_PURCHASING), (req, res) => res.redirect(purchasingTabsFor(req.user)[0].href));
 
 const day = (message) => z.string().trim().refine((v) => isDay(v), message);
 const orderSchema = z.object({

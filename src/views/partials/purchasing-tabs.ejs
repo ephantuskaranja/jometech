@@ -1,0 +1,12 @@
+<%#
+  Purchasing's tabs (client meeting 2026-11-29): Requests · Orders · Received, each saying what it is for.
+  Shown when this person sees more than one of them. Locals: tab ('requests' | 'orders' | 'received').
+%>
+<% const ptabs = purchasingTabsFor(user); %>
+<% if (ptabs.length > 1) { %>
+  <nav class="nav nav-tabs jt-tabs jt-tabs-hinted mb-4" aria-label="Purchasing">
+    <% ptabs.forEach((t) => { const on = t.key === tab; %>
+      <a class="nav-link<%= on ? ' active' : '' %>" href="<%= t.href %>"<%- on ? ' aria-current="page"' : '' %>><span><%= t.label %></span><span class="jt-tab-hint"><%= t.hint %></span></a>
+    <% }) %>
+  </nav>
+<% } %>

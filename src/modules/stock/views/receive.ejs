@@ -1,6 +1,6 @@
 <%# Goods arrive against a purchase order. What is left is filled in, so a full delivery only needs its prices. %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Purchase orders', href: '/purchase-orders' }, { label: order.number, href: `/purchase-orders/${order.id}` }, 'Receive'],
+  crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Orders', href: '/purchase-orders' }, { label: order.number, href: `/purchase-orders/${order.id}` }, 'Receive'],
   heading: `Receive ${order.number}`,
   sub: `From ${order.supplier_name}, into stock at ${site.name}. Prices come from the eTIMS receipt, excluding VAT.`,
 }) %>

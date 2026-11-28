@@ -10,12 +10,13 @@
   const picking = canOrder && tab === 'approved' && !q && list.length > 0;
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', 'Purchase requests'],
-  heading: 'Purchase requests',
-  sub: 'Materials the workshop has asked for.',
+  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, 'Requests'],
+  heading: 'Purchasing',
+  sub: 'Requests: materials the workshop has asked for. A manager approves them; stores then put them on an order.',
   sort: 'Newest first',
   actions: canAsk ? [{ label: 'Ask for materials', href: '/purchase-requests/new', icon: 'plus-lg', primary: true }] : [],
 }) %>
+<%- include('partials/purchasing-tabs', { tab: 'requests' }) %>
 
 <section class="card" x-data="{ picked: [] }">
   <nav class="nav nav-tabs jt-tabs">
