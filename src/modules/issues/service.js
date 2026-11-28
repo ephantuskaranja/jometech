@@ -3,6 +3,7 @@ import { audit } from '../../core/audit.js';
 import { nextNumber } from '../../core/numbering.js';
 import { httpError } from '../../core/validate.js';
 import { materialsAllowed } from '../jobs/service.js';
+import { isOffcutKey, markUsed, markBack, fromJob as offcutsFromJob } from '../stock/offcuts.js';
 
 // Materials issued to jobs.
 //
@@ -21,12 +22,13 @@ const sizeLabel = (l) => (l.size_unit ? `${num(l.length)} × ${num(l.width)} ${l
 export async function availableStock(siteId) {
   const rows = await db('stock_balances as b').join('items as i', 'i.id', 'b.item_id')
     .where('b.site_id', siteId).where('b.quantity', '>', 0).where('i.is_active', true).orderBy('i.name').orderBy('b.area_sq_ft', 'desc')
-    .select('b.id', 'b.quantity', 'b.length', 'b.width', 'b.size_unit', 'b.area_sq_ft', 'i.name', 'i.unit', 'i.priced_by', 'i.avg_cost');
+    .select('b.id', 'b.quantity', 'b.size_key', 'b.length', 'b.width', 'b.size_unit', 'b.area_sq_ft', 'i.name', 'i.unit', 'i.priced_by', 'i.avg_cost');
   return rows.map((b) => {
     const size = sizeLabel(b);
     return {
       id: b.id,
-      label: size ? `${b.name}, ${size}` : b.name,
+      // An offcut piece says so, with its number: "3mm plate, offcut 4 × 2 ft (OFC-2026-0001)".
+      label: isOffcutKey(b.size_key) ? `${b.name}, offcut ${size} (${b.size_key})` : size ? `${b.name}, ${size}` : b.name,
       available: num(b.quantity),
       unit: b.priced_by === 'area' ? 'pcs' : b.unit,
       area: b.area_sq_ft === null ? null : num(b.area_sq_ft),
@@ -80,6 +82,7 @@ export async function issueMaterials(jobId, input, actor) {
         issue_id: id, item_id: item.id, size_key: balance.size_key, length: balance.length, width: balance.width, size_unit: balance.size_unit, area_sq_ft: balance.area_sq_ft,
         quantity: row.quantity, stock_qty: stockQty, unit_cost: unitCost, value,
       });
+      await markUsed(trx, balance.size_key, actor.site.id, { jobId: job.id, issueId: id });
       await trx('stock_movements').insert({
         type: 'issue', site_id: actor.site.id, item_id: item.id, size_key: balance.size_key, quantity: -row.quantity, stock_qty: -stockQty, value: -value, job_id: job.id, issue_id: id, created_by: actor.user.id,
       });
@@ -123,6 +126,7 @@ export async function returnMaterials(issueId, lines, actor) {
       const where = { site_id: issue.site_id, item_id: item.id, size_key: line.size_key };
       const balance = await trx('stock_balances').where(where).forUpdate().first();
       await trx('stock_balances').where({ id: balance.id }).update({ quantity: round3(num(balance.quantity) + quantity) });
+      await markBack(trx, line.size_key);
       await trx('material_issue_lines').where({ id: line.id }).update({
         returned_qty: round3(num(line.returned_qty) + quantity), returned_value: round4(num(line.returned_value) + value),
       });
@@ -175,7 +179,10 @@ export async function materialsForJob(jobId) {
     .leftJoin('users as u', 'u.id', 'm.created_by')
     .where('m.job_id', jobId).orderBy('l.id')
     .select('l.*', 'm.number as issue_number', 'm.issued_on', 'm.received_by', 'u.name as issued_by_name', 'i.name as item_name', 'i.unit as item_unit', 'i.priced_by');
-  return { lines, total: lines.reduce((sum, l) => sum + num(l.value) - num(l.returned_value), 0) };
+  // Offcuts that came back from this job lower what its materials cost (client meeting 2026-11-29).
+  const offcuts = await offcutsFromJob(jobId);
+  const offcutCredit = offcuts.reduce((sum, o) => sum + num(o.value), 0);
+  return { lines, offcuts, offcutCredit, total: lines.reduce((sum, l) => sum + num(l.value) - num(l.returned_value), 0) - offcutCredit };
 }
 
 /** Active jobs at the user's sites, for "which job is this for?" */

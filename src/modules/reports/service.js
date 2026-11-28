@@ -120,7 +120,7 @@ async function stores(p, siteId) {
     .orderBy('m.issued_on').orderBy('l.id')
     .select('m.job_id', 'i.id as item_id', 'i.name as item_name', 'i.priced_by', 'i.unit', 'l.size_key', 'l.quantity', 'l.value');
   const returned = await atSite(inPeriod(db('stock_movements as sm'), 'sm.created_at', p), 'sm.site_id', siteId)
-    .where('sm.type', 'return').select('sm.job_id', 'sm.value');
+    .whereIn('sm.type', ['return', 'offcut']).whereNotNull('sm.job_id').select('sm.job_id', 'sm.value'); // offcuts from a job count as back from it
 
   const jobIds = [...new Set([...issued, ...returned].map((r) => r.job_id).filter(Boolean))];
   const jobRows = jobIds.length ? await db('jobs as j').join('customers as c', 'c.id', 'j.customer_id').leftJoin('vehicles as v', 'v.id', 'j.vehicle_id')

@@ -5,6 +5,7 @@
   heading: 'Inventory',
   sub: `Stock at ${site.name}. Plates show their sheets by size. Costs exclude VAT and include transport.`,
   actions: [
+    { label: 'Offcuts', href: '/inventory/offcuts', icon: 'bounding-box' },
     ...(canAdjust ? [{ label: incomingTransfers ? `Transfers (${incomingTransfers} to receive)` : 'Transfers', href: '/inventory/transfers', icon: 'truck' }, { label: 'Stock counts', href: '/inventory/counts', icon: 'clipboard-check' }, { label: pendingAdjustments ? `Adjustments (${pendingAdjustments} waiting)` : 'Adjustments', href: '/inventory/adjustments', icon: 'list-check' }] : []),
     ...(canManage ? [{ label: 'Opening stock', href: '/inventory/opening', icon: 'stack' }, { label: 'Adjust stock', href: '/inventory/adjustments/new', icon: 'plus-slash-minus', primary: true }] : []),
   ],
@@ -36,7 +37,7 @@
               <td><a class="jt-row-link" href="/items/<%= i.id %>"><%= i.name %></a>
                 <% if (i.isLow) { %><%- include('partials/pill', { text: 'Low stock', tone: 'warn' }) %><% } %>
                 <span class="jt-sub"><%= i.category %></span>
-                <% i.sizes.forEach((b) => { %><span class="jt-sub"><%= fmt.qty(b.quantity) %> × <%= Number(b.length) %> × <%= Number(b.width) %> <%= b.size_unit %></span><% }) %></td>
+                <% i.sizes.forEach((b) => { %><span class="jt-sub"><% if (/^OFC-/.test(b.size_key ?? '')) { %>offcut <%= Number(b.length) %> × <%= Number(b.width) %> <%= b.size_unit %> · <a href="/inventory/offcuts?q=<%= b.size_key %>" class="font-monospace"><%= b.size_key %></a><% } else { %><%= fmt.qty(b.quantity) %> × <%= Number(b.length) %> × <%= Number(b.width) %> <%= b.size_unit %><% } %></span><% }) %></td>
               <td class="text-end jt-num text-nowrap"><%= amount(i, i.here) %> <%= i.unit %></td>
               <td class="text-end jt-num text-nowrap"><%= amount(i, i.on_hand_qty) %> <%= i.unit %>
                 <% if (i.reorder_level !== null) { %><span class="jt-sub">reorder at <%= amount(i, i.reorder_level) %></span><% } %></td>

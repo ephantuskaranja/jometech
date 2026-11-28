@@ -1,0 +1,53 @@
+<%# Inventory → Offcuts: each piece left of a plate, with its size, value, where it came from and where it went. %>
+<%- include('partials/page-header', {
+  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, 'Offcuts'],
+  heading: 'Offcuts',
+  sub: 'What is left of a plate after cutting, back in stock piece by piece. Issued like any sheet (Issue materials); each shows where it came from and where it went.',
+  sort: 'Newest first',
+  actions: canRecord ? [{ label: 'Record offcuts', href: '/inventory/offcuts/new', icon: 'plus-lg', primary: true }] : [],
+}) %>
+
+<%- include('partials/kpis', { items: [
+  { label: 'In stock', value: counts.in_stock, foot: 'pieces at your sites', icon: 'bounding-box', href: '/inventory/offcuts', active: show === 'in_stock' },
+  ...(canSeeCost ? [{ label: 'Worth', value: `KES ${fmt.money(counts.value)}`, foot: 'area × the plate’s cost per sq ft', icon: 'cash-stack' }] : []),
+  { label: 'Used', value: counts.used, foot: 'issued to jobs', icon: 'wrench-adjustable', href: '/inventory/offcuts?show=used', active: show === 'used' },
+] }) %>
+
+<section class="card">
+  <form class="jt-toolbar" method="get" action="/inventory/offcuts">
+    <input type="hidden" name="show" value="<%= show %>">
+    <div class="jt-search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input class="form-control" type="search" name="q" value="<%= q %>" placeholder="OFC number, plate or job" aria-label="Search offcuts">
+    </div>
+    <nav class="jt-seg" aria-label="Show">
+      <% [['in_stock', 'In stock'], ['used', 'Used'], ['all', 'All']].forEach(([key, label]) => { %>
+        <a href="/inventory/offcuts?show=<%= key %><%= q ? `&q=${encodeURIComponent(q)}` : '' %>" class="<%= show === key ? 'active' : '' %>"<%- show === key ? ' aria-current="true"' : '' %>><%= label %></a>
+      <% }) %>
+    </nav>
+  </form>
+  <% if (!list.length) { %>
+    <%- include('partials/empty', { icon: 'bounding-box', heading: q ? 'No offcuts found' : show === 'used' ? 'No offcuts used yet' : 'No offcuts in stock',
+          text: 'When a plate is cut, record what is left: from the job (its cost goes down), or already in the store.',
+          action: canRecord ? { label: 'Record offcuts', href: '/inventory/offcuts/new' } : null }) %>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table jt-table mb-0">
+        <thead><tr><th>Offcut</th><th>Plate and size</th><th class="text-end">Area</th><% if (canSeeCost) { %><th class="text-end">Value (KES)</th><% } %><th>Came from</th><th>Went to</th></tr></thead>
+        <tbody>
+          <% list.forEach((o) => { %>
+            <tr>
+              <td class="text-nowrap"><span class="font-monospace"><%= o.number %></span><span class="jt-sub"><%= fmt.date(o.created_at) %> · <%= o.site_name %></span></td>
+              <td><%= o.item_name %><span class="jt-sub"><%= Number(o.length) %> × <%= Number(o.width) %> <%= o.size_unit %></span></td>
+              <td class="text-end jt-num text-nowrap"><%= fmt.qty(o.area_sq_ft) %> sq ft</td>
+              <% if (canSeeCost) { %><td class="text-end jt-num"><%= fmt.money(o.value) %></td><% } %>
+              <td><% if (o.from_job_id) { %><a href="/jobs/<%= o.from_job_id %>" class="font-monospace"><%= o.from_job_number %></a><% } else { %><%= sources[o.source] %><% } %>
+                <% if (o.note) { %><span class="jt-sub"><%= o.note %></span><% } %></td>
+              <td><% if (o.status === 'used') { %><a href="/jobs/<%= o.used_job_id %>" class="font-monospace"><%= o.used_job_number %></a><span class="jt-sub"><%= o.used_at ? fmt.date(o.used_at) : '' %></span><% } else { %><%- include('partials/pill', { text: 'In stock', tone: 'ok' }) %><% } %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>

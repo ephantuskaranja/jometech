@@ -219,6 +219,7 @@ router.get('/jobs/:id', view, async (req, res) => {
     canAskMaterials: (req.user.can('purchasing.request') || req.user.can('purchasing.manage')) && ['open', 'in_progress'].includes(job.status),
     materials: await materialsForJob(job.id),
     canIssue: req.user.can('stores.issue') && ['open', 'in_progress'].includes(job.status),
+    canReturnOffcuts: (req.user.can('stores.issue') || req.user.can('inventory.manage')) && job.status !== 'cancelled', // offcuts back, even after it is finished
     // Stores wait for the customer's yes on a proforma, or a supervisor's go-ahead (sheet row 49).
     materialsOk: jobs.materialsAllowed(job),
     canAllowMaterials: req.user.can('jobs.allow_materials') && ['open', 'in_progress'].includes(job.status),

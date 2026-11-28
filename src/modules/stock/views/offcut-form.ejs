@@ -1,0 +1,29 @@
+<%# Record offcuts: pieces left of a plate, back in stock, from a job or already in the store. %>
+<%- include('partials/page-header', {
+  crumb: job ? [{ label: 'Jobs', href: '/jobs' }, { label: job.number, href: `/jobs/${job.id}` }, 'Offcuts back to stores'] : ['Stores', { label: 'Offcuts', href: '/inventory/offcuts' }, 'Record'],
+  heading: job ? `Offcuts back from ${job.number}` : 'Record offcuts',
+  sub: job ? 'What is left of its plates. Each piece goes back into stock with a number; the job’s material cost goes down by its value (area × the plate’s cost per sq ft).'
+    : 'Pieces left of a plate, back into stock with a number each. From a job? Record them from the job, so its cost goes down.',
+}) %>
+
+<form method="post" action="/inventory/offcuts" class="card" novalidate>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <% if (job) { %><input type="hidden" name="job_id" value="<%= job.id %>"><% } %>
+  <div class="card-body d-grid gap-3">
+    <%- include('partials/field', { name: 'item_id', label: 'Plate', type: 'select', required: true, value: values.item_id, error: errors.item_id, blank: 'Choose the plate it was cut from',
+          options: plates.map((p) => ({ value: String(p.id), label: p.name })), hint: 'Only items priced per sq ft (plates).' }) %>
+    <div class="jt-fields">
+      <%- include('partials/field', { name: 'length', label: 'Length', value: values.length, error: errors.length, required: true, inputmode: 'decimal', placeholder: 'e.g. 4' }) %>
+      <%- include('partials/field', { name: 'width', label: 'Width', value: values.width, error: errors.width, required: true, inputmode: 'decimal', placeholder: 'e.g. 2' }) %>
+    </div>
+    <%- include('partials/choices', { name: 'size_unit', label: 'Measured in', columns: 2, value: values.size_unit, options: units.map((u) => ({ value: u, label: u === 'ft' ? 'Feet' : 'Millimetres' })) }) %>
+    <div class="jt-fields">
+      <%- include('partials/field', { name: 'count', label: 'How many pieces this size', value: values.count, error: errors.count, inputmode: 'numeric', hint: 'Each gets its own number' }) %>
+      <%- include('partials/field', { name: 'note', label: 'Note (optional)', value: values.note, error: errors.note, placeholder: job ? 'e.g. from the tailgate cut' : 'e.g. found in the store at setup', attrs: 'maxlength="255"' }) %>
+    </div>
+  </div>
+  <div class="card-footer d-flex gap-2 justify-content-end">
+    <a class="btn btn-outline-secondary" href="<%= job ? `/jobs/${job.id}` : '/inventory/offcuts' %>">Cancel</a>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-down"></i>Back into stock</button>
+  </div>
+</form>
