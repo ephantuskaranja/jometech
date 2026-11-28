@@ -1,0 +1,46 @@
+<%# Inventory → Bending: sheets out to the bending area (third-party or own) and back as bent parts, offcuts and waste. %>
+<%- include('partials/page-header', {
+  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, 'Bending'],
+  heading: 'Bending',
+  sub: 'Sheets out to the bending area, and what comes back: bent parts (for a job or for stock), offcuts and waste.',
+  sort: 'Newest first',
+  actions: canRecord ? [{ label: 'Send to bending', href: '/inventory/bending/new', icon: 'send', primary: true }] : [],
+}) %>
+
+<%- include('partials/kpis', { items: [
+  { label: 'At bending', value: counts.at_bending, foot: `sheets worth KES ${fmt.money(counts.value_out)} out`, icon: 'hourglass-split', href: '/inventory/bending', tone: 'warn', active: show === 'at_bending' },
+  { label: 'Back', value: counts.returned, foot: 'runs returned', icon: 'check2-circle', href: '/inventory/bending?show=returned', active: show === 'returned' },
+] }) %>
+
+<section class="card">
+  <div class="jt-toolbar">
+    <nav class="jt-seg" aria-label="Show">
+      <% [['at_bending', 'At bending'], ['returned', 'Back'], ['all', 'All']].forEach(([key, label]) => { %>
+        <a href="/inventory/bending?show=<%= key %>" class="<%= show === key ? 'active' : '' %>"<%- show === key ? ' aria-current="true"' : '' %>><%= label %></a>
+      <% }) %>
+    </nav>
+  </div>
+  <% if (!list.length) { %>
+    <%- include('partials/empty', { icon: 'send', heading: show === 'at_bending' ? 'Nothing at bending' : 'No runs here', text: 'Send plates to the bending area from here; record what comes back on the run.',
+          action: canRecord ? { label: 'Send to bending', href: '/inventory/bending/new' } : null }) %>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table jt-table mb-0">
+        <thead><tr><th>Run</th><th>For</th><th>Bender</th><th>Sent</th><th>Status</th><th class="text-end">Sheets (KES)</th><th class="text-end">Parts (KES)</th></tr></thead>
+        <tbody>
+          <% list.forEach((r) => { const st = statuses[r.status]; %>
+            <tr>
+              <td class="text-nowrap"><a class="font-monospace jt-row-link" href="/inventory/bending/<%= r.id %>"><%= r.number %></a><span class="jt-sub"><%= r.site_name %></span></td>
+              <td><% if (r.job_id) { %><a href="/jobs/<%= r.job_id %>" class="font-monospace"><%= r.job_number %></a><% } else { %>Stock<% } %></td>
+              <td><%= r.bender %></td>
+              <td class="text-nowrap"><%= fmt.dateTime(r.sent_at) %><span class="jt-sub"><%= r.sent_by_name ?? '' %></span></td>
+              <td><%- include('partials/pill', { text: st.label, tone: st.tone }) %><% if (r.returned_at) { %><span class="jt-sub"><%= fmt.date(r.returned_at) %></span><% } %></td>
+              <td class="text-end jt-num"><%= fmt.money(r.sheets_value) %></td>
+              <td class="text-end jt-num"><%= r.status === 'returned' ? fmt.money(r.parts_value) : '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>

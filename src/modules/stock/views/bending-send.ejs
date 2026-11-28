@@ -1,0 +1,44 @@
+<%# Send to bending: which sheets, for a job or for stock, and who bends them. %>
+<%- include('partials/page-header', {
+  crumb: ['Stores', { label: 'Bending', href: '/inventory/bending' }, 'Send'],
+  heading: 'Send to bending',
+  sub: 'The sheets leave store stock now and show as “at bending” until the run comes back.',
+}) %>
+
+<form method="post" action="/inventory/bending" class="card" novalidate x-data="{ purpose: <%= JSON.stringify(values.purpose || '') %> }">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="card-body d-grid gap-3">
+    <%- include('partials/choices', { name: 'purpose', label: 'What is it for?', required: true, columns: 2, model: 'purpose', value: values.purpose, error: errors.purpose,
+          options: [{ value: 'job', label: 'A job', hint: 'The bent parts go to the job, at their cost' }, { value: 'stock', label: 'Stock', hint: 'Bent parts made ahead, kept in stock (Bent parts)' }] }) %>
+    <div x-show="purpose === 'job'" x-cloak>
+      <%- include('partials/field', { name: 'job_id', label: 'Job', type: 'select', value: values.job_id, error: errors.job_id, blank: 'Choose the job',
+            options: jobs.map((j) => ({ value: String(j.id), label: `${j.number} · ${j.customer_name}${j.vehicle_description ? ` · ${j.vehicle_description}` : ''}` })) }) %>
+    </div>
+    <%- include('partials/field', { name: 'bender', label: 'Who bends it', value: values.bender, error: errors.bender, required: true, placeholder: 'Own bending area, or the bender’s name',
+          attrs: 'list="benders" maxlength="150"' }) %>
+    <datalist id="benders"><option value="Own bending area"></option></datalist>
+
+    <div>
+      <div class="form-label">Sheets</div>
+      <% if (errors.lines) { %><div class="jt-error-text mb-2"><%= errors.lines %></div><% } %>
+      <% if (!sheets.length) { %><div class="form-text">No plates in stock at <%= site.name %>.</div><% } %>
+      <div class="d-grid gap-2">
+        <% for (let i = 0; i < rows; i += 1) { const chosen = String(values.sheet_balance_id?.[i] ?? ''); %>
+          <div class="d-flex gap-2">
+            <select class="form-select" name="sheet_balance_id" aria-label="Sheet <%= i + 1 %>">
+              <option value="">Choose a plate</option>
+              <% sheets.forEach((s) => { %><option value="<%= s.id %>"<%= chosen === String(s.id) ? ' selected' : '' %>><%= s.label %> · <%= s.available %> in stock</option><% }) %>
+            </select>
+            <input class="form-control text-end jt-num" style="max-width: 7rem" name="sheet_quantity" inputmode="numeric" placeholder="Sheets" value="<%= values.sheet_quantity?.[i] ?? '' %>" aria-label="How many, sheet <%= i + 1 %>">
+          </div>
+        <% } %>
+      </div>
+      <div class="form-text">Whole sheets; an empty row is skipped. Offcut pieces can go too.</div>
+    </div>
+    <%- include('partials/field', { name: 'notes', label: 'Notes (optional)', value: values.notes, error: errors.notes, placeholder: 'e.g. bend to drawing 12; sides for the tipper', attrs: 'maxlength="500"' }) %>
+  </div>
+  <div class="card-footer d-flex gap-2 justify-content-end">
+    <a class="btn btn-outline-secondary" href="/inventory/bending">Cancel</a>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i>Send to bending</button>
+  </div>
+</form>

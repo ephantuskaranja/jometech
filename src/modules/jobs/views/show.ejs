@@ -167,14 +167,15 @@
     <%- include('photos') %>
 
     <% const waitingForPrice = active && !materialsOk; %>
-    <% if (materials.lines.length || canIssue || waitingForPrice) { %>
+    <% if (materials.lines.length || materials.bending?.length || canIssue || waitingForPrice) { %>
       <section class="card">
         <div class="card-header d-flex align-items-center gap-3">
           <h2 class="h6 mb-0 me-auto">Materials</h2>
-          <% if (canSeeCost && materials.lines.length) { %><span class="small jt-num fw-semibold text-nowrap">KES <%= fmt.money(materials.total) %></span><% } %>
+          <% if (canSeeCost && (materials.lines.length || materials.bending?.length)) { %><span class="small jt-num fw-semibold text-nowrap">KES <%= fmt.money(materials.total) %></span><% } %>
           <% if (canIssue && materialsOk) { %><a class="btn btn-outline-secondary btn-sm text-nowrap" href="/jobs/<%= job.id %>/issue"><i class="bi bi-box-seam"></i>Issue materials</a><% } %>
           <%# What is left of its plates goes back to stores, piece by piece; the job's cost goes down (client meeting 2026-11-29). %>
           <% if (canReturnOffcuts && materials.lines.some((l) => l.priced_by === 'area')) { %><a class="btn btn-outline-secondary btn-sm text-nowrap" href="/inventory/offcuts/new?job=<%= job.id %>"><i class="bi bi-bounding-box"></i>Offcuts back</a><% } %>
+          <% if (canReturnOffcuts && materialsOk && ['open', 'in_progress'].includes(job.status)) { %><a class="btn btn-outline-secondary btn-sm text-nowrap" href="/inventory/bending/new?job=<%= job.id %>"><i class="bi bi-send"></i>To bending</a><% } %>
         </div>
         <%# Stores wait for the customer's yes on a proforma, or a supervisor's go-ahead (sheet row 49). %>
         <% if (waitingForPrice) { %>
@@ -219,6 +220,15 @@
                 <% }) %>
               </tbody>
             </table>
+          </div>
+        <% } %>
+        <%# Bending runs for this job: sheets while at bending, the bent parts' cost once back. %>
+        <% if (materials.bending?.length) { %>
+          <div class="card-body border-top small">
+            <div class="fw-semibold mb-1"><i class="bi bi-send"></i> Bending</div>
+            <% materials.bending.forEach((r) => { %>
+              <div class="d-flex gap-2"><a class="font-monospace" href="/inventory/bending/<%= r.id %>"><%= r.number %></a><span class="me-auto text-body-secondary"><%= r.bender %> · <%= r.status === 'returned' ? 'back: bent parts' : 'at bending: sheets' %></span><% if (canSeeCost) { %><span class="jt-num">KES <%= fmt.money(r.status === 'returned' ? r.parts_value : r.sheets_value) %></span><% } %></div>
+            <% }) %>
           </div>
         <% } %>
         <% if (materials.offcuts?.length) { %>

@@ -28,6 +28,7 @@ export const NUMBER_FORMATS = {
   job:       { prefix: 'JOB', yearly: true },
   stock_build: { prefix: 'SB', yearly: true },  // a job built for stock, before there is a customer (sheet row 58)
   offcut:    { prefix: 'OFC', yearly: true },  // a numbered offcut piece back in stock (client meeting 2026-11-29)
+  bending:   { prefix: 'BND', yearly: true },  // sheets sent to the bending area and back (client meeting 2026-11-29)
   item:      { prefix: 'ITM', yearly: false },
   supplier:  { prefix: 'SUP', yearly: false },
   employee:  { prefix: 'EMP', yearly: false },

@@ -64,7 +64,7 @@ export async function sales({ month, siteIds }) {
  */
 export async function stockBuilds(siteIds, today = localDay()) {
   const materials = db('material_issue_lines as l').join('material_issues as m', 'm.id', 'l.issue_id')
-    .whereRaw('m.job_id = j.id').select(db.raw('COALESCE(SUM(l.value - l.returned_value), 0) - (SELECT COALESCE(SUM(o.value), 0) FROM offcuts o WHERE o.from_job_id = j.id)'));
+    .whereRaw('m.job_id = j.id').select(db.raw('COALESCE(SUM(l.value - l.returned_value), 0) - (SELECT COALESCE(SUM(o.value), 0) FROM offcuts o WHERE o.from_job_id = j.id) + (SELECT COALESCE(SUM(CASE WHEN br.status = ? THEN br.parts_value ELSE br.sheets_value END), 0) FROM bending_runs br WHERE br.job_id = j.id AND br.status <> ?)', ['returned', 'cancelled']));
   const rows = await db('jobs as j').join('customers as c', 'c.id', 'j.customer_id').join('sites as s', 's.id', 'j.site_id')
     .leftJoin('vehicles as v', 'v.id', 'j.vehicle_id')
     .where({ 'j.stock_build': true, 'c.is_stock': true }).whereNot('j.status', 'cancelled').whereIn('j.site_id', siteIds)

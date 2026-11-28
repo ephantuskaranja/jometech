@@ -182,7 +182,12 @@ export async function materialsForJob(jobId) {
   // Offcuts that came back from this job lower what its materials cost (client meeting 2026-11-29).
   const offcuts = await offcutsFromJob(jobId);
   const offcutCredit = offcuts.reduce((sum, o) => sum + num(o.value), 0);
-  return { lines, offcuts, offcutCredit, total: lines.reduce((sum, l) => sum + num(l.value) - num(l.returned_value), 0) - offcutCredit };
+  // Bending runs for this job: the sheets' value while at bending, the bent parts' cost once back
+  // (sheets + the bender's charge - offcuts). Cancelled runs cost nothing (stock/bending.js).
+  const bending = await db('bending_runs').where({ job_id: jobId }).whereNot('status', 'cancelled').orderBy('id')
+    .select('id', 'number', 'status', 'bender', 'sheets_value', 'parts_value', 'bending_charge', 'offcuts_value');
+  const bendingCost = bending.reduce((sum, r) => sum + (r.status === 'returned' ? num(r.parts_value) : num(r.sheets_value)), 0);
+  return { lines, offcuts, offcutCredit, bending, bendingCost, total: lines.reduce((sum, l) => sum + num(l.value) - num(l.returned_value), 0) - offcutCredit + bendingCost };
 }
 
 /** Active jobs at the user's sites, for "which job is this for?" */

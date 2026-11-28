@@ -41,7 +41,7 @@
               <td><%= o.item_name %><span class="jt-sub"><%= Number(o.length) %> × <%= Number(o.width) %> <%= o.size_unit %></span></td>
               <td class="text-end jt-num text-nowrap"><%= fmt.qty(o.area_sq_ft) %> sq ft</td>
               <% if (canSeeCost) { %><td class="text-end jt-num"><%= fmt.money(o.value) %></td><% } %>
-              <td><% if (o.from_job_id) { %><a href="/jobs/<%= o.from_job_id %>" class="font-monospace"><%= o.from_job_number %></a><% } else { %><%= sources[o.source] %><% } %>
+              <td><% if (o.bending_run_id) { %><a href="/inventory/bending/<%= o.bending_run_id %>" class="font-monospace"><%= o.bending_number %></a><% } else if (o.from_job_id) { %><a href="/jobs/<%= o.from_job_id %>" class="font-monospace"><%= o.from_job_number %></a><% } else { %><%= sources[o.source] %><% } %>
                 <% if (o.note) { %><span class="jt-sub"><%= o.note %></span><% } %></td>
               <td><% if (o.status === 'used') { %><a href="/jobs/<%= o.used_job_id %>" class="font-monospace"><%= o.used_job_number %></a><span class="jt-sub"><%= o.used_at ? fmt.date(o.used_at) : '' %></span><% } else { %><%- include('partials/pill', { text: 'In stock', tone: 'ok' }) %><% } %></td>
             </tr>

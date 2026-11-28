@@ -16,15 +16,17 @@ const err = (status, message, field) => Object.assign(httpError(status, message)
 
 export const isOffcutKey = (sizeKey) => /^OFC-/.test(String(sizeKey ?? ''));
 
-export const SOURCES = { job: 'From a job', recorded: 'Already in the store' };
+export const SOURCES = { job: 'From a job', recorded: 'Already in the store', bending: 'From bending' };
 
 /**
  * Offcuts back into stock: `count` identical pieces, each numbered.
- * @param {{ siteId: number, itemId: number, length: number, width: number, unit: 'ft'|'mm', count: number, jobId: number|null, note: string|null }} input
+ * From a bending run (bendingRunId): the run is their source; its job (if any) is credited through the run.
+ * @param {{ siteId: number, itemId: number, length: number, width: number, unit: 'ft'|'mm', count: number, jobId: number|null, bendingRunId?: number|null, note: string|null }} input
  * @returns {Promise<{ numbers: string[], value: number }>}
  */
-export async function recordOffcuts(input, actor) {
-  return db.transaction(async (trx) => {
+export async function recordOffcuts(input, actor, outer = null) {
+  const run = (fn) => (outer ? fn(outer) : db.transaction(fn));
+  return run(async (trx) => {
     const item = await trx('items').where({ id: input.itemId }).forUpdate().first();
     if (!item || item.priced_by !== 'area') throw err(422, 'Choose a plate (an item priced per sq ft)', 'item_id');
     const { sqFt } = sheetSize({ length: input.length, width: input.width, unit: input.unit });
@@ -47,10 +49,12 @@ export async function recordOffcuts(input, actor) {
       });
       const [id] = await trx('offcuts').insert({
         number, site_id: input.siteId, item_id: item.id, length: input.length, width: input.width, size_unit: input.unit, area_sq_ft: area,
-        unit_cost: unitCost, value, source: job ? 'job' : 'recorded', from_job_id: job?.id ?? null, note: input.note, created_by: actor.user.id,
+        unit_cost: unitCost, value, source: input.bendingRunId ? 'bending' : job ? 'job' : 'recorded', from_job_id: job?.id ?? null,
+        bending_run_id: input.bendingRunId ?? null, note: input.note, created_by: actor.user.id,
       });
       await trx('stock_movements').insert({
-        type: 'offcut', site_id: input.siteId, item_id: item.id, size_key: number, quantity: 1, stock_qty: area, value, job_id: job?.id ?? null, created_by: actor.user.id,
+        type: 'offcut', site_id: input.siteId, item_id: item.id, size_key: number, quantity: 1, stock_qty: area, value, job_id: job?.id ?? null,
+        bending_run_id: input.bendingRunId ?? null, created_by: actor.user.id,
       });
       await audit(trx, actor, { entity: 'offcut', id, action: 'create', summary: `${number}: ${item.name}, ${Number(input.length)} × ${Number(input.width)} ${input.unit}${job ? `, from ${job.number}` : ''}` });
     }
@@ -79,8 +83,8 @@ export async function markBack(trx, sizeKey) {
 
 const base = () => db('offcuts as o').join('items as i', 'i.id', 'o.item_id').join('sites as s', 's.id', 'o.site_id')
   .leftJoin('jobs as fj', 'fj.id', 'o.from_job_id').leftJoin('jobs as uj', 'uj.id', 'o.used_job_id')
-  .leftJoin('users as u', 'u.id', 'o.created_by')
-  .select('o.*', 'i.name as item_name', 's.name as site_name', 'fj.number as from_job_number', 'uj.number as used_job_number', 'u.name as created_name');
+  .leftJoin('users as u', 'u.id', 'o.created_by').leftJoin('bending_runs as br', 'br.id', 'o.bending_run_id')
+  .select('o.*', 'i.name as item_name', 's.name as site_name', 'fj.number as from_job_number', 'uj.number as used_job_number', 'u.name as created_name', 'br.number as bending_number');
 
 /** Offcuts at the user's sites: in stock (the default), used, or all. Newest first. */
 export function listOffcuts({ siteIds, show = 'in_stock', q = '' }) {

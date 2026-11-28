@@ -1,0 +1,129 @@
+<%# One bending run: the sheets out, and what came back (bent parts, offcuts, waste, the bender's charge). %>
+<% const st = statuses[run.status]; const sizeOf = (l) => `${Number(l.length)} × ${Number(l.width)} ${l.size_unit}`; %>
+<%- include('partials/page-header', {
+  crumb: ['Stores', { label: 'Bending', href: '/inventory/bending' }, run.number],
+  heading: `Bending ${run.number}`,
+  sub: `${run.job_id ? `For ${run.job_number}` : 'For stock'} · ${run.bender} · sent ${fmt.dateTime(run.sent_at)}${run.sent_by_name ? ` by ${run.sent_by_name}` : ''}`,
+}) %>
+
+<div class="row g-4">
+  <div class="col-lg-7 d-grid gap-4 align-content-start">
+    <section class="card">
+      <div class="card-header d-flex align-items-center gap-2">
+        <h2 class="h6 mb-0 me-auto">Sheets out</h2>
+        <%- include('partials/pill', { text: st.label, tone: st.tone }) %>
+      </div>
+      <div class="table-responsive">
+        <table class="table jt-table mb-0">
+          <thead><tr><th>Plate</th><th class="text-end">Sheets</th><th class="text-end">Area</th><% if (canSeeCost) { %><th class="text-end">Value (KES)</th><% } %></tr></thead>
+          <tbody>
+            <% run.sheets.forEach((l) => { %>
+              <tr><td><%= l.item_name %><span class="jt-sub"><%= /^OFC-/.test(l.size_key) ? `offcut ${sizeOf(l)} (${l.size_key})` : sizeOf(l) %></span></td>
+                <td class="text-end jt-num"><%= fmt.qty(l.quantity) %></td><td class="text-end jt-num text-nowrap"><%= fmt.qty(l.stock_qty) %> sq ft</td>
+                <% if (canSeeCost) { %><td class="text-end jt-num"><%= fmt.money(l.value) %></td><% } %></tr>
+            <% }) %>
+          </tbody>
+          <tfoot><tr class="fw-semibold"><td>Total</td><td></td><td class="text-end jt-num text-nowrap"><%= fmt.qty(run.sheetArea) %> sq ft</td><% if (canSeeCost) { %><td class="text-end jt-num"><%= fmt.money(run.sheets_value) %></td><% } %></tr></tfoot>
+        </table>
+      </div>
+      <% if (run.notes) { %><div class="card-body border-top small"><%= run.notes %></div><% } %>
+    </section>
+
+    <% if (run.status === 'returned') { %>
+      <%# The trail: sheets out → parts, offcuts and waste back, so nothing goes missing. %>
+      <section class="card">
+        <div class="card-header"><h2 class="h6 mb-0">Back <%= fmt.dateTime(run.returned_at) %><%= run.returned_by_name ? ` · ${run.returned_by_name}` : '' %></h2></div>
+        <div class="card-body d-grid gap-3">
+          <div>
+            <div class="fw-semibold mb-1">Bent parts <%= run.job_id ? `· to ${run.job_number}` : '· into stock' %></div>
+            <% run.parts.forEach((p) => { %><div class="d-flex gap-2"><span class="me-auto"><% if (p.item_id) { %><a href="/items/<%= p.item_id %>"><%= p.description %></a><% } else { %><%= p.description %><% } %></span><span class="jt-num"><%= fmt.qty(p.quantity) %> pcs</span><% if (canSeeCost) { %><span class="jt-num text-body-secondary" style="min-width: 8rem; text-align: right">KES <%= fmt.money(p.value) %></span><% } %></div><% }) %>
+          </div>
+          <div>
+            <div class="fw-semibold mb-1">Offcuts back in stock (<%= run.offcuts.length %>, <%= fmt.qty(run.offcutArea) %> sq ft)</div>
+            <% if (!run.offcuts.length) { %><div class="small text-body-secondary">None.</div><% } %>
+            <% run.offcuts.forEach((o) => { %><div class="d-flex gap-2 small"><span class="font-monospace"><%= o.number %></span><span class="me-auto"><%= o.item_name %>, <%= sizeOf(o) %><%= o.status === 'used' ? ` · used on ${o.used_job_number ?? 'a job'}` : '' %></span><% if (canSeeCost) { %><span class="jt-num">KES <%= fmt.money(o.value) %></span><% } %></div><% }) %>
+          </div>
+          <div class="small"><span class="fw-semibold">Waste:</span> <%= fmt.qty(run.waste_sq_ft) %> sq ft<% if (run.return_note) { %> · <%= run.return_note %><% } %></div>
+          <% if (canSeeCost) { %>
+            <dl class="jt-kv mb-0">
+              <div><dt>Sheets</dt><dd class="jt-num">KES <%= fmt.money(run.sheets_value) %></dd></div>
+              <div><dt>Bender’s charge</dt><dd class="jt-num">+ KES <%= fmt.money(run.bending_charge) %></dd></div>
+              <div><dt>Offcuts back</dt><dd class="jt-num">− KES <%= fmt.money(run.offcuts_value) %></dd></div>
+              <div><dt>Bent parts cost</dt><dd class="jt-num fw-semibold">KES <%= fmt.money(run.parts_value) %></dd></div>
+            </dl>
+          <% } %>
+        </div>
+      </section>
+    <% } else if (run.status === 'cancelled') { %>
+      <section class="card"><div class="card-body small">Cancelled: <%= run.cancel_reason %>. The sheets went back to the store.</div></section>
+    <% } %>
+  </div>
+
+  <div class="col-lg-5 d-grid gap-4 align-content-start">
+    <% if (canRecord) { %>
+      <form method="post" action="/inventory/bending/<%= run.id %>/return" class="card" novalidate>
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="card-header"><h2 class="h6 mb-0">What came back</h2></div>
+        <div class="card-body d-grid gap-3">
+          <div>
+            <div class="form-label">Bent parts <span class="text-body-secondary small"><%= run.job_id ? `for ${run.job_number}` : 'into stock' %></span></div>
+            <% if (errors.parts) { %><div class="jt-error-text mb-2"><%= errors.parts %></div><% } %>
+            <div class="d-grid gap-2">
+              <% for (let i = 0; i < rows; i += 1) { %>
+                <div class="d-flex gap-2">
+                  <% if (run.purpose === 'stock' && partItems.length) { %>
+                    <select class="form-select" name="part_item_id" aria-label="Bent part <%= i + 1 %>">
+                      <option value="">New part, or choose:</option>
+                      <% partItems.forEach((p) => { %><option value="<%= p.id %>"<%= String([].concat(values.part_item_id ?? [])[i] ?? '') === String(p.id) ? ' selected' : '' %>><%= p.name %></option><% }) %>
+                    </select>
+                  <% } else { %><input type="hidden" name="part_item_id" value=""><% } %>
+                  <input class="form-control" name="part_description" placeholder="<%= run.purpose === 'stock' ? 'New: e.g. Bent side panel 3 mm, 12 ft' : 'e.g. Tipper side panel' %>" value="<%= [].concat(values.part_description ?? [])[i] ?? '' %>" maxlength="200" aria-label="Part <%= i + 1 %>">
+                  <input class="form-control text-end jt-num" style="max-width: 5.5rem" name="part_quantity" inputmode="decimal" placeholder="Pcs" value="<%= [].concat(values.part_quantity ?? [])[i] ?? '' %>" aria-label="How many, part <%= i + 1 %>">
+                </div>
+              <% } %>
+            </div>
+          </div>
+          <div>
+            <div class="form-label">Offcuts</div>
+            <% if (errors.offcuts) { %><div class="jt-error-text mb-2"><%= errors.offcuts %></div><% } %>
+            <div class="d-grid gap-2">
+              <% for (let i = 0; i < Math.min(rows, 4); i += 1) { %>
+                <div class="d-flex gap-1 flex-wrap">
+                  <select class="form-select" style="flex: 1 1 10rem" name="offcut_item_id" aria-label="Offcut <%= i + 1 %>: plate">
+                    <option value="">Plate</option>
+                    <% plates.forEach((p) => { %><option value="<%= p.id %>"<%= String([].concat(values.offcut_item_id ?? [])[i] ?? '') === String(p.id) ? ' selected' : '' %>><%= p.name %></option><% }) %>
+                  </select>
+                  <input class="form-control jt-num" style="max-width: 4.5rem" name="offcut_length" inputmode="decimal" placeholder="L" value="<%= [].concat(values.offcut_length ?? [])[i] ?? '' %>" aria-label="Length">
+                  <input class="form-control jt-num" style="max-width: 4.5rem" name="offcut_width" inputmode="decimal" placeholder="W" value="<%= [].concat(values.offcut_width ?? [])[i] ?? '' %>" aria-label="Width">
+                  <select class="form-select" style="max-width: 5rem" name="offcut_unit" aria-label="Unit"><% units.forEach((u) => { %><option value="<%= u %>"<%= ([].concat(values.offcut_unit ?? [])[i] ?? 'ft') === u ? ' selected' : '' %>><%= u %></option><% }) %></select>
+                  <input class="form-control jt-num" style="max-width: 4rem" name="offcut_count" inputmode="numeric" placeholder="Pcs" value="<%= [].concat(values.offcut_count ?? [])[i] ?? '' %>" aria-label="How many">
+                </div>
+              <% } %>
+            </div>
+            <div class="form-text">Each piece goes back into stock with a number, valued at area × the plate’s cost.</div>
+          </div>
+          <div class="jt-fields">
+            <%- include('partials/field', { name: 'waste_sq_ft', label: 'Waste (sq ft)', value: values.waste_sq_ft, error: errors.waste_sq_ft, inputmode: 'decimal', placeholder: '0', hint: 'Too small to keep' }) %>
+            <%- include('partials/field', { name: 'bending_charge', label: 'Bender’s charge (KES)', value: values.bending_charge, error: errors.bending_charge, inputmode: 'decimal', placeholder: '0', hint: 'From their invoice; empty for our own area' }) %>
+          </div>
+          <%- include('partials/field', { name: 'return_note', label: 'Note (optional)', value: values.return_note, attrs: 'maxlength="500"' }) %>
+        </div>
+        <div class="card-footer"><button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-down"></i>Record what came back</button></div>
+      </form>
+      <form method="post" action="/inventory/bending/<%= run.id %>/cancel" class="card" x-data="{ open: false }">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="card-body d-grid gap-2">
+          <button class="btn btn-link btn-sm p-0 text-body-secondary text-start" type="button" x-show="!open" @click="open = true">Sent by mistake? Cancel the run</button>
+          <div x-show="open" x-cloak class="d-grid gap-2">
+            <%- include('partials/field', { name: 'reason', label: 'Why is it cancelled?', placeholder: 'e.g. wrong plate chosen', required: true, attrs: 'maxlength="255"' }) %>
+            <div class="d-flex gap-2"><button class="btn btn-outline-danger btn-sm" type="submit">Cancel the run: sheets back to the store</button><button class="btn btn-link btn-sm" type="button" @click="open = false">Not now</button></div>
+          </div>
+        </div>
+      </form>
+    <% } %>
+    <section class="card">
+      <div class="card-header"><h2 class="h6 mb-0">History</h2></div>
+      <div class="card-body"><%- include('partials/history', { entries, labels: {} }) %></div>
+    </section>
+  </div>
+</div>
