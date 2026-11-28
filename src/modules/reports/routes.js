@@ -150,7 +150,7 @@ function reportChoice(req) {
   return { month, site, siteIds: site ? [site.id] : req.user.sites.map((s) => s.id) };
 }
 
-const PATHS = { sales: 'sales', stock: 'stock-value', purchases: 'purchases', labour: 'labour' };
+const PATHS = { sales: 'sales', stock: 'stock-value', purchases: 'purchases', labour: 'labour', offcuts: 'offcuts-bending' };
 
 for (const [key, path] of Object.entries(PATHS)) {
   const report = more.REPORTS[key];

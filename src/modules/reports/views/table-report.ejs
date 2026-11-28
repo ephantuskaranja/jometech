@@ -17,7 +17,7 @@
   crumb: ['Reports', report.title],
   heading: report.title,
   sub: `${report.sub}${site ? ` · ${site.name}` : sites.length > 1 ? ' · all your sites' : ''}`,
-  actions: [{ label: 'Download Excel', href: `/reports/${reportPath}.xlsx?${qs}`, icon: 'file-earmark-spreadsheet' }],
+  actions: [...(report.links ?? []), { label: 'Download Excel', href: `/reports/${reportPath}.xlsx?${qs}`, icon: 'file-earmark-spreadsheet' }],
 }) %>
 
 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
@@ -64,7 +64,7 @@
             <% t.rows.forEach((r) => { %>
               <tr>
                 <% t.columns.forEach((c) => { const v = r[c.key]; %>
-                  <td class="<%= right(c) %>"><% if (c.type === 'link' && v) { %><a href="<%= v.href %>"><%= v.text %></a><% } else if (c.key === 'low' && v) { %><%- include('partials/pill', { text: v, tone: 'warn' }) %><% } else { %><%= cell(c, v) %><% } %></td>
+                  <td class="<%= right(c) %>"><% if (c.type === 'link' && v && !v.href) { %><%= v.text %><% } else if (c.type === 'link' && v) { %><a href="<%= v.href %>"><%= v.text %></a><% } else if (c.key === 'low' && v) { %><%- include('partials/pill', { text: v, tone: 'warn' }) %><% } else { %><%= cell(c, v) %><% } %></td>
                 <% }) %>
               </tr>
             <% }) %>

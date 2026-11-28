@@ -4,7 +4,8 @@
   heading: 'Bending',
   sub: 'Sheets out to the bending area, and what comes back: bent parts (for a job or for stock), offcuts and waste.',
   sort: 'Newest first',
-  actions: canRecord ? [{ label: 'Send to bending', href: '/inventory/bending/new', icon: 'send', primary: true }] : [],
+  actions: [...(user.can('reports.summary') ? [{ label: 'Report', href: '/reports/offcuts-bending', icon: 'graph-up' }] : []),
+    ...(canRecord ? [{ label: 'Send to bending', href: '/inventory/bending/new', icon: 'send', primary: true }] : [])],
 }) %>
 
 <%- include('partials/kpis', { items: [

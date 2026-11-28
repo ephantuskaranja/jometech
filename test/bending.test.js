@@ -128,3 +128,30 @@ test('a run sent by mistake is cancelled, with a reason: its sheets come back', 
   assert.equal((await db('bending_runs').where({ id }).first()).status, 'cancelled');
   assert.equal(num((await db('stock_balances').where({ id: sheetBalance.id }).first()).quantity), before);
 });
+
+test('reports: Stock value shows offcuts in stock and sheets at bending; Offcuts & bending shows runs, waste and offcuts', async () => {
+  const manager = await loginAs(app, await makeUser(29, ['manager']));
+  const run = await db('bending_runs').where({ job_id: job.id }).first();
+  const offcut = await db('offcuts').where({ bending_run_id: run.id }).first();
+
+  // One more out at bending, for the Stock value report.
+  const res = await post(store, '/inventory/bending', { purpose: 'stock', bender: 'Own bending area', sheet_balance_id: [String(sheetBalance.id)], sheet_quantity: ['1'] });
+  const out = await db('bending_runs').where({ id: runOf(res.headers.location) }).first();
+
+  const stock = (await manager.get('/reports/stock-value').expect(200)).text;
+  assert.match(stock, /Offcuts in stock/);
+  assert.match(stock, new RegExp(offcut.number));
+  assert.match(stock, /Sheets at bending/);
+  assert.match(stock, new RegExp(out.number));
+  assert.match(stock, /href="\/reports\/offcuts-bending"/);
+
+  const report = (await manager.get('/reports/offcuts-bending').expect(200)).text;
+  assert.match(report, /Offcuts &amp; bending/);
+  assert.match(report, new RegExp(run.number));
+  assert.match(report, /Waste per job/);
+  assert.match(report, /JOB-2026-8827/);
+  assert.match(report, /10\.42/, '10 sq ft of 96 sq ft bent');
+  await manager.get('/reports/offcuts-bending.xlsx').expect(200);
+  await store.get('/reports/offcuts-bending').expect(403);
+  assert.match((await manager.get('/inventory/offcuts').expect(200)).text, /href="\/reports\/offcuts-bending"/);
+});

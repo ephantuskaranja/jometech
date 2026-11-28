@@ -109,14 +109,36 @@ export async function stock({ siteIds }) {
   const lowItems = new Set(rows.filter((r) => r.low).map((r) => r.item.text));
   const builds = await stockBuilds(siteIds);
   const ready = builds.filter((b) => b.state === 'Ready').length;
+  // Offcuts in stock (already counted in the stock value above) and sheets out at bending (not in it).
+  const offcutsIn = (await db('offcuts as o').join('items as i', 'i.id', 'o.item_id').join('sites as s', 's.id', 'o.site_id')
+    .leftJoin('jobs as fj', 'fj.id', 'o.from_job_id').leftJoin('bending_runs as br', 'br.id', 'o.bending_run_id')
+    .whereIn('o.site_id', siteIds).where('o.status', 'in_stock').orderBy('o.id', 'desc')
+    .select('o.number', 'o.length', 'o.width', 'o.size_unit', 'o.area_sq_ft', 'o.value', 'o.source', 'o.from_job_id', 'o.bending_run_id', 'i.name as plate', 's.name as site_name',
+      'fj.number as job_number', 'br.number as run_number'))
+    .map((o) => ({
+      number: { text: o.number, href: `/inventory/offcuts?q=${o.number}&show=all` }, plate: o.plate, size: `${Number(o.length)} × ${Number(o.width)} ${o.size_unit}`, site: o.site_name,
+      area: Number(o.area_sq_ft), value: Number(o.value), from: cameFrom(o),
+    }));
+  const atBending = (await db('bending_runs as r').join('sites as s', 's.id', 'r.site_id').leftJoin('jobs as j', 'j.id', 'r.job_id')
+    .whereIn('r.site_id', siteIds).where('r.status', 'at_bending').orderBy('r.sent_at')
+    .select('r.id', 'r.number', 'r.bender', 'r.sent_at', 'r.sheets_value', 'r.job_id', 'j.number as job_number', 's.name as site_name'))
+    .map((r) => ({ run: { text: r.number, href: `/inventory/bending/${r.id}` }, for: r.job_id ? r.job_number : 'Stock', bender: r.bender, site: r.site_name, sent: localDay(r.sent_at), value: Number(r.sheets_value) }));
   return {
     kpis: [
       { label: 'Stock value', value: `KES ${fmt.money(sum(rows, 'value'))}`, foot: 'at average cost, excluding VAT' },
       { label: 'Items in stock', value: new Set(rows.map((r) => r.item.text)).size, foot: `${rows.length} line${rows.length === 1 ? '' : 's'} by site and size` },
       { label: 'Low stock', value: lowItems.size, foot: 'at or below the reorder level', tone: lowItems.size ? 'warn' : null },
+      { label: 'Offcuts in stock', value: offcutsIn.length, foot: offcutsIn.length ? `KES ${fmt.money(sum(offcutsIn, 'value'))}, ${fmt.qty(sum(offcutsIn, 'area'))} sq ft (in the value above)` : 'none' },
+      { label: 'At bending', value: atBending.length, foot: atBending.length ? `sheets worth KES ${fmt.money(sum(atBending, 'value'))} out (not in the value above)` : 'nothing out', tone: atBending.length ? 'warn' : null },
       { label: 'Stock builds', value: builds.length, foot: builds.length ? `${ready} ready, ${builds.length - ready} being built; materials KES ${fmt.money(sum(builds, 'materials'))}` : 'none waiting for a buyer' },
     ],
     tables: [
+      { title: 'Offcuts in stock', columns: [{ key: 'number', label: 'Offcut', type: 'link' }, { key: 'plate', label: 'Plate' }, { key: 'size', label: 'Size' }, { key: 'site', label: 'Site' },
+        { key: 'area', label: 'Sq ft', type: 'qty' }, { key: 'value', label: 'Value', type: 'money' }, { key: 'from', label: 'Came from', type: 'link' }],
+        rows: offcutsIn, total: offcutsIn.length ? { number: 'Total', area: sum(offcutsIn, 'area'), value: sum(offcutsIn, 'value') } : null },
+      { title: 'Sheets at bending', columns: [{ key: 'run', label: 'Run', type: 'link' }, { key: 'for', label: 'For' }, { key: 'bender', label: 'Bender' }, { key: 'site', label: 'Site' },
+        { key: 'sent', label: 'Sent', type: 'date' }, { key: 'value', label: 'Sheets', type: 'money' }],
+        rows: atBending, total: atBending.length ? { run: 'Total', value: sum(atBending, 'value') } : null },
       { title: 'Stock builds awaiting a customer', columns: [{ key: 'job', label: 'Job', type: 'link' }, { key: 'vehicle', label: 'Vehicle' }, { key: 'work', label: 'Work' }, { key: 'site', label: 'Site' },
         { key: 'state', label: 'State' }, { key: 'started', label: 'Started', type: 'date' }, { key: 'days', label: 'Days', type: 'qty' }, { key: 'materials', label: 'Materials so far', type: 'money' }],
         rows: builds, total: builds.length ? { job: 'Total', materials: sum(builds, 'materials') } : null },
@@ -199,11 +221,85 @@ export async function labour({ month, siteIds }) {
   };
 }
 
+// ---------- offcuts and bending: what comes back from plates, and what is lost (client meeting 2026-11-29) ----------
+
+/** Where an offcut came from, as a link: its bending run, its job, or the store at setup. */
+function cameFrom(o) {
+  if (o.bending_run_id) return { text: o.run_number, href: `/inventory/bending/${o.bending_run_id}` };
+  if (o.from_job_id) return { text: o.job_number, href: `/jobs/${o.from_job_id}` };
+  return { text: 'Already in the store', href: '' };
+}
+
+export async function offcutsBending({ month, siteIds }) {
+  const { from, to } = range(month);
+  const until = `${to} 23:59:59`;
+  const pctOf = (part, whole) => (whole ? round((part / whole) * 100) : 0);
+  const runs = (await db('bending_runs as r').leftJoin('jobs as j', 'j.id', 'r.job_id')
+    .whereIn('r.site_id', siteIds).where('r.status', 'returned').whereBetween('r.returned_at', [from, until]).orderBy('r.returned_at')
+    .select('r.*', 'j.number as job_number',
+      db('bending_run_sheets').whereRaw('bending_run_sheets.run_id = r.id').sum('stock_qty').as('sheet_area'),
+      db('offcuts').whereRaw('offcuts.bending_run_id = r.id').sum('area_sq_ft').as('offcut_area')))
+    .map((r) => {
+      const sheets = Number(r.sheet_area ?? 0);
+      const waste = Number(r.waste_sq_ft);
+      return {
+        run: { text: r.number, href: `/inventory/bending/${r.id}` }, for: r.job_id ? { text: r.job_number, href: `/jobs/${r.job_id}` } : { text: 'Stock', href: '' },
+        bender: r.bender, sheets, offcuts: Number(r.offcut_area ?? 0), waste, wastePct: pctOf(waste, sheets),
+        charge: Number(r.bending_charge), parts: Number(r.parts_value), job_id: r.job_id, job_number: r.job_number,
+      };
+    });
+  // Waste per job, from its bending runs back this month: most lost first.
+  const byJob = new Map();
+  for (const r of runs.filter((x) => x.job_id)) {
+    const j = byJob.get(r.job_id) ?? { job: { text: r.job_number, href: `/jobs/${r.job_id}` }, runs: 0, sheets: 0, waste: 0 };
+    Object.assign(j, { runs: j.runs + 1, sheets: j.sheets + r.sheets, waste: j.waste + r.waste });
+    byJob.set(r.job_id, j);
+  }
+  const jobs = [...byJob.values()].map((j) => ({ ...j, wastePct: pctOf(j.waste, j.sheets) })).sort((a, b) => b.waste - a.waste);
+  const cols = ['o.id', 'o.number', 'o.length', 'o.width', 'o.size_unit', 'o.area_sq_ft', 'o.value', 'i.name as plate'];
+  const piece = (o) => ({ number: o.number, plate: o.plate, size: `${Number(o.length)} × ${Number(o.width)} ${o.size_unit}`, area: Number(o.area_sq_ft), value: Number(o.value) });
+  const back = (await db('offcuts as o').join('items as i', 'i.id', 'o.item_id').leftJoin('jobs as fj', 'fj.id', 'o.from_job_id').leftJoin('bending_runs as br', 'br.id', 'o.bending_run_id')
+    .whereIn('o.site_id', siteIds).whereBetween('o.created_at', [from, until]).orderBy('o.id')
+    .select(...cols, 'o.from_job_id', 'o.bending_run_id', 'fj.number as job_number', 'br.number as run_number'))
+    .map((o) => ({ ...piece(o), from: cameFrom(o) }));
+  const used = (await db('offcuts as o').join('items as i', 'i.id', 'o.item_id').join('jobs as uj', 'uj.id', 'o.used_job_id')
+    .whereIn('o.site_id', siteIds).where('o.status', 'used').whereBetween('o.used_at', [from, until]).orderBy('o.used_at')
+    .select(...cols, 'o.used_job_id', 'uj.number as job_number'))
+    .map((o) => ({ ...piece(o), job: { text: o.job_number, href: `/jobs/${o.used_job_id}` } }));
+  const sheets = sum(runs, 'sheets');
+  const waste = sum(runs, 'waste');
+  return {
+    kpis: [
+      { label: 'Offcuts back', value: back.length, foot: `KES ${fmt.money(sum(back, 'value'))}, ${fmt.qty(sum(back, 'area'))} sq ft` },
+      { label: 'Offcuts used', value: used.length, foot: `KES ${fmt.money(sum(used, 'value'))} put back to work` },
+      { label: 'Bending runs back', value: runs.length, foot: `${fmt.qty(sheets)} sq ft of sheets; bender charges KES ${fmt.money(sum(runs, 'charge'))}` },
+      { label: 'Waste', value: `${fmt.qty(waste)} sq ft`, foot: sheets ? `${pctOf(waste, sheets)}% of the sheets bent` : 'no runs back', tone: sheets && waste / sheets > 0.1 ? 'warn' : null },
+    ],
+    tables: [
+      { title: 'Bending runs back', columns: [{ key: 'run', label: 'Run', type: 'link' }, { key: 'for', label: 'For', type: 'link' }, { key: 'bender', label: 'Bender' },
+        { key: 'sheets', label: 'Sheets sq ft', type: 'qty' }, { key: 'offcuts', label: 'Offcuts sq ft', type: 'qty' }, { key: 'waste', label: 'Waste sq ft', type: 'qty' }, { key: 'wastePct', label: 'Waste %', type: 'qty' },
+        { key: 'charge', label: 'Charge', type: 'money' }, { key: 'parts', label: 'Parts cost', type: 'money' }],
+        rows: runs, total: runs.length ? { run: 'Total', sheets, offcuts: sum(runs, 'offcuts'), waste, wastePct: pctOf(waste, sheets), charge: sum(runs, 'charge'), parts: sum(runs, 'parts') } : null },
+      { title: 'Waste per job', columns: [{ key: 'job', label: 'Job', type: 'link' }, { key: 'runs', label: 'Runs', type: 'qty' }, { key: 'sheets', label: 'Sheets sq ft', type: 'qty' },
+        { key: 'waste', label: 'Waste sq ft', type: 'qty' }, { key: 'wastePct', label: 'Waste %', type: 'qty' }], rows: jobs },
+      { title: 'Offcuts back', columns: [{ key: 'number', label: 'Offcut' }, { key: 'plate', label: 'Plate' }, { key: 'size', label: 'Size' }, { key: 'area', label: 'Sq ft', type: 'qty' },
+        { key: 'value', label: 'Value', type: 'money' }, { key: 'from', label: 'Came from', type: 'link' }], rows: back, total: back.length ? { number: 'Total', area: sum(back, 'area'), value: sum(back, 'value') } : null },
+      { title: 'Offcuts used on jobs', columns: [{ key: 'number', label: 'Offcut' }, { key: 'plate', label: 'Plate' }, { key: 'size', label: 'Size' }, { key: 'area', label: 'Sq ft', type: 'qty' },
+        { key: 'value', label: 'Value', type: 'money' }, { key: 'job', label: 'Used on', type: 'link' }], rows: used, total: used.length ? { number: 'Total', area: sum(used, 'area'), value: sum(used, 'value') } : null },
+    ],
+    note: 'Offcuts are valued at their area × the plate’s cost per sq ft. Waste is what the bending area reported too small to keep; its cost stays in the bent parts.',
+  };
+}
+
 export const REPORTS = {
   sales: { title: 'Sales', sub: 'Invoiced, received and still owed', fn: sales, monthly: true, icon: 'receipt' },
-  stock: { title: 'Stock value', sub: 'What is on the racks, at average cost', fn: stock, monthly: false, icon: 'stack' },
+  stock: { title: 'Stock value', sub: 'What is on the racks, at average cost', fn: stock, monthly: false, icon: 'stack',
+    links: [{ label: 'Offcuts & bending', href: '/reports/offcuts-bending', icon: 'bounding-box' }] },
   purchases: { title: 'Purchases', sub: 'Goods received, by supplier', fn: purchases, monthly: true, icon: 'cart' },
   labour: { title: 'Labour', sub: 'Attendance and wages', fn: labour, monthly: true, icon: 'people' },
+  // Linked from Stock value, Inventory → Offcuts and → Bending (not its own menu item: the sidebar stays short).
+  offcuts: { title: 'Offcuts & bending', sub: 'Offcuts back and used, bending runs and waste', fn: offcutsBending, monthly: true, icon: 'bounding-box',
+    links: [{ label: 'Offcuts', href: '/inventory/offcuts', icon: 'bounding-box' }, { label: 'Bending', href: '/inventory/bending', icon: 'send' }] },
 };
 
 export const thisMonth = () => localDay().slice(0, 7);

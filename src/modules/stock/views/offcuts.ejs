@@ -4,7 +4,8 @@
   heading: 'Offcuts',
   sub: 'What is left of a plate after cutting, back in stock piece by piece. Issued like any sheet (Issue materials); each shows where it came from and where it went.',
   sort: 'Newest first',
-  actions: canRecord ? [{ label: 'Record offcuts', href: '/inventory/offcuts/new', icon: 'plus-lg', primary: true }] : [],
+  actions: [...(user.can('reports.summary') ? [{ label: 'Report', href: '/reports/offcuts-bending', icon: 'graph-up' }] : []),
+    ...(canRecord ? [{ label: 'Record offcuts', href: '/inventory/offcuts/new', icon: 'plus-lg', primary: true }] : [])],
 }) %>
 
 <%- include('partials/kpis', { items: [
