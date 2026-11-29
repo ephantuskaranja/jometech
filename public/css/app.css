@@ -928,3 +928,11 @@ details.jt-report-section > summary:hover h3 { text-decoration: underline; }
   --bs-btn-hover-bg: #2dd4bf;
   --bs-btn-hover-border-color: #2dd4bf;
 }
+
+/* Pages for long tables (public/js/paginate.js): count, rows per page, page numbers under the table. */
+.jt-pager { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .625rem 1rem; border-top: 1px solid var(--bs-border-color); font-size: .8125rem; color: var(--bs-secondary-color); }
+.jt-pager-count { font-variant-numeric: tabular-nums; margin-right: auto; }
+.jt-pager-size { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.jt-pager-size .form-select { width: auto; padding-top: .2rem; padding-bottom: .2rem; }
+.jt-pager .pagination { --bs-pagination-active-bg: var(--bs-primary); --bs-pagination-active-border-color: var(--bs-primary); --bs-pagination-color: var(--bs-primary); --bs-pagination-active-color: var(--jt-on-primary); }
+.jt-pager .page-link { min-width: 2.25rem; min-height: 2.25rem; display: inline-flex; align-items: center; justify-content: center; }

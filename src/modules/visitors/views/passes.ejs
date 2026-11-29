@@ -53,7 +53,7 @@
     <% } %>
 
     <div class="table-responsive d-none d-lg-block">
-      <table class="table jt-table mb-0">
+      <table class="table jt-table mb-0" data-paginate="off"><%# filtered live as you type: no pages %>
         <thead><tr><th>Pass</th><th>Visitor</th><th>From → to</th><th>Seeing · why</th><th>Status</th><th class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
           <% list.forEach((p) => { const s = stages[stage(p)]; %>
