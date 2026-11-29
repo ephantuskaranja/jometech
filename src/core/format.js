@@ -27,4 +27,9 @@ export const fmt = {
     if (kind === 'phone') { const p = formatPhone(v); return p.length > 7 ? `${p.slice(0, 4)} ••• ${p.slice(-3)}` : '••••'; }
     return `****${v.length > 4 ? v.slice(-4) : ''}`;
   },
+  /**
+   * One rule for a margin's colour on every page (pill tone): green at or above the target margin
+   * (System → Settings), amber below it, red under 10% or a loss; grey when there is no price.
+   */
+  marginTone: (margin, target) => (margin === null || margin === undefined ? 'neutral' : margin < 10 ? 'bad' : margin < target ? 'warn' : 'ok'),
 };

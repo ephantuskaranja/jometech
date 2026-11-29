@@ -4,8 +4,8 @@
   "description": "Jome-Tech fabrication and workshop management",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b1a5c",
-  "theme_color": "#0b1a5c",
+  "background_color": "#1b2a96",
+  "theme_color": "#1b2a96",
   "icons": [
     {
       "src": "/img/brand/icon-192.png",

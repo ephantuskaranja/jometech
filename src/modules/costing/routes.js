@@ -113,6 +113,7 @@ router.get('/reports/job-costing', seeCosts, async (req, res) => {
   res.render('costing/views/report', {
     title: 'Job costing', month, label: running.monthLabel(month), prev: running.shiftMonth(month, -1), next: running.shiftMonth(month, 1),
     thisMonth: localDay().slice(0, 7), site, sites: req.user.sites, tab, qs, jobs, totals, missingText,
+    target: await getSetting('costing.target_margin'),
   });
 });
 

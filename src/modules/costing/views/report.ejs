@@ -4,7 +4,7 @@
 %>
 <%
   const link = (o) => `?${new URLSearchParams({ month, show: tab, ...(site ? { site: site.id } : {}), ...o })}`;
-  const tone = (c) => (c.netMargin === null ? 'neutral' : c.net < 0 ? 'bad' : c.netMargin < 15 ? 'warn' : 'ok');
+  const tone = (c) => fmt.marginTone(c.netMargin, target);
   const money = (n) => (n === null || n === undefined ? '—' : fmt.money(n));
 %>
 <%- include('partials/page-header', {
@@ -85,3 +85,4 @@
     </div>
   <% } %>
 </section>
+<% if (jobs.length) { %><p class="small text-body-secondary mt-2">Margin: green at or above the <%= target %>% target (System → Settings), amber below it, red under 10% or a loss.</p><% } %>

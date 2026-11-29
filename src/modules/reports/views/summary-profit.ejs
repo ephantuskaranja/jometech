@@ -13,7 +13,7 @@
     { label: 'Net profit', value: Math.max(t.net, 0), cls: 'is-profit' },
   ];
   const whole = parts.reduce((s, x) => s + x.value, 0);
-  const tone = (m) => (m === null ? 'neutral' : m >= target ? 'ok' : m >= 10 ? 'warn' : 'bad');
+  const tone = (m) => fmt.marginTone(m, target);
   const maxNet = Math.max(1, ...now.byType.map((x) => Math.abs(x.net)));
 %>
 <div class="jt-profit">

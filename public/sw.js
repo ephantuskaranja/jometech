@@ -22,7 +22,7 @@ self.addEventListener('activate', (event) => {
 
 const OFFLINE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Offline · Jome-Tech</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;color:#101828;background:#f5f6f8;text-align:center;padding:1rem}
-h1{font-size:1.25rem;margin:.75rem 0 .25rem}p{color:#475467;margin:0 0 1rem}button{font:inherit;font-weight:600;color:#fff;background:#0b1a5c;border:0;border-radius:8px;padding:.6rem 1.2rem}</style></head>
+h1{font-size:1.25rem;margin:.75rem 0 .25rem}p{color:#475467;margin:0 0 1rem}button{font:inherit;font-weight:600;color:#fff;background:#1b2a96;border:0;border-radius:8px;padding:.6rem 1.2rem}</style></head>
 <body><div><img src="/img/brand/icon-192.png" width="64" height="64" alt=""><h1>You’re offline</h1><p>Jome-Tech needs a connection. Check the Wi-Fi or mobile data, then try again.</p>
 <button onclick="location.reload()">Try again</button></div></body></html>`;
 
