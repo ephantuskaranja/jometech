@@ -8,6 +8,7 @@ import * as reports from './service.js';
 import * as more from './more.js';
 import { METHODS as PAYMENT_METHODS } from '../invoices/service.js';
 import { getSetting } from '../../core/settings.js';
+import { completedBetween } from '../costing/service.js';
 
 // Period summary: a day or a range, one site or all. Printed from the browser, or downloaded as Excel.
 
@@ -28,7 +29,17 @@ const periodLabel = (p) => (p.from === p.to ? day(p.from) : `${day(p.from)} – 
 
 router.get('/reports/summary', see, async (req, res) => {
   const { today, p, site, qs } = choice(req);
+  const prev = reports.previousOf(p);
+  const s = await reports.summary(p, site?.id ?? null, today);
   res.render('reports/views/summary', {
+    prev, prevLabel: periodLabel(prev),
+    // The headline figures, now and in the period before (counted as the sections count them).
+    headline: {
+      now: { invoiced: s.money.issuedValue, received: s.money.receivedValue, completed: s.jobs.completed.length, late: s.jobs.completed.filter((j) => j.late).length,
+        accepted: s.front.proformas.accepted.length, acceptedValue: s.front.proformas.acceptedValue },
+      before: await reports.headline(prev, site?.id ?? null),
+    },
+    canCosts: req.user.can('costing.view'),
     title: 'Summary',
     p, site, qs, today,
     periodLabel: periodLabel(p),
@@ -36,9 +47,21 @@ router.get('/reports/summary', see, async (req, res) => {
     sites: req.user.sites,
     changes: reports.JOB_CHANGES,
     methods: PAYMENT_METHODS,
-    s: await reports.summary(p, site?.id ?? null, today),
+    s,
     useEnquiries: Boolean(await getSetting('features.enquiries')),
   });
+});
+
+/**
+ * The summary's profit block, loaded by the page after it opens (costing every completed job takes a moment):
+ * net profit now and before, where the money went, and profit by kind of work.
+ */
+router.get('/reports/summary/profit', see, canAny('costing.view'), async (req, res) => {
+  const { p, site } = choice(req);
+  const prev = reports.previousOf(p);
+  const siteIds = site ? [site.id] : req.user.sites.map((x) => x.id);
+  const [now, before] = await Promise.all([completedBetween({ ...p, siteIds }), completedBetween({ ...prev, siteIds })]);
+  res.render('reports/views/summary-profit', { now, before, target: await getSetting('costing.target_margin'), prevLabel: periodLabel(prev), layout: false });
 });
 
 router.get('/reports/summary.xlsx', see, async (req, res) => {

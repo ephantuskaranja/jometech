@@ -15,6 +15,7 @@ export const PERIODS = {
   week: 'This week',
   month: 'This month',
   last_month: 'Last month',
+  year: 'This year',
   custom: 'Choose dates',
 };
 const MAX_DAYS = 366;
@@ -38,6 +39,7 @@ export function periodOf(query, today = localDay()) {
     to = addDays(`${today.slice(0, 8)}01`, -1);
     from = `${to.slice(0, 8)}01`;
   }
+  if (key === 'year') from = `${today.slice(0, 4)}-01-01`;
   if (key === 'custom') {
     const a = isDay(query.from) && query.from <= today ? query.from : today;
     const b = isDay(query.to) && query.to <= today ? query.to : today;
@@ -45,6 +47,45 @@ export function periodOf(query, today = localDay()) {
     if (daysFrom(from, to) >= MAX_DAYS) from = addDays(to, -(MAX_DAYS - 1));
   }
   return { key, from, to, start: dayStart(from), end: dayStart(nextDay(to)) };
+}
+
+const monthEndOf = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
+const shiftMonths = (day, n) => {
+  const d = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
+  return `${d}-${String(Math.min(Number(day.slice(8, 10)), Number(monthEndOf(d).slice(8, 10)))).padStart(2, '0')}`;
+};
+
+/**
+ * The period to compare with: the same days one step back (yesterday for today, the same days of last
+ * week, month or year for "this ..."), else the days just before, as many as the period has.
+ */
+export function previousOf(p) {
+  let from; let to;
+  if (p.key === 'week') [from, to] = [addDays(p.from, -7), addDays(p.to, -7)];
+  else if (p.key === 'month' || p.key === 'last_month') [from, to] = [shiftMonths(p.from, -1), p.key === 'last_month' ? monthEndOf(shiftMonths(p.from, -1).slice(0, 7)) : shiftMonths(p.to, -1)];
+  else if (p.key === 'year') [from, to] = [`${Number(p.from.slice(0, 4)) - 1}-01-01`, `${Number(p.to.slice(0, 4)) - 1}${p.to.slice(4) === '-02-29' ? '-02-28' : p.to.slice(4)}`];
+  else { const n = daysFrom(p.from, p.to) + 1; [from, to] = [addDays(p.from, -n), addDays(p.from, -1)]; }
+  return { key: `prev_${p.key}`, from, to, start: dayStart(from), end: dayStart(nextDay(to)) };
+}
+
+/**
+ * The headline figures for a period, counted the same way as the sections below them: invoices issued
+ * (incl. VAT), money received (not credit moved between jobs), jobs completed and how many late,
+ * proformas accepted. Four queries; used for the period before, to compare with.
+ */
+export async function headline(p, siteId = null) {
+  const [[inv], [paid], done, [acc]] = await Promise.all([
+    atSite(inPeriod(db('invoices'), 'issued_at', p), 'site_id', siteId).where('status', 'issued').sum({ v: 'total' }),
+    db('payments as p').join('jobs as j', 'j.id', 'p.job_id').whereNull('p.voided_at').whereNot('p.method', 'credit')
+      .whereBetween('p.paid_on', [p.from, p.to]).modify((q) => { if (siteId) q.where('j.site_id', siteId); }).sum({ v: 'p.amount' }),
+    atSite(inPeriod(db('jobs'), 'completed_at', p), 'site_id', siteId).where('status', 'completed').select('completed_at', 'due_on'),
+    atSite(inPeriod(db('proformas'), 'closed_at', p), 'site_id', siteId).where('status', 'accepted').sum({ v: 'total' }).count({ n: '*' }),
+  ]);
+  return {
+    invoiced: num(inv.v ?? 0), received: num(paid.v ?? 0),
+    completed: done.length, late: done.filter((j) => j.due_on && localDay(j.completed_at) > j.due_on).length,
+    accepted: num(acc.n ?? 0), acceptedValue: num(acc.v ?? 0),
+  };
 }
 
 /** What each job history entry means in the summary. */

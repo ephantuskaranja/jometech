@@ -1303,3 +1303,11 @@ document.addEventListener('click', async (e) => {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios) show('In Safari, tap the Share button, then “Add to Home Screen”.');
 })();
+
+// Reports: printing opens every section that was closed (the summary's detail).
+window.addEventListener('beforeprint', () => {
+  document.querySelectorAll('details.jt-report-section:not([open])').forEach((d) => { d.open = true; d.dataset.printOpened = '1'; });
+});
+window.addEventListener('afterprint', () => {
+  document.querySelectorAll('details.jt-report-section[data-print-opened]').forEach((d) => { d.open = false; delete d.dataset.printOpened; });
+});

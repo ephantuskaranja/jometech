@@ -1,0 +1,68 @@
+<%#
+  The summary's profit block (loaded after the page opens): jobs completed in the period, costed as Job costing does.
+  Locals: now, before ({ jobs, totals, byType }), target (target margin %), prevLabel.
+%>
+<%
+  const t = now.totals;
+  const kes = (v) => `KES ${Math.round(v).toLocaleString('en-KE')}`;
+  const change = before.totals.net ? Math.round(((t.net - before.totals.net) / Math.abs(before.totals.net)) * 100) : null;
+  const parts = [
+    { label: 'Materials', value: t.materials, cls: 'is-s1' },
+    { label: 'Wages', value: t.wages, cls: 'is-s2' },
+    { label: 'Running costs', value: t.running, cls: 'is-s3' },
+    { label: 'Net profit', value: Math.max(t.net, 0), cls: 'is-profit' },
+  ];
+  const whole = parts.reduce((s, x) => s + x.value, 0);
+  const tone = (m) => (m === null ? 'neutral' : m >= target ? 'ok' : m >= 10 ? 'warn' : 'bad');
+  const maxNet = Math.max(1, ...now.byType.map((x) => Math.abs(x.net)));
+%>
+<div class="jt-profit">
+  <section class="card jt-chart">
+    <div class="jt-chart-head"><h3 class="jt-chart-title">Profit on completed jobs</h3><a class="small ms-auto" href="/reports/job-costing">Job costing</a></div>
+    <% if (!now.jobs.length) { %>
+      <p class="jt-chart-note mt-0">No jobs completed in this period.</p>
+    <% } else { %>
+      <div class="jt-profit-figure">
+        <span class="jt-kpi-value <%= t.net < 0 ? 'text-danger-emphasis' : 'text-success-emphasis' %>"><%= t.net < 0 ? '− ' : '' %><%= kes(Math.abs(t.net)) %></span>
+        <span class="small text-body-secondary">
+          <% if (change !== null) { %><%- include('partials/pill', { text: `${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}%`, tone: change >= 0 ? 'ok' : 'bad' }) %> from <%= kes(before.totals.net) %> (<%= prevLabel %>) · <% } %>
+          <%= t.margin ?? 0 %>% margin, target <%= target %>% · <%= now.jobs.length %> job<%= now.jobs.length === 1 ? '' : 's' %>
+        </span>
+      </div>
+      <% if (whole > 0) { %>
+        <p class="small text-body-secondary mb-1 mt-3">Where the price went (without VAT, <%= kes(t.price) %>)</p>
+        <div class="jt-split" aria-hidden="true">
+          <% parts.forEach((x) => { if (x.value <= 0) return; %><span class="<%= x.cls %>" style="flex: <%= x.value %>" title="<%= x.label %>: <%= kes(x.value) %>"></span><% }) %>
+        </div>
+        <ul class="jt-split-legend">
+          <% parts.forEach((x) => { %>
+            <li><span class="jt-swatch <%= x.cls %>"></span><span><%= x.label %></span><strong><%= x.label === 'Net profit' && t.net < 0 ? `− ${kes(-t.net)}` : kes(x.value) %></strong><span class="text-body-secondary"><%= t.price ? Math.round((x.value / t.price) * 100) : 0 %>%</span></li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <% if (t.incomplete || t.unpriced) { %>
+        <p class="jt-chart-note"><i class="bi bi-exclamation-circle"></i>
+          <%= [t.incomplete && `${t.incomplete} job${t.incomplete === 1 ? ' doesn’t' : 's don’t'} yet carry all wages or running costs, so profit shows higher than it will be`, t.unpriced && `${t.unpriced} with no accepted price left out`].filter(Boolean).join('; ') %>.</p>
+      <% } %>
+    <% } %>
+  </section>
+
+  <section class="card jt-chart">
+    <div class="jt-chart-head"><h3 class="jt-chart-title">Profit by kind of work <span class="jt-chart-unit">net, KES</span></h3></div>
+    <% if (!now.byType.length) { %>
+      <p class="jt-chart-note mt-0">No priced jobs completed in this period.</p>
+    <% } else { %>
+      <ul class="jt-rows jt-rows-margin">
+        <% now.byType.forEach((x) => { %>
+          <li><a href="/reports/job-costing" data-tip="<%= x.name %>: <%= kes(x.net) %> on <%= kes(x.price) %>, <%= x.jobs %> job<%= x.jobs === 1 ? '' : 's' %>">
+            <span class="jt-rows-label"><%= x.name %><span class="jt-sub"><%= x.jobs %> job<%= x.jobs === 1 ? '' : 's' %></span></span>
+            <span class="jt-rows-track"><span class="jt-bar <%= x.net < 0 ? 'is-s2' : 'is-s1' %>" style="width: <%= Math.max((Math.abs(x.net) / maxNet) * 100, 1).toFixed(2) %>%"></span></span>
+            <span class="jt-rows-value"><%= x.net < 0 ? '− ' : '' %><%= Math.round(Math.abs(x.net)).toLocaleString('en-KE') %></span>
+            <span class="jt-rows-pill"><%- include('partials/pill', { text: x.margin === null ? '—' : `${x.margin}%`, tone: tone(x.margin) }) %></span>
+          </a></li>
+        <% }) %>
+      </ul>
+      <p class="jt-chart-note">Margin: green at or above the <%= target %>% target, amber below it, red under 10%. A loss shows in orange.</p>
+    <% } %>
+  </section>
+</div>

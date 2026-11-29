@@ -199,12 +199,34 @@ export async function removeClosedDay(id, actor) {
  * @returns {Promise<{ jobs: object[], totals: object }>}
  */
 export async function report({ month, siteIds, tab }) {
-  const q = db('jobs as j').join('customers as c', 'c.id', 'j.customer_id').join('sites as s', 's.id', 'j.site_id')
+  return costJobs(baseQuery(siteIds).modify((q) => {
+    if (tab === 'open') q.where('j.status', 'in_progress');
+    else q.where('j.status', 'completed').where('j.completed_at', '>=', dayStart(`${month}-01`)).where('j.completed_at', '<', dayStart(nextDay(monthEnd(month))));
+  }));
+}
+
+/** Jobs completed from `start` up to (not including) `end`, costed, with totals and totals per job type (the summary's profit block). */
+export async function completedBetween({ start, end, siteIds }) {
+  const { jobs, totals } = await costJobs(baseQuery(siteIds).where('j.status', 'completed').where('j.completed_at', '>=', start).where('j.completed_at', '<', end));
+  const types = new Map();
+  for (const j of jobs.filter((x) => x.costing.price)) {
+    const name = j.job_type_name ?? 'Other work';
+    const t = types.get(name) ?? { name, jobs: 0, price: 0, net: 0 };
+    t.jobs += 1; t.price += j.costing.price.exVat; t.net += j.costing.net;
+    types.set(name, t);
+  }
+  const byType = [...types.values()].map((t) => ({ ...t, price: round(t.price), net: round(t.net), margin: pct(t.net, t.price) })).sort((a, b) => b.net - a.net);
+  return { jobs, totals, byType };
+}
+
+function baseQuery(siteIds) {
+  return db('jobs as j').join('customers as c', 'c.id', 'j.customer_id').join('sites as s', 's.id', 'j.site_id')
     .leftJoin('job_types as jt', 'jt.id', 'j.job_type_id')
     .whereIn('j.site_id', siteIds).orderBy('j.id').limit(500)
     .select('j.id', 'j.number', 'j.status', 'j.site_id', 'j.started_at', 'j.completed_at', 'c.name as customer_name', 's.name as site_name', 'jt.name as job_type_name');
-  if (tab === 'open') q.where('j.status', 'in_progress');
-  else q.where('j.status', 'completed').where('j.completed_at', '>=', dayStart(`${month}-01`)).where('j.completed_at', '<', dayStart(nextDay(monthEnd(month))));
+}
+
+async function costJobs(q) {
   const rows = await q;
   const shares = makeShares();
   const jobs = [];
