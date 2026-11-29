@@ -72,7 +72,7 @@ test('only an admin changes the steps', async () => {
   for (const agent of [manager, supervisor, technician, sales]) await agent.get('/admin/job-types').expect(403);
   assert.equal((await post(supervisor, '/admin/job-types', { name: 'Test nope', step: ['A'] })).status, 403);
   assert.doesNotMatch((await supervisor.get('/')).text, /Job types &amp; steps/);
-  assert.match((await admin.get('/')).text, /Job types &amp; steps/);
+  assert.match((await admin.get('/admin/settings')).text, /href="\/admin\/job-types"[^>]*><span>Job types &amp; steps</, 'a tab of Settings');
 });
 
 test('a step list needs a name and at least one step, with no repeats', async () => {

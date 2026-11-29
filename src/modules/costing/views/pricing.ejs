@@ -1,9 +1,10 @@
 <%# System → Settings (was Pricing): the target margin for pricing advice, and parts of the app switched on or off. %>
 <%- include('partials/page-header', {
-  crumb: ['System', 'Settings'],
+  crumb: ['System', { label: 'Settings', href: '/admin/settings' }, 'General'],
   heading: 'Settings',
-  sub: 'Pricing advice, and the parts of the app Jome-Tech uses.',
+  sub: 'General: the target margin for pricing advice, and the parts of the app Jome-Tech uses. Sites, closed days, job types and the quality checklist are the other tabs.',
 }) %>
+<%- include('partials/settings-tabs', { tab: 'general' }) %>
 
 <div class="row"><div class="col-lg-7">
   <form method="post" action="/admin/settings" novalidate class="card">

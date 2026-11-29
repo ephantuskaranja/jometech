@@ -1,10 +1,11 @@
 <%# System → Quality checklist: sections of items, each section with the step that redoes its work. Saved all at once. %>
 <%- include('partials/page-header', {
-  crumb: ['System', 'Quality checklist'],
-  heading: 'Quality checklist',
-  sub: 'What a quality check goes through. New checks use this list; checks already done keep the list they had.',
+  crumb: ['System', { label: 'Settings', href: '/admin/settings' }, 'Quality checklist'],
+  heading: 'Settings',
+  sub: 'Quality checklist: what a quality check goes through. New checks use this list; checks already done keep the list they had.',
   actions: [{ label: 'Print blank form', href: '/qc-form/print', icon: 'printer' }],
 }) %>
+<%- include('partials/settings-tabs', { tab: 'qc' }) %>
 
 <div class="row g-4">
   <div class="col-lg-8">

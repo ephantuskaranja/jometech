@@ -1,6 +1,6 @@
 <%# One job type and its steps: edit the list, then save it all at once. %>
 <%- include('partials/page-header', {
-  crumb: ['System', { label: 'Job types & steps', href: '/admin/job-types' }, type ? type.name : 'New'],
+  crumb: ['System', { label: 'Settings', href: '/admin/settings' }, { label: 'Job types & steps', href: '/admin/job-types' }, type ? type.name : 'New'],
   heading: type ? type.name : 'New job type',
   sub: 'Changes apply to new jobs only. Jobs already made keep the steps they started with.',
   actions: type ? [{ label: 'Copy to a new type', href: `/admin/job-types/new?copy=${type.id}`, icon: 'files' }] : [],
@@ -57,7 +57,7 @@
             <template x-for="name in stepNames" :key="name"><option :value="name" x-text="name" :selected="name === qcStep"></option></template>
           </select>
           <% if (errors.qc_step) { %><div class="jt-error-text"><%= errors.qc_step %></div><% } %>
-          <div class="form-text">On a job, this step is ticked off only by a passed quality check (the checklist under System → Quality checklist).</div>
+          <div class="form-text">On a job, this step is ticked off only by a passed quality check (the checklist under System → Settings → Quality checklist).</div>
           <label class="form-label mb-0 mt-3" for="f-signoff_step">Customer signs at</label>
           <select class="form-select<%= errors.signoff_step ? ' is-invalid' : '' %>" id="f-signoff_step" name="signoff_step" x-model="signoffStep" style="max-width: 24rem">
             <option value="">No customer sign-off</option>

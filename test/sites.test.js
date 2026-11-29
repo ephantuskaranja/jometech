@@ -38,7 +38,7 @@ test('only an admin manages sites', async () => {
   await manager.get('/admin/sites').expect(403);
   await supervisor.get('/admin/sites').expect(403);
   assert.equal((await post(manager, '/admin/sites', { name: 'Test nope' })).status, 403);
-  assert.match((await admin.get('/')).text, /href="\/admin\/sites"/);
+  assert.match((await admin.get('/admin/settings')).text, /class="nav-link" href="\/admin\/sites"/, 'Sites is a tab of Settings');
   assert.doesNotMatch((await supervisor.get('/')).text, /href="\/admin\/sites"/);
 });
 

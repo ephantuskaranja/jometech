@@ -1,9 +1,10 @@
 <%- include('partials/page-header', {
-  crumb: ['System', 'Sites'],
-  heading: 'Sites',
-  sub: 'Where Jome-Tech works from. Admins and managers can use every active site; anyone else is given theirs under Users.',
+  crumb: ['System', { label: 'Settings', href: '/admin/settings' }, 'Sites'],
+  heading: 'Settings',
+  sub: 'Sites: where Jome-Tech works from. Admins and managers can use every active site; anyone else is given theirs under Users.',
   actions: [{ label: 'New site', href: '/admin/sites/new', icon: 'plus-lg', primary: true }],
 }) %>
+<%- include('partials/settings-tabs', { tab: 'sites' }) %>
 
 <section class="card">
   <div class="table-responsive">

@@ -42,6 +42,17 @@ export const MENU_STOCK = [...new Set(STOCK_TABS.flatMap((t) => t.permission))];
 /** The Stock tabs this user sees. */
 export const stockTabsFor = (user) => STOCK_TABS.filter((t) => t.permission.some((p) => user.can(p)));
 
+/**
+ * System → Settings (reworks 2026-11-29): what is set up once and rarely changed, on one page. All need system.settings.
+ */
+export const SETTINGS_TABS = [
+  { key: 'general', label: 'General', hint: 'Target margin, parts of the app', href: '/admin/settings' },
+  { key: 'sites', label: 'Sites', hint: 'Where Jome-Tech works', href: '/admin/sites' },
+  { key: 'closed', label: 'Closed days', hint: 'Holidays, days shut', href: '/admin/closed-days' },
+  { key: 'job-types', label: 'Job types & steps', hint: 'How each job is built', href: '/admin/job-types' },
+  { key: 'qc', label: 'Quality checklist', hint: 'What a check goes through', href: '/admin/qc-checklist' },
+];
+
 /** Adding / editing customers. */
 export const EDIT_CUSTOMERS = ['customers.manage'];
 

@@ -1,6 +1,6 @@
 <%# Add a site or change its details. When it can't be switched off, this says exactly why. %>
 <%- include('partials/page-header', {
-  crumb: ['System', { label: 'Sites', href: '/admin/sites' }, site ? site.name : 'New'],
+  crumb: ['System', { label: 'Settings', href: '/admin/settings' }, { label: 'Sites', href: '/admin/sites' }, site ? site.name : 'New'],
   heading: site ? site.name : 'New site',
   sub: site ? 'A new name shows everywhere straight away, including on past records.' : 'Only the name is needed.',
 }) %>

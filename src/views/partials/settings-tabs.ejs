@@ -1,0 +1,9 @@
+<%#
+  System → Settings' tabs (reworks 2026-11-29): General · Sites · Closed days · Job types & steps · Quality
+  checklist, each saying what it is for. All need system.settings. Locals: tab (a key in SETTINGS_TABS).
+%>
+<nav class="nav nav-tabs jt-tabs jt-tabs-hinted jt-tabs-many mb-4" aria-label="Settings">
+  <% SETTINGS_TABS.forEach((t) => { const on = t.key === tab; %>
+    <a class="nav-link<%= on ? ' active' : '' %>" href="<%= t.href %>"<%- on ? ' aria-current="page"' : '' %>><span><%= t.label %></span><span class="jt-tab-hint"><%= t.hint %></span></a>
+  <% }) %>
+</nav>

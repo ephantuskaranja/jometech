@@ -4,10 +4,11 @@
 %>
 <% const dayText = (d) => fmt.date(`${d}T12:00:00Z`); const weekday = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }); %>
 <%- include('partials/page-header', {
-  crumb: ['System', 'Closed days'],
-  heading: 'Closed days',
-  sub: 'Days the workshop didn’t work, such as Christmas. Sundays are never counted; the days listed here are left out of a job’s work days too.',
+  crumb: ['System', { label: 'Settings', href: '/admin/settings' }, 'Closed days'],
+  heading: 'Settings',
+  sub: 'Closed days: days the workshop didn’t work, such as Christmas. Sundays are never counted; the days listed here are left out of a job’s work days too.',
 }) %>
+<%- include('partials/settings-tabs', { tab: 'closed' }) %>
 
 <div class="row g-4">
   <div class="col-lg-5">

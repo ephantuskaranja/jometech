@@ -1,9 +1,10 @@
 <%- include('partials/page-header', {
-  crumb: ['System', 'Job types & steps'],
-  heading: 'Job types & steps',
-  sub: 'The production steps each new job starts with. Open a type to add, rename, remove or reorder its steps.',
+  crumb: ['System', { label: 'Settings', href: '/admin/settings' }, 'Job types & steps'],
+  heading: 'Settings',
+  sub: 'Job types & steps: the production steps each new job starts with. Open a type to add, rename, remove or reorder its steps.',
   actions: [{ label: 'New job type', href: '/admin/job-types/new', icon: 'plus-lg', primary: true }],
 }) %>
+<%- include('partials/settings-tabs', { tab: 'job-types' }) %>
 
 <section class="card">
   <div class="table-responsive">
