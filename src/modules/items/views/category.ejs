@@ -1,6 +1,6 @@
 <%# One item category: rename it, merge it into another, or delete it when empty. %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Items', href: '/items' }, { label: 'Categories', href: '/items/categories' }, category.name],
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, { label: 'Items', href: '/items' }, { label: 'Categories', href: '/items/categories' }, category.name],
   heading: category.name,
   sub: `${category.item_count} item${category.item_count === 1 ? '' : 's'} in this category.`,
   actions: category.item_count ? [{ label: 'See its items', href: `/items?category=${category.id}&status=all`, icon: 'box' }] : [],

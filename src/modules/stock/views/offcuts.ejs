@@ -1,12 +1,13 @@
 <%# Inventory → Offcuts: each piece left of a plate, with its size, value, where it came from and where it went. %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, 'Offcuts'],
-  heading: 'Offcuts',
-  sub: 'What is left of a plate after cutting, back in stock piece by piece. Issued like any sheet (Issue materials); each shows where it came from and where it went.',
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, 'Offcuts'],
+  heading: 'Stock',
+  sub: 'Offcuts: What is left of a plate after cutting, back in stock piece by piece. Issued like any sheet (Issue materials); each shows where it came from and where it went.',
   sort: 'Newest first',
   actions: [...(user.can('reports.summary') ? [{ label: 'Report', href: '/reports/offcuts-bending', icon: 'graph-up' }] : []),
     ...(canRecord ? [{ label: 'Record offcuts', href: '/inventory/offcuts/new', icon: 'plus-lg', primary: true }] : [])],
 }) %>
+<%- include('partials/stock-tabs', { tab: 'offcuts' }) %>
 
 <%- include('partials/kpis', { items: [
   { label: 'In stock', value: counts.in_stock, foot: 'pieces at your sites', icon: 'bounding-box', href: '/inventory/offcuts', active: show === 'in_stock' },

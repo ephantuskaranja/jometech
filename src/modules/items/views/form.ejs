@@ -1,6 +1,6 @@
 <%# Add or change an item. Plates are priced per sq ft and named by thickness, not by size. %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Items', href: '/items' }, item ? item.code : 'New'],
+  crumb: [{ label: 'Stock', href: '/inventory' }, { label: 'Items', href: '/items' }, item ? item.code : 'New'],
   heading: item ? `Edit ${item.name}` : 'New item',
   sub: 'Only the name and category are needed. The price can wait until the first delivery.',
 }) %>

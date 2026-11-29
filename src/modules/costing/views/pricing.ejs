@@ -11,7 +11,8 @@
     <div class="card-header"><h2 class="h6 mb-0">Pricing</h2></div>
     <div class="card-body d-grid gap-3">
       <%- include('partials/field', { name: 'target_margin', label: 'Target profit margin (%)', value: values.target_margin, error: errors.target_margin, inputmode: 'decimal', required: true,
-            hint: 'What pricing advice on proformas aims for (managers see it, sales don’t): net profit as a share of the price without VAT, after materials, wages and running costs. At 30%, a job that usually costs KES 70,000 is priced at KES 100,000 without VAT.' }) %>
+            hint: 'Net profit as a share of the price without VAT, after materials, wages and running costs. At 30%, a job that usually costs KES 70,000 is priced at KES 100,000 without VAT.' }) %>
+      <p class="small text-body-secondary mb-0"><i class="bi bi-lightbulb"></i> <strong>Where it is used:</strong> the <strong>Pricing guide</strong> card on a proforma (when you write one, and on a saved one), which compares similar completed jobs and suggests the price for this margin. Only managers and admins see it, not sales. The same target sets the margin colours on Job costing and the Summary: green at or above it, amber below, red under 10%.</p>
     </div>
     <div class="card-header border-top"><h2 class="h6 mb-0">Parts of the app</h2></div>
     <div class="card-body d-grid gap-3">

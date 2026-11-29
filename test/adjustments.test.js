@@ -68,7 +68,7 @@ test('nothing changes until approved; then stock comes off at the average cost',
   const adj = await latest();
   assert.equal(adj.status, 'pending');
   assert.equal(await balance(bolt.id), 10, 'still 10 while it waits');
-  assert.match((await manager.get('/inventory')).text, /Adjustments \(1 waiting\)/);
+  assert.match((await manager.get('/inventory')).text, /Adjustments <span class="badge rounded-pill">1<\/span>/);
 
   const res = await post(manager, `/inventory/adjustments/${adj.id}/approve`);
   assert.equal(res.status, 302);

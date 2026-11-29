@@ -5,7 +5,7 @@
   const received = t.status === 'received';
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, { label: 'Transfers', href: '/inventory/transfers' }, t.number],
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, { label: 'Transfers', href: '/inventory/transfers' }, t.number],
   heading: t.number,
   sub: `${t.from_name} → ${t.to_name}. Sent ${fmt.dateTime(t.sent_at)}${t.sent_name ? ` by ${t.sent_name}` : ''}${t.carried_by ? `, carried by ${t.carried_by}` : ''}.`,
   actions: t.adjustment_number ? [{ label: `Shortfall ${t.adjustment_number}`, href: `/inventory/adjustments/${t.adjustment_id}`, icon: 'plus-slash-minus' }] : [],

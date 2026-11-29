@@ -8,7 +8,7 @@
   let lastCategory = null;
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, { label: 'Stock counts', href: '/inventory/counts' }, count.number],
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, { label: 'Stock counts', href: '/inventory/counts' }, count.number],
   heading: `${count.number}: ${count.category_name ?? 'everything'}`,
   sub: open
     ? `Count at ${count.site_name}. Write what is on the racks; leave a line blank if it wasn’t counted. Plates in whole pieces.`

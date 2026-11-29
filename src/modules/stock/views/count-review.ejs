@@ -9,7 +9,7 @@
   const signed = (n) => `${n < 0 ? '−' : '+'}${fmt.money(Math.abs(n))}`;
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, { label: 'Stock counts', href: '/inventory/counts' }, { label: count.number, href: `/inventory/counts/${count.id}` }, 'Review'],
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, { label: 'Stock counts', href: '/inventory/counts' }, { label: count.number, href: `/inventory/counts/${count.id}` }, 'Review'],
   heading: `Review ${count.number}`,
   sub: `What was counted at ${count.site_name}, against what the system has right now.`,
 }) %>

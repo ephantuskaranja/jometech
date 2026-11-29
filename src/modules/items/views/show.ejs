@@ -5,7 +5,7 @@
 %>
 <section class="card mb-4">
   <div class="card-body jt-record">
-    <div class="jt-crumb">Stores <i class="bi bi-chevron-right"></i><a href="/items">Items</a><i class="bi bi-chevron-right"></i><span><%= item.code %></span></div>
+    <div class="jt-crumb">Stores <i class="bi bi-chevron-right"></i><a href="/inventory">Stock</a><i class="bi bi-chevron-right"></i><a href="/items">Items</a><i class="bi bi-chevron-right"></i><span><%= item.code %></span></div>
     <div class="jt-record-top">
       <div class="jt-record-title">
         <h1 class="h3"><%= item.name %><% if (!item.is_active) { %> <%- include('partials/pill', { text: 'Switched off', tone: 'neutral' }) %><% } %></h1>

@@ -23,6 +23,25 @@ export const MENU_PURCHASING = [...new Set(PURCHASING_TABS.flatMap((t) => t.perm
 /** The Purchasing tabs this user sees. */
 export const purchasingTabsFor = (user) => PURCHASING_TABS.filter((t) => t.permission.some((p) => user.can(p)));
 
+/**
+ * Stock (reworks 2026-11-29): Items (the catalogue) and Inventory (what is on the racks) on one page, with
+ * offcuts, bending, transfers, counts and adjustments as its tabs. Who sees each tab.
+ */
+const SEE_STOCK = ['inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve'];
+const KEEP_STOCK = ['inventory.manage', 'inventory.approve'];
+export const STOCK_TABS = [
+  { key: 'stock', label: 'In stock', hint: 'What is on the racks', href: '/inventory', permission: SEE_STOCK },
+  { key: 'items', label: 'Items', hint: 'The catalogue', href: '/items', permission: SEE_STOCK },
+  { key: 'offcuts', label: 'Offcuts', hint: 'Pieces left from plates', href: '/inventory/offcuts', permission: SEE_STOCK },
+  { key: 'bending', label: 'Bending', hint: 'Sheets out and back', href: '/inventory/bending', permission: SEE_STOCK },
+  { key: 'transfers', label: 'Transfers', hint: 'Between sites', href: '/inventory/transfers', permission: KEEP_STOCK },
+  { key: 'counts', label: 'Counts', hint: 'Stock takes', href: '/inventory/counts', permission: KEEP_STOCK },
+  { key: 'adjustments', label: 'Adjustments', hint: 'Damaged, lost, found', href: '/inventory/adjustments', permission: KEEP_STOCK },
+];
+export const MENU_STOCK = [...new Set(STOCK_TABS.flatMap((t) => t.permission))];
+/** The Stock tabs this user sees. */
+export const stockTabsFor = (user) => STOCK_TABS.filter((t) => t.permission.some((p) => user.can(p)));
+
 /** Adding / editing customers. */
 export const EDIT_CUSTOMERS = ['customers.manage'];
 

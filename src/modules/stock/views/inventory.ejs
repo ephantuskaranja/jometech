@@ -1,16 +1,12 @@
 <%# What is in stock at this site. Costs are one weighted average per item across all sites, excluding VAT. %>
 <% const amount = (i, v) => (i.priced_by === 'area' ? fmt.money(v) : fmt.qty(v)); %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', 'Inventory'],
-  heading: 'Inventory',
-  sub: `Stock at ${site.name}. Plates show their sheets by size. Costs exclude VAT and include transport.`,
-  actions: [
-    { label: 'Offcuts', href: '/inventory/offcuts', icon: 'bounding-box' },
-    { label: 'Bending', href: '/inventory/bending', icon: 'send' },
-    ...(canAdjust ? [{ label: incomingTransfers ? `Transfers (${incomingTransfers} to receive)` : 'Transfers', href: '/inventory/transfers', icon: 'truck' }, { label: 'Stock counts', href: '/inventory/counts', icon: 'clipboard-check' }, { label: pendingAdjustments ? `Adjustments (${pendingAdjustments} waiting)` : 'Adjustments', href: '/inventory/adjustments', icon: 'list-check' }] : []),
-    ...(canManage ? [{ label: 'Opening stock', href: '/inventory/opening', icon: 'stack' }, { label: 'Adjust stock', href: '/inventory/adjustments/new', icon: 'plus-slash-minus', primary: true }] : []),
-  ],
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, 'In stock'],
+  heading: 'Stock',
+  sub: `In stock: what is on the racks at ${site.name}. Plates show their sheets by size. Costs exclude VAT and include transport.`,
+  actions: canManage ? [{ label: 'Opening stock', href: '/inventory/opening', icon: 'stack' }, { label: 'Adjust stock', href: '/inventory/adjustments/new', icon: 'plus-slash-minus', primary: true }] : [],
 }) %>
+<%- include('partials/stock-tabs', { tab: 'stock', badges: { transfers: canAdjust ? incomingTransfers : 0, adjustments: canAdjust ? pendingAdjustments : 0 } }) %>
 
 <section class="card">
   <form class="jt-toolbar" method="get" action="/inventory">

@@ -1,12 +1,13 @@
 <%# Inventory → Bending: sheets out to the bending area (third-party or own) and back as bent parts, offcuts and waste. %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, 'Bending'],
-  heading: 'Bending',
-  sub: 'Sheets out to the bending area, and what comes back: bent parts (for a job or for stock), offcuts and waste.',
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, 'Bending'],
+  heading: 'Stock',
+  sub: 'Bending: Sheets out to the bending area, and what comes back: bent parts (for a job or for stock), offcuts and waste.',
   sort: 'Newest first',
   actions: [...(user.can('reports.summary') ? [{ label: 'Report', href: '/reports/offcuts-bending', icon: 'graph-up' }] : []),
     ...(canRecord ? [{ label: 'Send to bending', href: '/inventory/bending/new', icon: 'send', primary: true }] : [])],
 }) %>
+<%- include('partials/stock-tabs', { tab: 'bending' }) %>
 
 <%- include('partials/kpis', { items: [
   { label: 'At bending', value: counts.at_bending, foot: `sheets worth KES ${fmt.money(counts.value_out)} out`, icon: 'hourglass-split', href: '/inventory/bending', tone: 'warn', active: show === 'at_bending' },

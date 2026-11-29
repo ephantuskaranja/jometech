@@ -1,6 +1,6 @@
 <%# Send stock to another site: picked from what is in stock here. It is in transit until the other site receives it. %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, { label: 'Transfers', href: '/inventory/transfers' }, 'Send'],
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, { label: 'Transfers', href: '/inventory/transfers' }, 'Send'],
   heading: 'Send stock to another site',
   sub: `From ${site.name}. It leaves stock here now, and arrives in the other site’s stock when they receive it.`,
 }) %>

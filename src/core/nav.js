@@ -1,4 +1,4 @@
-import { MENU_CUSTOMERS, MENU_PURCHASING } from './access.js';
+import { MENU_CUSTOMERS, MENU_PURCHASING, MENU_STOCK } from './access.js';
 
 // Sidebar navigation. Icons are Bootstrap Icons names (https://icons.getbootstrap.com).
 // `permission`: who sees the item (one key, or a list meaning "any of these"). `unless`: hidden from anyone with one of these.
@@ -31,9 +31,9 @@ export const nav = [
   {
     label: 'Stores',
     items: [
-      { label: 'Items', href: '/items', icon: 'box', permission: ['inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve'], ready: true },
+      // Stock: what is on the racks and the catalogue of items, with offcuts, bending, transfers, counts and adjustments.
+      { label: 'Stock', href: '/inventory', icon: 'stack', permission: MENU_STOCK, match: ['/items'], ready: true },
       { label: 'Issue materials', href: '/stores/issue', icon: 'box-seam', permission: ['stores.issue', 'inventory.manage'], ready: true },
-      { label: 'Inventory', href: '/inventory', icon: 'stack', permission: ['inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve'], ready: true },
       // Purchasing: Requests · Orders · Received (goods received, with the gate's At the gate tab) on one page.
       { label: 'Purchasing', href: '/purchasing', icon: 'cart', permission: MENU_PURCHASING, match: ['/purchase-requests', '/purchase-orders', '/goods-received', '/material-lists'], ready: true },
       // The gate's part of Received, for a guard who has no other part of Purchasing.

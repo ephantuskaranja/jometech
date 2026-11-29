@@ -1,11 +1,12 @@
 <%# Inventory → Adjustments: stock taken off or added, waiting for approval or decided. %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, 'Adjustments'],
-  heading: 'Stock adjustments',
-  sub: 'Stock taken off or added outside deliveries and issues: damaged, lost, found. Stock changes only when a manager approves it.',
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, 'Adjustments'],
+  heading: 'Stock',
+  sub: 'Adjustments: Stock taken off or added outside deliveries and issues: damaged, lost, found. Stock changes only when a manager approves it.',
   sort: 'Newest first',
   actions: canRecord ? [{ label: 'Adjust stock', href: '/inventory/adjustments/new', icon: 'plus-slash-minus', primary: true }] : [],
 }) %>
+<%- include('partials/stock-tabs', { tab: 'adjustments' }) %>
 
 <section class="card">
   <div class="jt-toolbar">

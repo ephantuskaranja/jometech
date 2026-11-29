@@ -46,7 +46,7 @@ test('storekeepers manage items; those who don’t buy or issue stock can’t se
   await supervisor.get('/items').expect(403);
   await sales.get('/items').expect(403);
   assert.equal((await post(sales, '/items', plate)).status, 403);
-  assert.match((await storekeeper.get('/')).text, /href="\/items"/);
+  assert.match((await storekeeper.get('/inventory')).text, /class="nav-link" href="\/items"/, 'Items is a tab of Stock');
 });
 
 test('an item needs a name and a category; a plate its thickness; anything else its unit', async () => {

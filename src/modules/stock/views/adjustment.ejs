@@ -10,7 +10,7 @@
   const total = adj.lines.reduce((sum, l) => sum + (pending ? (estimate(l) ?? 0) : Number(l.value ?? 0)), 0);
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Inventory', href: '/inventory' }, { label: 'Adjustments', href: '/inventory/adjustments' }, adj.number],
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, { label: 'Adjustments', href: '/inventory/adjustments' }, adj.number],
   heading: adj.number,
   sub: `${reasons[adj.reason].label} at ${adj.site_name}. Recorded ${fmt.dateTime(adj.created_at)}${adj.created_name ? ` by ${adj.created_name}` : ''}.`,
 }) %>

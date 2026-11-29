@@ -3,12 +3,13 @@
   const filters = (extra) => new URLSearchParams({ ...(q ? { q } : {}), ...(categoryId ? { category: categoryId } : {}), status, ...extra }).toString();
 %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', 'Items'],
-  heading: 'Items',
-  sub: 'What the workshop buys and uses. Prices exclude VAT.',
+  crumb: ['Stores', { label: 'Stock', href: '/inventory' }, 'Items'],
+  heading: 'Stock',
+  sub: 'Items: the catalogue of what the workshop buys and uses, with its price and reorder level. How many are in stock is on In stock. Prices exclude VAT.',
   sort: 'By category, then A to Z',
   actions: canManage ? [{ label: 'Categories', href: '/items/categories', icon: 'tags' }, { label: 'New item', href: '/items/new', icon: 'plus-lg', primary: true }] : [],
 }) %>
+<%- include('partials/stock-tabs', { tab: 'items' }) %>
 
 <section class="card">
   <form class="jt-toolbar" method="get" action="/items">

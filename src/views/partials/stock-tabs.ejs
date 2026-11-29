@@ -1,0 +1,13 @@
+<%#
+  Stock's tabs (reworks 2026-11-29): Items and Inventory on one page. In stock · Items · Offcuts · Bending ·
+  Transfers · Counts · Adjustments, each saying what it is for. Locals: tab (a key in STOCK_TABS); optional badges
+  { transfers, adjustments } (to receive, waiting) when the page has counted them.
+%>
+<% const stabs = stockTabsFor(user); const badges = locals.badges ?? {}; %>
+<% if (stabs.length > 1) { %>
+  <nav class="nav nav-tabs jt-tabs jt-tabs-hinted jt-tabs-many mb-4" aria-label="Stock">
+    <% stabs.forEach((t) => { const on = t.key === tab; %>
+      <a class="nav-link<%= on ? ' active' : '' %>" href="<%= t.href %>"<%- on ? ' aria-current="page"' : '' %>><span><%= t.label %><% if (badges[t.key]) { %> <span class="badge rounded-pill"><%= badges[t.key] %></span><% } %></span><span class="jt-tab-hint"><%= t.hint %></span></a>
+    <% }) %>
+  </nav>
+<% } %>
