@@ -14,8 +14,8 @@
 
 <% if (alerts.length) { %>
   <%# Needs attention: what is late or waiting, named, each a link. Only shown when there is something. %>
-  <section class="card jt-alerts mb-4" aria-label="Needs attention">
-    <div class="card-header d-flex align-items-center gap-2"><i class="bi bi-bell"></i><h2 class="h6 mb-0">Needs attention</h2></div>
+  <section class="jt-alerts mb-4" aria-labelledby="attention-title">
+    <h2 class="visually-hidden" id="attention-title">Needs attention</h2>
     <div class="jt-alert-groups">
       <% alerts.forEach((a) => { %>
         <div class="jt-alert-group is-<%= a.tone %>">
@@ -39,6 +39,11 @@
   <section class="jt-dash-section" aria-label="<%= s.title %>">
     <h2 class="jt-dash-title"><i class="bi bi-<%= s.icon %>"></i><%= s.title %></h2>
     <%- include('partials/kpis', { items: s.items }) %>
+    <% if (s.charts?.length) { %>
+      <div class="jt-dash-charts">
+        <% s.charts.forEach((c) => { %><%- include(c.kind === 'rows' ? 'partials/chart-rows' : 'partials/chart-columns', c) %><% }) %>
+      </div>
+    <% } %>
     <% if (s.byPurpose?.length) { %>
       <%# Today's visitors by why they came. %>
       <p class="jt-purpose-strip"><span class="text-body-secondary">Today by purpose:</span>

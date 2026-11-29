@@ -12,6 +12,13 @@
 :root,
 [data-bs-theme="light"] {
   --jt-surface: #ffffff;
+  /* Charts (item 5): three series colours, checked for colour-blind readers; grid, axis and bar track. */
+  --jt-s1: #2f62d6;
+  --jt-s2: #e2580e;
+  --jt-s3: #0f9e83;
+  --jt-grid: #eef1f5;
+  --jt-axis: #c3cad5;
+  --jt-track: #eef1f5;
   --jt-primary-hover: #1b3374;
   --jt-on-primary: #ffffff;
   --jt-brand: #e2580e;
@@ -72,6 +79,12 @@
 
 [data-bs-theme="dark"] {
   --jt-surface: #151a21;
+  --jt-s1: #5b8cf0;
+  --jt-s2: #e8692a;
+  --jt-s3: #1bb393;
+  --jt-grid: #232a35;
+  --jt-axis: #4a5361;
+  --jt-track: #212833;
   --jt-primary-hover: #a3bcf5;
   --jt-on-primary: #0e1217;
   --jt-brand: #f07a3a;
@@ -729,17 +742,61 @@ button.jt-site-pill:hover { background: var(--bs-tertiary-bg); }
 .jt-guide.is-narrow .jt-guide-jobs li { flex-wrap: wrap; }
 .jt-guide.is-narrow .jt-guide-jobs .text-nowrap { white-space: normal !important; width: 100%; }
 
-/* Dashboard: Needs attention. */
-.jt-alert-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
-.jt-alert-group { padding: .875rem 1rem; border-top: 1px solid var(--bs-border-color); box-shadow: inset 4px 0 0 var(--bs-warning); }
-.jt-alert-group.is-bad { box-shadow: inset 4px 0 0 var(--bs-danger); }
-.jt-alert-title { font-weight: 700; display: flex; align-items: center; gap: .5rem; margin-bottom: .375rem; }
-.jt-alert-group.is-warn .jt-alert-title .bi { color: var(--bs-warning-text-emphasis); }
-.jt-alert-group.is-bad .jt-alert-title .bi { color: var(--bs-danger-text-emphasis); }
-.jt-alert-group li { padding: .25rem 0; }
-.jt-alert-group li + li { border-top: 1px dashed var(--bs-border-color-translucent); }
-.jt-alert-group li a { font-weight: 600; }
-.jt-alert-sub { display: block; font-size: .8125rem; color: var(--bs-secondary-color); }
+/* Dashboard: Needs attention, one tinted card per kind of problem (amber: waiting; red: late or short). */
+.jt-alert-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem; }
+.jt-alert-group { padding: .75rem .95rem; border-radius: var(--bs-border-radius-lg); background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.jt-alert-group.is-bad { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+.jt-alert-title { font-weight: 700; display: flex; align-items: center; gap: .5rem; margin-bottom: .25rem; }
+.jt-alert-group li { padding: .2rem 0; }
+.jt-alert-group li + li { border-top: 1px dashed currentColor; border-top-color: color-mix(in srgb, currentColor 25%, transparent); }
+.jt-alert-group a { color: inherit; font-weight: 600; }
+.jt-alert-sub { display: block; font-size: .8125rem; opacity: .85; }
+
+/* Dashboard charts (item 5): plain HTML bars; colours by job, never by rank. */
+.jt-dash-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .75rem; margin: -.25rem 0 1.5rem; }
+.jt-chart { padding: 1rem 1.125rem; }
+.jt-chart-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: .75rem; }
+.jt-chart-title { font-size: 1rem; margin: 0; }
+.jt-chart-unit { font-family: var(--bs-body-font-family); font-weight: 500; font-size: .8125rem; color: var(--bs-secondary-color); }
+.jt-chart-legend { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; gap: .875rem; font-size: .8rem; color: var(--bs-secondary-color); }
+.jt-chart-legend li { display: flex; align-items: center; gap: .375rem; }
+.jt-swatch { width: .625rem; height: .625rem; border-radius: 3px; display: inline-block; }
+.jt-chart-note { margin: .75rem 0 0; font-size: .8125rem; color: var(--bs-secondary-color); }
+.is-s1 { background: var(--jt-s1); } .is-s2 { background: var(--jt-s2); } .is-s3 { background: var(--jt-s3); }
+.jt-columns { position: relative; padding-left: 2rem; }
+.jt-columns-grid { position: absolute; inset: 0 0 1.5rem 2rem; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.jt-columns-grid div { border-top: 1px solid var(--jt-grid); position: relative; }
+.jt-columns-grid div:last-child { border-top-color: var(--jt-axis); }
+.jt-columns-grid span { position: absolute; right: calc(100% + .4rem); top: -.55rem; font-size: .7rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.jt-columns-plot { position: relative; height: 11rem; display: flex; align-items: flex-end; justify-content: space-around; gap: .375rem; padding: 0 .25rem; }
+.jt-col { position: relative; flex: 0 1 2.25rem; height: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; text-decoration: none; border-radius: 4px; }
+.jt-col.is-stacked { flex-direction: column-reverse; align-items: stretch; justify-content: flex-start; }
+.jt-col .jt-bar { display: block; min-height: 0; flex: 0 0 auto; }
+.jt-col:not(.is-stacked) .jt-bar { width: 45%; max-width: 1.375rem; border-radius: 4px 4px 0 0; }
+.jt-col.is-stacked .jt-bar:last-of-type { border-radius: 4px 4px 0 0; }
+.jt-col-total { position: absolute; left: 0; right: 0; text-align: center; font-size: .7rem; font-weight: 600; color: var(--bs-secondary-color); }
+.jt-col:hover, .jt-col:focus-visible { background: var(--jt-track); outline: none; }
+.jt-columns-labels { display: flex; justify-content: space-around; gap: .375rem; padding: .4rem .25rem 0; font-size: .7rem; color: var(--bs-secondary-color); }
+.jt-columns-labels span { flex: 0 1 2.25rem; text-align: center; white-space: nowrap; }
+.jt-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.jt-rows a { display: grid; grid-template-columns: minmax(6rem, 9rem) 1fr auto; align-items: center; gap: .625rem; color: inherit; text-decoration: none; position: relative; border-radius: 4px; }
+.jt-rows a:hover .jt-rows-label, .jt-rows a:focus-visible .jt-rows-label { text-decoration: underline; }
+.jt-rows-label { font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jt-rows-track { height: .875rem; background: var(--jt-track); border-radius: 4px; overflow: hidden; }
+.jt-rows-track .jt-bar { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.jt-rows-value { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; min-width: 2rem; }
+/* The value on hover or focus, above the bar. */
+.jt-col[data-tip]:hover::after, .jt-col[data-tip]:focus-visible::after, .jt-rows a[data-tip]:hover::after, .jt-rows a[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + .375rem); left: 50%; transform: translateX(-50%); z-index: 5;
+  background: var(--bs-body-color); color: var(--bs-body-bg); font-size: .75rem; font-weight: 500; padding: .3rem .5rem; border-radius: 6px; white-space: nowrap; pointer-events: none;
+}
+.jt-rows a[data-tip]:hover::after, .jt-rows a[data-tip]:focus-visible::after { left: auto; right: 0; transform: none; }
+.jt-columns-plot .jt-col:first-child::after { left: 0; transform: none; }
+.jt-columns-plot .jt-col:last-child::after { left: auto; right: 0; transform: none; }
+@media (max-width: 575.98px) {
+  .jt-columns-labels span { font-size: .625rem; }
+  .jt-columns-plot { height: 9rem; }
+}
 
 /* ---------- Reworks (Nov 2026) ---------- */
 

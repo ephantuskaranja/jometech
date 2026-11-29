@@ -1,0 +1,23 @@
+<%#
+  A bar chart lying down: one row per thing (a stage, a category), its value at the end. One series, blue.
+  include('partials/chart-rows', { title, unit, chart: { rows: [{ label, shown, pct, href, tip }], note }, empty })
+%>
+<section class="card jt-chart">
+  <div class="jt-chart-head">
+    <h3 class="jt-chart-title"><%= title %><% if (locals.unit) { %> <span class="jt-chart-unit"><%= unit %></span><% } %></h3>
+  </div>
+  <% if (!chart.rows.length) { %>
+    <p class="jt-chart-note mt-0"><%= locals.empty ?? 'Nothing to show yet.' %></p>
+  <% } else { %>
+    <ul class="jt-rows">
+      <% chart.rows.forEach((r) => { %>
+        <li><a href="<%= r.href %>" data-tip="<%= r.tip %>">
+          <span class="jt-rows-label"><%= r.label %></span>
+          <span class="jt-rows-track"><span class="jt-bar is-s1" style="width: <%= Math.max(r.pct, 1).toFixed(2) %>%"></span></span>
+          <span class="jt-rows-value"><%= r.shown %></span>
+        </a></li>
+      <% }) %>
+    </ul>
+    <% if (chart.note) { %><p class="jt-chart-note"><%= chart.note %></p><% } %>
+  <% } %>
+</section>

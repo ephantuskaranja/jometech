@@ -16,6 +16,7 @@ import { counts as visitorCounts } from '../visitors/service.js';
 import { counts as bookingCounts } from '../visitors/bookings.js';
 import { waitingAtGate } from '../checkins/release.js';
 import { waitingAt as arrivalsWaiting } from '../checkins/arrivals.js';
+import * as charts from './charts.js';
 
 // The dashboard: one section per area the person works in (from their permissions),
 // each a strip of numbers that open the list behind them. Workshop, visitors and
@@ -46,7 +47,11 @@ async function workshop(user, site, known) {
     const waiting = await jobs.waitingProformas([site.id]);
     items.push({ label: 'Jobs to open', value: waiting.length, foot: 'accepted proformas, no job yet', icon: 'clipboard-plus', href: '/jobs', tone: 'info', hideZero: true });
   }
-  return { title: `Workshop at ${site.name}`, icon: 'wrench-adjustable', items };
+  const [weeks, stages] = await Promise.all([charts.jobsByWeek(site.id), charts.jobsByStage(site.id)]);
+  return { title: `Workshop at ${site.name}`, icon: 'wrench-adjustable', items, charts: [
+    { kind: 'columns', title: 'Jobs completed, last 8 weeks', chart: weeks },
+    { kind: 'rows', title: 'Active jobs by stage', chart: stages, empty: 'No active jobs.' },
+  ] };
 }
 
 async function sales(user) {
@@ -68,7 +73,9 @@ async function sales(user) {
     items.push({ label: 'Unpaid invoices', value: i.unpaid, foot: `KES ${fmt.money(owed.owed ?? 0)} still owed`, icon: 'receipt', href: '/invoices?show=unpaid', tone: 'warn' });
     items.push({ label: 'Draft invoices', value: i.draft, foot: 'not issued yet', icon: 'file-earmark-text', href: '/invoices?show=draft', hideZero: true });
   }
-  return items.length ? { title: 'Sales', icon: 'graph-up', items } : null;
+  // Money in and out: for those who issue invoices.
+  const salesCharts = can(user, 'invoices.manage') ? [{ kind: 'columns', title: 'Invoiced and paid, last 6 months', chart: await charts.moneyByMonth() }] : [];
+  return items.length ? { title: 'Sales', icon: 'graph-up', items, charts: salesCharts } : null;
 }
 
 async function stores(user, siteIds, known) {
@@ -85,7 +92,10 @@ async function stores(user, siteIds, known) {
     items.push({ label: 'Goods to receive', value: o.sent, foot: 'ordered, not all delivered', icon: 'box-seam', href: '/purchase-orders?show=sent', tone: 'info' });
     items.push({ label: 'At the gate', value: await waitingCount(siteIds), foot: 'deliveries logged in, to receive', icon: 'truck', href: '/goods-received', tone: 'warn' });
   }
-  return items.length ? { title: 'Stores', icon: 'box-seam', items } : null;
+  // Stock value: for those who keep or buy stock (the figures are at cost).
+  const storeCharts = can(user, 'inventory.manage', 'purchasing.manage', 'purchasing.approve')
+    ? [{ kind: 'rows', title: 'Stock value by category', unit: 'KES, at average cost', chart: await charts.stockByCategory(), empty: 'Nothing in stock yet.' }] : [];
+  return items.length ? { title: 'Stores', icon: 'box-seam', items, charts: storeCharts } : null;
 }
 
 async function people(user, site, siteIds, known) {

@@ -1,0 +1,37 @@
+<%#
+  A column chart in plain HTML (no chart library): one column per period, stacked or side by side.
+  include('partials/chart-columns', { title, chart: { stacked, unit, series: [{ label, slot }], top, ticks, columns: [{ label, total, values, href, tip }], note } })
+  slot 1 | 2 | 3: the chart colours (blue, orange, teal). Each column is a link; its tip shows on hover and focus.
+%>
+<% const pct = (v) => Math.max(0, Math.min(100, (v / chart.top) * 100)).toFixed(2); %>
+<section class="card jt-chart">
+  <div class="jt-chart-head">
+    <h3 class="jt-chart-title"><%= title %><% if (chart.unit) { %> <span class="jt-chart-unit"><%= chart.unit %></span><% } %></h3>
+    <% if (chart.series.length > 1) { %>
+      <ul class="jt-chart-legend">
+        <% chart.series.forEach((s) => { %><li><span class="jt-swatch is-s<%= s.slot %>"></span><%= s.label %></li><% }) %>
+      </ul>
+    <% } %>
+  </div>
+  <div class="jt-columns">
+    <div class="jt-columns-grid" aria-hidden="true">
+      <% chart.ticks.forEach((t) => { %><div><span><%= t %></span></div><% }) %>
+    </div>
+    <div class="jt-columns-plot">
+      <% chart.columns.forEach((c) => { %>
+        <a class="jt-col<%= chart.stacked ? ' is-stacked' : '' %>" href="<%= c.href %>" data-tip="<%= c.tip %>" aria-label="<%= c.tip %>">
+          <% if (chart.stacked) { %>
+            <% if (c.total) { %><span class="jt-col-total" style="bottom: calc(<%= pct(c.total) %>% + 2px)"><%= c.total %></span><% } %>
+            <% c.values.forEach((v, i) => { if (!v) return; %><span class="jt-bar is-s<%= chart.series[i].slot %>" style="height: <%= pct(v) %>%"></span><% }) %>
+          <% } else { %>
+            <% c.values.forEach((v, i) => { %><span class="jt-bar is-s<%= chart.series[i].slot %>" style="height: <%= pct(v) %>%"></span><% }) %>
+          <% } %>
+        </a>
+      <% }) %>
+    </div>
+    <div class="jt-columns-labels" aria-hidden="true">
+      <% chart.columns.forEach((c) => { %><span><%= c.label %></span><% }) %>
+    </div>
+  </div>
+  <% if (chart.note) { %><p class="jt-chart-note"><%= chart.note %></p><% } %>
+</section>
