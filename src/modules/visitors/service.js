@@ -1,4 +1,5 @@
 import { db } from '../../core/db.js';
+import { insertArrival } from '../gate/deliveries.js';
 import { audit } from '../../core/audit.js';
 import { nextNumber } from '../../core/numbering.js';
 import { dayStart, localDay, nextDay } from '../../core/dates.js';
@@ -31,8 +32,10 @@ const withNames = (q) => q
  * Signs a visitor in at a site. `atReception`: reception signed in a walk-in,
  * so they are received at the same moment. `bookingId`: they were expected; the booking is marked arrived.
  * `passId`: they came from the other site with a gate pass; the pass is marked arrived.
+ * `delivery`: a driver bringing goods (purpose Delivery): { orderId | null, supplierName, deliveryNote, note } logs the
+ * delivery (DLV) for that order, or as no order, in the same step, so stores can receive it.
  */
-export async function signIn(siteId, input, actor, { atReception = false, bookingId = null, passId = null } = {}) {
+export async function signIn(siteId, input, actor, { atReception = false, bookingId = null, passId = null, delivery = null } = {}) {
   return db.transaction(async (trx) => {
     const number = await nextNumber(trx, 'visitor');
     const now = new Date();
@@ -45,9 +48,15 @@ export async function signIn(siteId, input, actor, { atReception = false, bookin
     });
     const booking = bookingId ? await markArrived(trx, bookingId, siteId, { id, number, name: input.name }, actor) : null;
     const pass = passId ? await passes.markArrived(trx, passId, siteId, { id, number, name: input.name }, actor) : null;
-    const note = `${atReception ? ' at reception' : ''}${booking ? `, booked (${booking.number})` : ''}${pass ? `, gate pass ${pass.number}` : ''}`;
+    const arrival = delivery ? await insertArrival(trx, {
+      siteId, orderId: delivery.orderId, supplierName: delivery.supplierName, deliveryNote: delivery.deliveryNote,
+      vehicleReg: input.vehicle_reg, driverName: input.name, note: delivery.note,
+    }, actor) : null;
+    if (arrival) await trx('visitors').where({ id }).update({ delivery_id: arrival.id });
+    const note = `${atReception ? ' at reception' : ''}${booking ? `, booked (${booking.number})` : ''}${pass ? `, gate pass ${pass.number}` : ''}`
+      + (arrival ? `, delivery ${arrival.number}${arrival.order ? ` for ${arrival.order.number}` : ' (no order)'}` : '');
     await audit(trx, actor, { entity: 'visitor', id, action: 'visitor_in', summary: `${input.name} signed in (${number})${note}` });
-    return { id, number };
+    return { id, number, delivery: arrival };
   });
 }
 

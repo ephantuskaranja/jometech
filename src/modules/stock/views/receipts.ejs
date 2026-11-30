@@ -20,7 +20,7 @@
           <div class="d-flex align-items-start gap-3 flex-wrap">
             <div class="me-auto">
               <div class="fw-semibold"><%= d.supplier %></div>
-              <div class="small text-body-secondary"><span class="font-monospace"><%= d.number %></span> · <%= d.order_number ? d.order_number : 'No order' %> · arrived <%= fmt.dateTime(d.arrived_at) %><%= waiting.some((w) => w.site_id !== d.site_id) ? ` at ${d.site_name}` : '' %></div>
+              <div class="small text-body-secondary"><span class="font-monospace"><%= d.number %></span> · <%= d.order_number ? d.order_number : 'No order' %> · arrived <%= fmt.dateTime(d.arrived_at) %><%= d.visitor_number ? ` · driver signed in ${d.visitor_number}` : '' %><%= waiting.some((w) => w.site_id !== d.site_id) ? ` at ${d.site_name}` : '' %></div>
               <div class="small text-body-secondary"><%= [d.delivery_note && `Delivery note ${d.delivery_note}`, d.driver_name, d.vehicle_reg].filter(Boolean).join(' · ') %><% if (d.note) { %><span class="d-block"><%= d.note %></span><% } %></div>
             </div>
             <% if (canReceive) { %>

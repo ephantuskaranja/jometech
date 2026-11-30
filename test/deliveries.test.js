@@ -20,6 +20,9 @@ before(async () => {
 });
 
 after(async () => {
+  const visitorIds = await db('visitors').whereIn('phone', ['+254700000851', '+254700000852']).pluck('id');
+  await db('audit_log').where({ entity: 'visitor' }).whereIn('entity_id', visitorIds).delete();
+  await db('visitors').whereIn('id', visitorIds).delete();
   const itemIds = await db('items').where('name', 'like', 'Test Dlv %').pluck('id');
   const supplierIds = await db('suppliers').where('name', 'like', 'Test Dlv %').pluck('id');
   const orderIds = await db('purchase_orders').whereIn('supplier_id', supplierIds).pluck('id');
@@ -185,4 +188,51 @@ test('the gate was away: stores log the delivery themselves (a gate override, wi
   assert.match(history, /stores logged a delivery the gate hadn’t \(gate override\)/);
   assert.match(history, new RegExp(`${d.number}: Guard away at lunch`));
   assert.ok(order.number);
+});
+
+test('a driver signed in as a visitor for a Delivery: the same entry logs the delivery, for its order or as no order', async () => {
+  const id = await approvedOrder(4);
+  const order = await db('purchase_orders').where({ id }).first();
+  const form = (await gate.get('/visitors/new').expect(200)).text;
+  assert.match(form, /Which order is it for\?/);
+  assert.match(form, new RegExp(`<option value="${id}">${order.number} · Test Dlv Supplies</option>`));
+  const visitor = (extra) => ({ phone: '0700000851', name: 'Test Driver Kamau', purpose: 'Delivery', host: 'Reception', company: '', id_no: '', vehicle_reg: 'kbz 777q', pass_no: '', people: '1', notes: '', ...extra });
+
+  // Delivery needs the order, or No order.
+  let res = await post(gate, '/visitors', visitor({}));
+  assert.equal(res.status, 422);
+  assert.match(res.text, /Choose the order on their delivery note, or No order/);
+  const before = Number((await db('gate_deliveries').count('* as n').first()).n);
+
+  res = await post(gate, '/visitors', visitor({ delivery_order: String(id), delivery_note: 'DN 9001' }));
+  assert.equal(res.status, 302, res.text.slice(0, 300));
+  const d = await latestArrival();
+  assert.equal(Number((await db('gate_deliveries').count('* as n').first()).n), before + 1, 'one delivery logged');
+  assert.equal(d.order_id, id);
+  assert.equal(d.driver_name, 'Test Driver Kamau');
+  assert.equal(d.vehicle_reg, 'KBZ 777Q');
+  assert.equal(d.delivery_note, 'DN 9001');
+  assert.equal(Boolean(d.gate_override), false);
+  const v = await db('visitors').where({ phone: '+254700000851' }).orderBy('id', 'desc').first();
+  assert.equal(v.delivery_id, d.id, 'the visitor points at its delivery');
+  assert.match((await gate.get(`/visitors/${v.id}`)).text, new RegExp(`${d.number}[\\s\\S]*${order.number}`));
+  // Stores see it and can receive against it.
+  assert.match((await store.get(`/purchase-orders/${id}`)).text, new RegExp(`/receive\\?delivery=${d.id}`));
+  assert.match((await store.get('/goods-received')).text, new RegExp(`driver signed in ${v.number}`));
+
+  // No order: who it is from (Company) is needed; what they brought is optional.
+  res = await post(gate, '/visitors', visitor({ phone: '0700000852', name: 'Test Driver Atieno', delivery_order: 'none' }));
+  assert.equal(res.status, 422);
+  assert.match(res.text, /Type who the delivery is from/);
+  res = await post(gate, '/visitors', visitor({ phone: '0700000852', name: 'Test Driver Atieno', delivery_order: 'none', company: 'Test Dlv Cement Co', goods_note: 'Cement, 20 bags' }));
+  assert.equal(res.status, 302, res.text.slice(0, 300));
+  const none = await latestArrival();
+  assert.equal(none.order_id, null);
+  assert.equal(none.supplier_name, 'Test Dlv Cement Co');
+  assert.equal(none.note, 'Cement, 20 bags');
+
+  // Other reasons log no delivery.
+  const count = Number((await db('gate_deliveries').count('* as n').first()).n);
+  await post(gate, '/visitors', visitor({ phone: '0700000852', name: 'Test Driver Atieno', purpose: 'Supplier', company: 'Test Dlv Cement Co' }));
+  assert.equal(Number((await db('gate_deliveries').count('* as n').first()).n), count);
 });

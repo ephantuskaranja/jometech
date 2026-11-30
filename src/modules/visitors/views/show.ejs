@@ -33,6 +33,12 @@
           <% if (passes.came) { %><div><dt>Came from</dt><dd><%= passes.came.from_site_name %> with gate pass <a class="font-monospace" href="/visitors/passes/<%= passes.came.id %>"><%= passes.came.number %></a><span class="d-block small text-body-secondary">approved by <%= passes.came.issued_by_name ?? '—' %></span></dd></div><% } %>
           <% if (passes.out && passes.out.status !== 'cancelled') { %><div><dt>Sent to</dt><dd><%= passes.out.to_site_name %> with gate pass <a class="font-monospace" href="/visitors/passes/<%= passes.out.id %>"><%= passes.out.number %></a><span class="d-block small text-body-secondary">approved by <%= passes.out.issued_by_name ?? '—' %><%= passes.out.status === 'arrived' ? `, arrived ${fmt.dateTime(passes.out.arrived_at)}` : '' %></span></dd></div><% } %>
           <% if (booking) { %><div><dt>Booked</dt><dd><a href="/visitors/expected/<%= booking.id %>"><%= booking.number %></a><span class="d-block small text-body-secondary">by <%= booking.booked_by_name ?? '—' %>, for <%= fmt.date(booking.expected_on) %></span></dd></div><% } %>
+          <% if (delivery) { %>
+            <div><dt>Delivery</dt><dd><span class="font-monospace"><%= delivery.number %></span>,
+              <% if (delivery.order_id) { %>for <% if (canOpenOrders) { %><a class="font-monospace" href="/purchase-orders/<%= delivery.order_id %>"><%= delivery.order_number %></a><% } else { %><span class="font-monospace"><%= delivery.order_number %></span><% } %> (<%= delivery.supplier %>)<% } else { %>no order, from <%= delivery.supplier %><% } %>
+              <span class="d-block mt-1"><%- include('partials/pill', { text: deliveryStatuses[delivery.status].label, tone: deliveryStatuses[delivery.status].tone }) %><% if (delivery.receipt_number) { %> <span class="small font-monospace"><%= delivery.receipt_number %></span><% } %></span>
+              <% if (delivery.note) { %><span class="d-block small text-body-secondary"><%= delivery.note %></span><% } %></dd></div>
+          <% } %>
           <% if (visitor.notes) { %><div><dt>Notes</dt><dd style="white-space: pre-line"><%= visitor.notes %></dd></div><% } %>
         </dl>
       </div>

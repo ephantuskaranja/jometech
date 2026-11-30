@@ -43,35 +43,39 @@ export async function openOrders(siteId) {
  * The guard logs a truck in. orderId null: no order, supplierName typed.
  * overrideReason: stores log it themselves because the gate didn't (a gate override, kept for traceability).
  */
-export async function logArrival({ siteId, orderId, supplierName, deliveryNote, vehicleReg, driverName, note, overrideReason = null }, actor) {
-  return db.transaction(async (trx) => {
-    let order = null;
-    if (orderId) {
-      order = await trx('purchase_orders').where({ id: orderId }).forUpdate().first('id', 'number', 'site_id', 'status');
-      if (!order || order.site_id !== siteId || !OPEN.includes(order.status)) throw fail(422, 'That order isn’t open at this site. Choose it again, or log it as no order.', 'order_id');
-    }
-    const number = await nextNumber(trx, 'delivery');
-    const [id] = await trx('gate_deliveries').insert({
-      number, site_id: siteId, order_id: order?.id ?? null, supplier_name: order ? null : supplierName,
-      delivery_note: deliveryNote, vehicle_reg: vehicleReg, driver_name: driverName, note, logged_by: actor.user.id,
-      gate_override: Boolean(overrideReason), override_reason: overrideReason,
-    });
-    if (overrideReason) {
-      await audit(trx, actor, { entity: 'gate_delivery', id, action: 'logged_by_stores', summary: `Not logged at the gate: ${overrideReason}` });
-      if (order) await audit(trx, actor, { entity: 'purchase_order', id: order.id, action: 'po_gate_override', summary: `${number}: ${overrideReason}` });
-    } else {
-      await audit(trx, actor, { entity: 'gate_delivery', id, action: 'logged_in', summary: order ? `Against ${order.number}` : `No order: ${supplierName}` });
-      if (order) await audit(trx, actor, { entity: 'purchase_order', id: order.id, action: 'po_at_gate', summary: number });
-    }
-    return { id, number, order };
+export function logArrival(input, actor) {
+  return db.transaction((trx) => insertArrival(trx, input, actor));
+}
+
+/** logArrival inside a transaction already open (a visitor signed in for a Delivery logs it in the same step). */
+export async function insertArrival(trx, { siteId, orderId, supplierName, deliveryNote, vehicleReg, driverName, note, overrideReason = null }, actor) {
+  let order = null;
+  if (orderId) {
+    order = await trx('purchase_orders').where({ id: orderId }).forUpdate().first('id', 'number', 'site_id', 'status');
+    if (!order || order.site_id !== siteId || !OPEN.includes(order.status)) throw fail(422, 'That order isn’t open at this site. Choose it again, or log it as no order.', 'order_id');
+  }
+  const number = await nextNumber(trx, 'delivery');
+  const [id] = await trx('gate_deliveries').insert({
+    number, site_id: siteId, order_id: order?.id ?? null, supplier_name: order ? null : supplierName,
+    delivery_note: deliveryNote, vehicle_reg: vehicleReg, driver_name: driverName, note, logged_by: actor.user.id,
+    gate_override: Boolean(overrideReason), override_reason: overrideReason,
   });
+  if (overrideReason) {
+    await audit(trx, actor, { entity: 'gate_delivery', id, action: 'logged_by_stores', summary: `Not logged at the gate: ${overrideReason}` });
+    if (order) await audit(trx, actor, { entity: 'purchase_order', id: order.id, action: 'po_gate_override', summary: `${number}: ${overrideReason}` });
+  } else {
+    await audit(trx, actor, { entity: 'gate_delivery', id, action: 'logged_in', summary: order ? `Against ${order.number}` : `No order: ${supplierName}` });
+    if (order) await audit(trx, actor, { entity: 'purchase_order', id: order.id, action: 'po_at_gate', summary: number });
+  }
+  return { id, number, order };
 }
 
 const base = () => db('gate_deliveries as d')
   .leftJoin('purchase_orders as o', 'o.id', 'd.order_id').leftJoin('suppliers as s', 's.id', 'o.supplier_id')
   .join('sites as site', 'site.id', 'd.site_id').leftJoin('users as u', 'u.id', 'd.logged_by')
   .leftJoin('goods_receipts as g', 'g.id', 'd.receipt_id')
-  .select('d.*', 'o.number as order_number', 'o.status as order_status', db.raw('COALESCE(s.name, d.supplier_name) as supplier'),
+  .leftJoin('visitors as vis', 'vis.delivery_id', 'd.id')
+  .select('d.*', 'vis.id as visitor_id', 'vis.number as visitor_number', 'o.number as order_number', 'o.status as order_status', db.raw('COALESCE(s.name, d.supplier_name) as supplier'),
     'site.name as site_name', 'u.name as logged_name', 'g.number as receipt_number');
 
 export const getDelivery = (id) => base().where('d.id', id).first();

@@ -35,6 +35,38 @@
 
     <div class="jt-choices-compact"><%- include('partials/choices', { name: 'purpose', label: 'Why are they here?', required: true, columns: 4, model: 'purpose',
           options: purposes.map((p) => ({ value: p, label: p })), value: values.purpose, error: errors.purpose }) %></div>
+    <%#
+      A driver bringing goods: the same entry logs the delivery for stores to receive. Which purchase order is on their
+      delivery note (what is still to come, no prices), or No order for goods not ordered in the system.
+    %>
+    <% if (deliveryOrders) { %>
+      <div x-show="purpose === 'Delivery'" x-cloak x-data="{ order: <%= JSON.stringify(values.delivery_order ?? '') %>, orders: <%= JSON.stringify(deliveryOrders.map((o) => ({ id: String(o.id), lines: o.lines }))) %> }"
+           class="d-grid gap-3 p-3 rounded-3 border">
+        <div class="jt-field">
+          <label class="form-label" for="f-delivery_order">Which order is it for?<span class="jt-req" aria-hidden="true">*</span></label>
+          <select class="form-select<%= errors.delivery_order ? ' is-invalid' : '' %>" id="f-delivery_order" name="delivery_order" x-model="order"<%- errors.delivery_order ? ' aria-invalid="true" aria-describedby="f-delivery_order-error"' : '' %>>
+            <option value="">Choose the order on their delivery note</option>
+            <% deliveryOrders.forEach((o) => { %><option value="<%= o.id %>"><%= o.number %> · <%= o.supplier_name %></option><% }) %>
+            <option value="none">No order (not in the system)</option>
+          </select>
+          <% if (errors.delivery_order) { %><div class="invalid-feedback" id="f-delivery_order-error"><%= errors.delivery_order %></div><% } %>
+          <% if (!deliveryOrders.length) { %><div class="form-text">No open orders at <%= site.name %>: choose No order.</div><% } %>
+        </div>
+        <template x-if="order && order !== 'none'">
+          <ul class="small text-body-secondary mb-0 ps-3">
+            <template x-for="l in (orders.find((o) => o.id === order)?.lines ?? [])"><li x-text="`${l.name}${l.size ? ` (${l.size})` : ''}: ${l.left} ${l.unit ?? ''} still to come`"></li></template>
+          </ul>
+        </template>
+        <div class="jt-fields">
+          <%- include('partials/field', { name: 'delivery_note', label: 'Delivery note number', value: values.delivery_note, error: errors.delivery_note, hint: 'Optional.', attrs: 'maxlength="60" autocomplete="off"' }) %>
+          <div x-show="order === 'none'" x-cloak>
+            <%- include('partials/field', { name: 'goods_note', label: 'What did they bring?', value: values.goods_note, error: errors.goods_note, placeholder: 'e.g. Cement, 20 bags', hint: 'Optional. Helps stores decide what to do with it.', attrs: 'maxlength="255" autocomplete="off"' }) %>
+          </div>
+        </div>
+        <p class="small text-body-secondary mb-0" x-show="order === 'none'" x-cloak>Type who it is from under Company below.</p>
+      </div>
+    <% } %>
+
     <div x-show="purpose === 'Other'" x-cloak>
       <%- include('partials/field', { name: 'other_purpose', label: 'Reason', value: values.other_purpose, error: errors.other_purpose, placeholder: 'e.g. Meeting the director about a tender' }) %>
     </div>

@@ -9,6 +9,7 @@ import { history } from '../../core/audit.js';
 import * as visitors from './service.js';
 import * as bookings from './bookings.js';
 import * as passes from './passes.js';
+import { openOrders, getDelivery, STATUSES as DELIVERY_STATUSES } from '../gate/deliveries.js';
 
 // Visitor register: Gate signs in and clears out, Reception confirms "received".
 // Everyone works on their current site (Gate and Reception: chosen at login).
@@ -34,7 +35,29 @@ const visitorSchema = z.object({
   notes: optionalText(500),
 });
 
-const blank = { phone: '', name: '', purpose: '', other_purpose: '', host: 'Reception', company: '', id_no: '', vehicle_reg: '', pass_no: '', people: '1', notes: '' };
+const blank = { phone: '', name: '', purpose: '', other_purpose: '', host: 'Reception', company: '', id_no: '', vehicle_reg: '', pass_no: '', people: '1', notes: '',
+  delivery_order: '', delivery_note: '', goods_note: '' };
+
+/** A driver signed in for a Delivery, by someone who logs deliveries at the gate: which order it is for, or no order. */
+const logsDelivery = (req, purpose) => purpose === 'Delivery' && req.user.can('goods.gate');
+const clip = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max) || null;
+
+/** Checks the delivery part of the form; returns { delivery, errors }. */
+async function readDelivery(req, body, data) {
+  if (!data || !logsDelivery(req, data.purpose)) return { delivery: null, errors: {} };
+  const choice = String(body.delivery_order ?? '').trim();
+  const errors = {};
+  let orderId = null;
+  if (!choice) errors.delivery_order = 'Choose the order on their delivery note, or No order';
+  else if (choice !== 'none') {
+    orderId = Number(choice);
+    if (!(await openOrders(req.site.id)).some((o) => o.id === orderId)) errors.delivery_order = 'That order isn’t open at this site. Choose it again, or No order';
+  } else if (!data.company) errors.company = 'Type who the delivery is from (the supplier)';
+  return {
+    errors,
+    delivery: { orderId, supplierName: orderId ? null : clip(data.company, 150), deliveryNote: clip(body.delivery_note, 60), note: orderId ? null : clip(body.goods_note, 255) },
+  };
+}
 
 function needSite(req) {
   if (!req.site) throw httpError(400, 'You have no site. Ask an administrator to add one to your account.');
@@ -115,6 +138,8 @@ async function renderForm(req, res, { status = 200, values, errors = {}, phoneOw
     // Reception signing in a walk-in: they are already at reception.
     receptionOnly: req.user.can('visitors.receive') && !req.user.can('visitors.gate'),
     canReceive: req.user.can('visitors.receive'),
+    // Delivery: the open purchase orders here (what is still to come, no prices), for the gate to pick.
+    deliveryOrders: req.user.can('goods.gate') ? await openOrders(req.site.id) : null,
   });
 }
 
@@ -154,6 +179,8 @@ router.post('/visitors', signsIn, async (req, res) => {
       allErrors.phone = `This phone was used by ${phoneOwner.name} (last visit ${fmt.date(phoneOwner.arrived_at)}). Is this a different person?`;
     } else phoneOwner = null;
   }
+  const { delivery, errors: deliveryErrors } = await readDelivery(req, req.body, data);
+  Object.assign(allErrors, deliveryErrors);
   if (Object.keys(allErrors).length) return await renderForm(req, res, { status: 422, values, errors: allErrors, phoneOwner, booking, pass });
 
   // ID left blank for a returning visitor (same phone, same name): keep the one on file.
@@ -164,11 +191,19 @@ router.post('/visitors', signsIn, async (req, res) => {
   // so it doesn't stay "on the way" with the person already inside.
   const usePass = pass ?? (booking ? null : await passes.incomingForPhone(req.site.id, data.phone));
   if (usePass && !data.pass_no) data.pass_no = usePass.number;
-  const { number } = await visitors.signIn(req.site.id, { ...data, purpose }, req, { atReception, bookingId: booking?.id, passId: usePass?.id });
+  let signed;
+  try {
+    signed = await visitors.signIn(req.site.id, { ...data, purpose }, req, { atReception, bookingId: booking?.id, passId: usePass?.id, delivery });
+  } catch (err) {
+    if (err.field !== 'order_id') throw err;
+    return await renderForm(req, res, { status: 422, values, errors: { delivery_order: err.message }, phoneOwner, booking, pass });
+  }
+  const { number, delivery: arrival } = signed;
+  const logged = arrival ? ` Delivery ${arrival.number} logged${arrival.order ? ` for ${arrival.order.number}` : ' (no order)'}: stores can receive it.` : '';
   const fromPass = usePass && !pass ? ` Matched to gate pass ${usePass.number} from ${usePass.from_site_name}.` : '';
   req.session.flash = {
     type: 'success',
-    text: (atReception ? `${data.name} signed in and received (${number}).` : `${data.name} signed in (${number}). Reception confirms when they arrive.`) + fromPass,
+    text: (atReception ? `${data.name} signed in and received (${number}).` : `${data.name} signed in (${number}). Reception confirms when they arrive.`) + fromPass + logged,
   };
   res.redirect('/visitors');
 });
@@ -182,6 +217,9 @@ router.get('/visitors/:id', view, async (req, res) => {
     entries: await history('visitor', visitor.id),
     canClear: req.user.can('visitors.gate'), canReceive: req.user.can('visitors.receive'),
     canSend: req.user.can('visitors.book'),
+    // The delivery this driver's sign-in logged (purpose Delivery): stores receive against it.
+    delivery: visitor.delivery_id ? await getDelivery(visitor.delivery_id) : null, deliveryStatuses: DELIVERY_STATUSES,
+    canOpenOrders: req.user.can('purchasing.manage') || req.user.can('purchasing.approve'),
   });
 });
 

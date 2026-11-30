@@ -21,7 +21,7 @@ async function post(agent, url, fields = {}) {
   return agent.post(url).type('form').send({ _csrf: csrf, ...fields });
 }
 
-const visitor = (fields) => ({ phone: '0700 000 501', name: 'Ann Wanjiku', purpose: 'Delivery', host: 'Reception', company: 'Mabati Rolling Mills', ...fields });
+const visitor = (fields) => ({ phone: '0700 000 501', name: 'Ann Wanjiku', purpose: 'Supplier', host: 'Reception', company: 'Mabati Rolling Mills', ...fields });
 
 test('a guard with two sites chooses one at login and keeps it until logout', async () => {
   let res = await gate.get('/visitors');
@@ -271,7 +271,7 @@ test('the dashboard shows today’s visitor numbers; the cards filter the regist
   const atReception = (await reception.get('/')).text;
   assert.doesNotMatch(atReception, /Vehicles to release/, 'reception doesn’t release vehicles');
   assert.match(atReception, /Received today/);
-  assert.match(atReception, /Today by purpose:[\s\S]*Delivery/, 'today’s visitors by why they came');
+  assert.match(atReception, /Today by purpose:[\s\S]*Supplier/, 'today’s visitors by why they came');
 });
 
 test('a new guard with two sites sets their password first, then chooses the site (no back and forth)', async () => {
