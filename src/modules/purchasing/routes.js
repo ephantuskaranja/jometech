@@ -152,6 +152,7 @@ router.get('/purchase-orders/:id', view, async (req, res) => {
     canReceive: req.user.can('purchasing.manage') && RECEIVABLE.includes(order.status),
     // Logged in at the gate, at the site you're working at: goods are received against these.
     arrivals: req.site ? (await waitingFor(order.id)).filter((d) => d.site_id === req.site.id) : [],
+    atOrderSite: req.site?.id === order.site_id,
   });
 });
 

@@ -254,7 +254,8 @@ export async function getReceipt(id) {
     .leftJoin('gate_deliveries as d', 'd.receipt_id', 'g.id').leftJoin('users as du', 'du.id', 'd.logged_by')
     .where('g.id', id)
     .first('g.*', 'o.number as order_number', 's.id as supplier_id', 's.name as supplier_name', 'site.name as site_name', 'u.name as received_name', 'rv.name as reversed_name',
-      'd.number as arrival_number', 'd.arrived_at', 'd.vehicle_reg', 'd.driver_name', 'du.name as arrival_logged_name');
+      'd.number as arrival_number', 'd.arrived_at', 'd.vehicle_reg', 'd.driver_name', 'du.name as arrival_logged_name',
+      'd.gate_override', 'd.override_reason');
   if (!r) return null;
   r.lines = await db('goods_receipt_lines as gl')
     .join('items as i', 'i.id', 'gl.item_id')
@@ -268,8 +269,10 @@ export function listReceipts({ siteIds, q = '' }) {
   const query = db('goods_receipts as g')
     .join('purchase_orders as o', 'o.id', 'g.order_id')
     .join('suppliers as s', 's.id', 'o.supplier_id')
+    .leftJoin('gate_deliveries as d', 'd.receipt_id', 'g.id')
     .whereIn('g.site_id', siteIds).orderBy('g.id', 'desc').limit(200)
-    .select('g.id', 'g.number', 'g.received_on', 'g.goods_total', 'g.transport_cost', 'g.invoice_ref', 'g.reversed_at', 'o.number as order_number', 's.name as supplier_name');
+    .select('g.id', 'g.number', 'g.received_on', 'g.goods_total', 'g.transport_cost', 'g.invoice_ref', 'g.reversed_at', 'o.number as order_number', 's.name as supplier_name',
+      'd.gate_override');
   const term = q.trim();
   if (term) {
     query.where((w) => w.where('g.number', 'like', `%${term}%`).orWhere('o.number', 'like', `%${term}%`)

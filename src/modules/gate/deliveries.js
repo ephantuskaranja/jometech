@@ -39,8 +39,11 @@ export async function openOrders(siteId) {
   }));
 }
 
-/** The guard logs a truck in. orderId null: no order, supplierName typed. */
-export async function logArrival({ siteId, orderId, supplierName, deliveryNote, vehicleReg, driverName, note }, actor) {
+/**
+ * The guard logs a truck in. orderId null: no order, supplierName typed.
+ * overrideReason: stores log it themselves because the gate didn't (a gate override, kept for traceability).
+ */
+export async function logArrival({ siteId, orderId, supplierName, deliveryNote, vehicleReg, driverName, note, overrideReason = null }, actor) {
   return db.transaction(async (trx) => {
     let order = null;
     if (orderId) {
@@ -51,9 +54,15 @@ export async function logArrival({ siteId, orderId, supplierName, deliveryNote, 
     const [id] = await trx('gate_deliveries').insert({
       number, site_id: siteId, order_id: order?.id ?? null, supplier_name: order ? null : supplierName,
       delivery_note: deliveryNote, vehicle_reg: vehicleReg, driver_name: driverName, note, logged_by: actor.user.id,
+      gate_override: Boolean(overrideReason), override_reason: overrideReason,
     });
-    await audit(trx, actor, { entity: 'gate_delivery', id, action: 'logged_in', summary: order ? `Against ${order.number}` : `No order: ${supplierName}` });
-    if (order) await audit(trx, actor, { entity: 'purchase_order', id: order.id, action: 'po_at_gate', summary: number });
+    if (overrideReason) {
+      await audit(trx, actor, { entity: 'gate_delivery', id, action: 'logged_by_stores', summary: `Not logged at the gate: ${overrideReason}` });
+      if (order) await audit(trx, actor, { entity: 'purchase_order', id: order.id, action: 'po_gate_override', summary: `${number}: ${overrideReason}` });
+    } else {
+      await audit(trx, actor, { entity: 'gate_delivery', id, action: 'logged_in', summary: order ? `Against ${order.number}` : `No order: ${supplierName}` });
+      if (order) await audit(trx, actor, { entity: 'purchase_order', id: order.id, action: 'po_at_gate', summary: number });
+    }
     return { id, number, order };
   });
 }

@@ -134,6 +134,53 @@ router.post('/purchase-orders/:id/receive', receive, async (req, res) => {
   }
 });
 
+// The delivery came while the gate was away: stores log it themselves (a gate override, with the reason,
+// kept on the delivery, the order's history and the GRN), then receive the goods into stock as usual.
+const OVERRIDE_BLANK = { delivery_note: '', vehicle_reg: '', driver_name: '', reason: '' };
+const overrideText = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max) || null;
+
+/** A gate override is logged at the order's own site, as the gate would have. */
+function atOrderSite(req, order) {
+  if (req.site.id !== order.site_id) throw httpError(409, `${order.number} is for ${order.site_name ?? 'another site'}. Choose that site at the top right, then log the delivery.`);
+}
+
+function renderOverride(res, { status = 200, order, values = OVERRIDE_BLANK, errors = {} }) {
+  res.status(status).render('stock/views/log-delivery', { title: `Log a delivery for ${order.number}`, order, values, errors });
+}
+
+router.get('/purchase-orders/:id/log-delivery', receive, async (req, res) => {
+  const order = await loadOrder(req);
+  canReceive(req, order);
+  atOrderSite(req, order);
+  renderOverride(res, { order });
+});
+
+router.post('/purchase-orders/:id/log-delivery', receive, async (req, res) => {
+  const order = await loadOrder(req);
+  canReceive(req, order);
+  atOrderSite(req, order);
+  const values = Object.fromEntries(Object.keys(OVERRIDE_BLANK).map((k) => [k, String(req.body[k] ?? '').trim()]));
+  const errors = {};
+  if (values.driver_name.length < 2) errors.driver_name = 'Type who brought it (the driver)';
+  if (values.reason.length < 5) errors.reason = 'Say why the gate didn’t log it, e.g. “Guard away at lunch”';
+  else if (values.reason.length > 255) errors.reason = 'Keep it to 255 characters';
+  if (Object.keys(errors).length) return renderOverride(res, { status: 422, order, values, errors });
+  try {
+    const { id, number } = await deliveries.logArrival({
+      siteId: req.site.id, orderId: order.id, supplierName: null,
+      deliveryNote: overrideText(values.delivery_note, 60),
+      vehicleReg: overrideText(values.vehicle_reg, 20)?.toUpperCase() ?? null,
+      driverName: overrideText(values.driver_name, 100),
+      note: null, overrideReason: overrideText(values.reason, 255),
+    }, req);
+    req.session.flash = { type: 'warning', text: `${number} logged by you, not at the gate (gate override). Now receive the goods.` };
+    res.redirect(`/purchase-orders/${order.id}/receive?delivery=${id}`);
+  } catch (err) {
+    if (!err.field) throw err;
+    renderOverride(res, { status: 422, order, values, errors: { reason: err.message } });
+  }
+});
+
 router.post('/purchase-orders/:id/close', receive, async (req, res) => {
   const order = await loadOrder(req);
   const reason = String(req.body.reason ?? '').trim();

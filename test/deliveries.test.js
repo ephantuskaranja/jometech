@@ -150,3 +150,39 @@ test('only the gate logs deliveries in; the gate can’t receive into stock', as
   await gate.get(`/purchase-orders/${id}/receive`).expect(403);
   assert.equal((await post(gate, `/deliveries/1/close`, { reason: 'Not mine to close' })).status, 403);
 });
+
+test('the gate was away: stores log the delivery themselves (a gate override, with the reason) and receive it into stock', async () => {
+  const id = await approvedOrder(5);
+  const order = await db('purchase_orders').where({ id }).first();
+  assert.match((await store.get(`/purchase-orders/${id}`)).text, new RegExp(`/purchase-orders/${id}/log-delivery`), 'Not logged at the gate? Log it here');
+  await gate.get(`/purchase-orders/${id}/log-delivery`).expect(403);
+
+  let res = await post(store, `/purchase-orders/${id}/log-delivery`, { driver_name: '', reason: '' });
+  assert.equal(res.status, 422);
+  assert.match(res.text, /Say why the gate didn’t log it/);
+  assert.match(res.text, /Type who brought it/);
+
+  res = await post(store, `/purchase-orders/${id}/log-delivery`, { driver_name: 'Test Driver Wanjiku', vehicle_reg: 'kdd 456b', delivery_note: 'DN 7700', reason: 'Guard away at lunch' });
+  assert.equal(res.status, 302, res.text);
+  const d = await latestArrival();
+  assert.equal(res.headers.location, `/purchase-orders/${id}/receive?delivery=${d.id}`, 'straight on to receive');
+  assert.equal(d.order_id, id);
+  assert.equal(Boolean(d.gate_override), true);
+  assert.equal(d.override_reason, 'Guard away at lunch');
+  assert.equal(d.vehicle_reg, 'KDD 456B');
+  const form = (await store.get(res.headers.location).expect(200)).text;
+  assert.match(form, /Logged by stores, not at the gate/);
+  assert.match(form, /Gate override[\s\S]*Guard away at lunch/);
+
+  const done = await receive(id, d.id, 5);
+  assert.equal(done.status, 302, done.text);
+  const grn = await db('goods_receipts').where({ order_id: id }).first();
+  assert.equal(Number((await db('stock_balances').where({ item_id: bolt.id }).sum('quantity as q').first()).q) >= 5, true, 'into stock');
+  assert.equal((await db('purchase_orders').where({ id }).first()).status, 'received');
+  assert.match((await store.get(`/goods-received/${grn.id}`)).text, /Gate override: not logged at the gate[\s\S]*Guard away at lunch/);
+  assert.match((await store.get('/goods-received')).text, new RegExp(`${grn.number}[\\s\\S]*?Gate override`));
+  const history = (await manager.get(`/purchase-orders/${id}`)).text;
+  assert.match(history, /stores logged a delivery the gate hadn’t \(gate override\)/);
+  assert.match(history, new RegExp(`${d.number}: Guard away at lunch`));
+  assert.ok(order.number);
+});

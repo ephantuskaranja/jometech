@@ -160,7 +160,7 @@
         <li class="list-group-item d-flex align-items-start gap-2">
           <div class="me-auto">
             <div class="fw-semibold"><%= d.supplier %></div>
-            <div class="small text-body-secondary"><span class="font-monospace"><%= d.number %></span> · <%= d.order_number ?? 'No order' %> · <%= fmt.time(d.arrived_at) %></div>
+            <div class="small text-body-secondary"><span class="font-monospace"><%= d.number %></span> · <%= d.order_number ?? 'No order' %> · <%= fmt.time(d.arrived_at) %><% if (d.gate_override) { %> · <%- include('partials/pill', { text: `Logged by stores${d.logged_name ? ` (${d.logged_name})` : ''}: gate override`, tone: 'warn' }) %><% } %></div>
             <div class="small text-body-secondary"><%= [d.driver_name, d.vehicle_reg].filter(Boolean).join(', ') %></div>
           </div>
           <%- include('partials/pill', { text: statuses[d.status].label, tone: statuses[d.status].tone }) %>

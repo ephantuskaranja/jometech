@@ -73,7 +73,8 @@
           <div><dt>Delivery note</dt><dd><%= receipt.delivery_note ?? '—' %></dd></div>
           <div><dt>Received by</dt><dd><%= receipt.received_name ?? '—' %></dd></div>
           <% if (receipt.arrival_number) { %>
-            <div><dt>At the gate</dt><dd><span class="font-monospace"><%= receipt.arrival_number %></span>, <%= fmt.dateTime(receipt.arrived_at) %>
+            <div><dt><%= receipt.gate_override ? 'Arrival' : 'At the gate' %></dt><dd><span class="font-monospace"><%= receipt.arrival_number %></span>, <%= fmt.dateTime(receipt.arrived_at) %>
+              <% if (receipt.gate_override) { %><span class="d-block my-1"><%- include('partials/pill', { text: 'Gate override: not logged at the gate', tone: 'warn' }) %></span><span class="d-block small"><%= receipt.override_reason %></span><% } %>
               <span class="d-block small text-body-secondary"><%= [receipt.driver_name, receipt.vehicle_reg].filter(Boolean).join(', ') %><%= receipt.arrival_logged_name ? `. Logged by ${receipt.arrival_logged_name}` : '' %></span></dd></div>
           <% } %>
         </dl>

@@ -80,7 +80,8 @@
           <% list.forEach((g) => { %>
             <tr>
               <td><a class="jt-row-link font-monospace text-nowrap" href="/goods-received/<%= g.id %>"><%= g.number %></a>
-                <% if (g.reversed_at) { %><span class="d-block mt-1"><%- include('partials/pill', { text: 'Reversed', tone: 'bad' }) %></span><% } %></td>
+                <% if (g.reversed_at) { %><span class="d-block mt-1"><%- include('partials/pill', { text: 'Reversed', tone: 'bad' }) %></span><% } %>
+                <% if (g.gate_override) { %><span class="d-block mt-1"><%- include('partials/pill', { text: 'Gate override', tone: 'warn' }) %></span><% } %></td>
               <td><%= g.supplier_name %><% if (g.invoice_ref) { %><span class="jt-sub"><%= g.invoice_ref %></span><% } %></td>
               <td class="font-monospace small text-nowrap"><%= g.order_number %></td>
               <td class="d-none d-md-table-cell text-nowrap"><%= fmt.date(`${g.received_on}T12:00:00Z`) %></td>

@@ -87,6 +87,12 @@
             <p class="small text-body-secondary mb-0">Logged in at the gate <%= fmt.dateTime(arrivals[0].arrived_at) %><%= arrivals.length > 1 ? ` (${arrivals.length} deliveries)` : '' %>.</p>
           <% } else if (canReceive) { %>
             <p class="small text-body-secondary mb-0"><i class="bi bi-hourglass-split"></i> Goods are received once the gate logs the delivery in.</p>
+            <%# The gate was away: stores log it themselves (a gate override, with the reason) and receive, at the order's site. %>
+            <% if (!atOrderSite) { %>
+              <p class="small text-body-secondary mb-0">It is for <%= order.site_name %>: choose <%= order.site_name %> at the top right to receive it.</p>
+            <% } else { %>
+            <a class="btn btn-outline-secondary w-100" href="/purchase-orders/<%= order.id %>/log-delivery"><i class="bi bi-shield-exclamation text-warning"></i>Not logged at the gate? Log it here</a>
+            <% } %>
           <% } %>
           <% if (canApprove && ['draft', 'pending'].includes(order.status)) { %>
             <form method="post" action="/purchase-orders/<%= order.id %>/approve">
