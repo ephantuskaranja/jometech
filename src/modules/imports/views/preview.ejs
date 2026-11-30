@@ -7,7 +7,7 @@
   const waiting = imp.status === 'preview';
 %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Import data', href: '/admin/import' }, imp.file_name],
+  crumb: ['System', 'Data', { label: 'Import', href: '/admin/import' }, imp.file_name],
   heading: kind.TITLE,
   sub: `${imp.file_name} · uploaded ${fmt.dateTime(imp.created_at)}${imp.by ? ` by ${imp.by}` : ''}`,
 }) %>

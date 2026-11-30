@@ -60,12 +60,12 @@ export const nav = [
   {
     label: 'System',
     items: [
-      { label: 'Users', href: '/admin/users', icon: 'person-gear', permission: 'users.manage', ready: true },
-      { label: 'Roles', href: '/admin/roles', icon: 'shield-lock', sysadminOnly: true, ready: true },
+      // Users: Users · Roles (Roles for the System Administrator only).
+      { label: 'Users', href: '/admin/users', icon: 'person-gear', permission: 'users.manage', match: ['/admin/roles'], ready: true },
       // Settings: General, Sites, Closed days, Job types & steps, Quality checklist as tabs of one page.
       { label: 'Settings', href: '/admin/settings', icon: 'sliders', permission: 'system.settings', match: ['/admin/sites', '/admin/closed-days', '/admin/job-types', '/admin/qc-checklist', '/admin/pricing'], ready: true },
-      { label: 'Import data', href: '/admin/import', icon: 'file-earmark-arrow-up', sysadminOnly: true, ready: true },
-      { label: 'Backups', href: '/admin/backups', icon: 'database-check', sysadminOnly: true, ready: true },
+      // Data: Backups · Import, the System Administrator's only.
+      { label: 'Data', href: '/admin/backups', icon: 'database-check', sysadminOnly: true, match: ['/admin/import'], ready: true },
     ],
   },
   {

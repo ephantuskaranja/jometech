@@ -34,7 +34,7 @@ test('only the System Administrator sees and changes roles', async () => {
   const list = await admin.get('/admin/roles').expect(200);
   assert.match(list.text, /Reception/);
   assert.match(list.text, /Everything/, 'admin');
-  assert.match((await admin.get('/')).text, /href="\/admin\/roles"/);
+  assert.match((await admin.get('/admin/users')).text, /href="\/admin\/roles"/, 'Roles is a tab of Users');
   await manager.get('/admin/roles').expect(403);
   assert.equal((await post(manager, `/admin/roles/${receptionRole.id}`, { permissions: ['visitors.view'] })).status, 403);
 });

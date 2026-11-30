@@ -1,4 +1,4 @@
-<%# System → Backups: back up now, and the list of backups with check, download and delete. %>
+<%# System → Data → Backups tab: back up now, and the list of backups with check, download and delete. %>
 <%
   const size = (n) => {
     if (n === null || n === undefined) return '';
@@ -11,10 +11,11 @@
   const anyRunning = list.some((b) => b.status === 'running');
 %>
 <%- include('partials/page-header', {
-  crumb: ['System', 'Backups'],
+  crumb: ['System', 'Data', 'Backups'],
   heading: 'Backups',
   sub: 'Copies of the database, made while people keep working. One runs every night at 01:00, and another before each app update.',
 }) %>
+<%- include('partials/data-tabs', { tab: 'backups' }) %>
 
 <section class="card mb-4">
   <div class="card-body d-grid gap-3">

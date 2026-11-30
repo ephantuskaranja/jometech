@@ -68,9 +68,9 @@ test('menu shows only what the role may use', async () => {
   const adminPage = (await admin.get('/').expect(200)).text;
   const techPage = (await tech.get('/').expect(200)).text;
   const menu = (html) => [...html.matchAll(/class="jt-nav-link[^"]*"[^>]*>\s*<i[^>]*><\/i><span>([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.ok(menu(adminPage).includes('Payroll'));
+  assert.ok(menu(adminPage).includes('Staff'), 'Attendance, Payroll and Employees are tabs of Staff');
   assert.ok(menu(adminPage).includes('Users'));
-  assert.ok(!menu(adminPage).includes('Backups'), 'backups are the System Administrator’s');
+  assert.ok(!menu(adminPage).includes('Data'), 'backups and import (Data) are the System Administrator’s');
   assert.deepEqual(menu(techPage), ['Dashboard', 'Jobs', 'User guide']);
 });
 

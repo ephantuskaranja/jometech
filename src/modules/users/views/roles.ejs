@@ -1,9 +1,10 @@
-<%# System → Roles: each role, what it is for, how much it can do, and who has it. %>
+<%# System → Users → Roles tab: each role, what it is for, how much it can do, and who has it. %>
 <%- include('partials/page-header', {
-  crumb: ['System', 'Roles'],
+  crumb: ['System', { label: 'Users', href: '/admin/users' }, 'Roles'],
   heading: 'Roles',
-  sub: 'What each role can do. Give people roles on the Users page.',
+  sub: 'What each role can do. Give people roles on the Users tab.',
 }) %>
+<%- include('partials/users-tabs', { tab: 'roles' }) %>
 
 <section class="card">
   <div class="table-responsive">

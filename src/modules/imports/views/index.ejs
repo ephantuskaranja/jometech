@@ -1,9 +1,10 @@
-<%# System → Import data: one card per kind (template + upload), then the recent imports. %>
+<%# System → Data → Import tab: one card per kind (template + upload), then the recent imports. %>
 <%- include('partials/page-header', {
-  crumb: ['System', 'Import data'],
+  crumb: ['System', 'Data', 'Import'],
   heading: 'Import data',
   sub: 'Load what Jome-Tech already has, for going live. Download the template, fill it in Excel, upload it, and check the preview: nothing is added until you press Import.',
 }) %>
+<%- include('partials/data-tabs', { tab: 'import' }) %>
 
 <div class="row g-4 mb-4">
   <% kinds.forEach((k) => { %>

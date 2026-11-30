@@ -1,7 +1,7 @@
 <%# One role: tick what it can do. Admin is shown, not edited (admins can do everything). %>
 <% const isAdmin = ['admin', 'sysadmin'].includes(role.key); %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Roles', href: '/admin/roles' }, role.name],
+  crumb: ['System', { label: 'Users', href: '/admin/users' }, { label: 'Roles', href: '/admin/roles' }, role.name],
   heading: role.name,
   sub: role.description ?? '',
 }) %>

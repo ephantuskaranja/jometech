@@ -36,8 +36,9 @@ test('backups, import and roles are for the System Administrator only, not admin
   const menu = (await admin.get('/')).text;
   for (const href of ['/admin/backups', '/admin/import', '/admin/roles']) {
     assert.doesNotMatch(menu, new RegExp(`href="${href}"`));
-    assert.match((await sysadmin.get('/')).text, new RegExp(`href="${href}"`));
   }
+  // Import and Roles are tabs (of Data and Users) for the System Administrator; Data opens on Backups.
+  assert.match((await sysadmin.get('/')).text, /href="\/admin\/backups"/);
   // Admins can still do everything else.
   await admin.get('/admin/users').expect(200);
   await admin.get('/admin/sites').expect(200);
@@ -89,4 +90,23 @@ test('the System Administrator role can’t be edited on the Roles screen', asyn
   const role = await db('roles').where({ key: 'sysadmin' }).first('id');
   assert.match((await sysadmin.get(`/admin/roles/${role.id}`).expect(200)).text, /only one who can use Backups/);
   assert.equal((await post(sysadmin, `/admin/roles/${role.id}`, { permissions: [] })).status, 409);
+});
+
+test('System: Users (with Roles as a tab), Settings, and Data (Backups · Import) for the System Administrator', async () => {
+  const menuLinks = (html) => [...html.matchAll(/class="jt-nav-link[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
+  const activeLink = (html) => [...html.matchAll(/class="jt-nav-link active" href="([^"]+)"/g)].map((m) => m[1]);
+  const tabs = (html, label) => [...html.matchAll(new RegExp(`<nav class="nav nav-tabs jt-tabs[^"]*" aria-label="${label}">[\\s\\S]*?</nav>`, 'g'))].map((m) => [...m[0].matchAll(/<span>([^<]+)<\/span>/g)].map((x) => x[1]));
+  const links = menuLinks((await sysadmin.get('/').expect(200)).text);
+  for (const href of ['/admin/users', '/admin/settings', '/admin/backups']) assert.ok(links.includes(href), href);
+  for (const old of ['/admin/roles', '/admin/import']) assert.ok(!links.includes(old), old);
+  const roles = (await sysadmin.get('/admin/roles').expect(200)).text;
+  assert.deepEqual(tabs(roles, 'Users'), [['Users', 'Roles']]);
+  assert.deepEqual(activeLink(roles), ['/admin/users']);
+  const imp = (await sysadmin.get('/admin/import').expect(200)).text;
+  assert.deepEqual(tabs(imp, 'Data'), [['Backups', 'Import']]);
+  assert.deepEqual(activeLink(imp), ['/admin/backups']);
+  // The admin: Users with no tab strip, and no Data.
+  const users = (await admin.get('/admin/users').expect(200)).text;
+  assert.deepEqual(tabs(users, 'Users'), []);
+  assert.ok(!menuLinks(users).includes('/admin/backups'));
 });

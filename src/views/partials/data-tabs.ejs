@@ -1,0 +1,9 @@
+<%#
+  System → Data's tabs (reworks 2026-11-30): Backups · Import, both the System Administrator's only.
+  Locals: tab ('backups' | 'import').
+%>
+<nav class="nav nav-tabs jt-tabs jt-tabs-hinted mb-4" aria-label="Data">
+  <% [['backups', 'Backups', 'Copies of the database', '/admin/backups'], ['import', 'Import', 'Load data from Excel', '/admin/import']].forEach(([key, label, hint, href]) => { const on = key === tab; %>
+    <a class="nav-link<%= on ? ' active' : '' %>" href="<%= href %>"<%- on ? ' aria-current="page"' : '' %>><span><%= label %></span><span class="jt-tab-hint"><%= hint %></span></a>
+  <% }) %>
+</nav>

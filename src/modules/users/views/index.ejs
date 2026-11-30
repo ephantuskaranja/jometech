@@ -5,6 +5,7 @@
   sort: 'A to Z by name',
   actions: [{ label: 'Add user', href: '/admin/users/new', icon: 'person-plus', primary: true }],
 }) %>
+<%- include('partials/users-tabs', { tab: 'users' }) %>
 
 <section class="card">
   <form class="jt-toolbar" method="get" action="/admin/users">
