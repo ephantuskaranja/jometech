@@ -1,7 +1,7 @@
 <%# One check-in: the digital Truck Receiving Document. %>
 <section class="card mb-4">
   <div class="card-body jt-record">
-    <div class="jt-crumb">Workshop <i class="bi bi-chevron-right"></i><a href="/check-in">Check-in</a><i class="bi bi-chevron-right"></i><span><%= checkin.number %></span></div>
+    <div class="jt-crumb">Workshop <i class="bi bi-chevron-right"></i><a href="/check-in">Vehicles</a><i class="bi bi-chevron-right"></i><span><%= checkin.number %></span></div>
     <div class="jt-record-top">
       <% if (checkin.reg_no) { %><%- include('partials/plate', { reg: checkin.reg_no, size: 'lg' }) %><% } %>
       <div class="jt-record-title">

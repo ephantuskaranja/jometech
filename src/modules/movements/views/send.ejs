@@ -1,6 +1,6 @@
 <%# Send a checked-in vehicle to another site (from the check-in page's header, or Movements → Send a vehicle). %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Check-in', href: '/check-in' }, { label: checkin.number, href: `/check-in/${checkin.id}` }, 'Send to another site'],
+  crumb: [{ label: 'Vehicles', href: '/check-in' }, { label: checkin.number, href: `/check-in/${checkin.id}` }, 'Send to another site'],
   heading: `Send ${vehicleLabel(checkin)} to another site`,
   sub: `${[checkin.make, checkin.model].filter(Boolean).join(' ') || 'Vehicle'} · ${checkin.customer_name}. It stays on ${checkin.site_name}’s list until the other site receives it: their gate logs it in, then a supervisor confirms it.`,
 }) %>

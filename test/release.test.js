@@ -126,7 +126,7 @@ test('the gate sees released vehicles, clears them out, and is named on the rele
   assert.match(res.text, /KEB 851C/);
   assert.match(res.text, /Peter Kamau/);
   assert.match(res.text, /RN-\d{4}-\d{4}/);
-  assert.match(res.text, /href="\/check-in"[^>]*>\s*<i[^>]*><\/i><span>Check-in<\/span>/, 'Check-in is in the guard’s menu (its At the gate tab)');
+  assert.match(res.text, /href="\/check-in"[^>]*>\s*<i[^>]*><\/i><span>Vehicles<\/span>/, 'Vehicles is in the guard’s menu (its At the gate tab)');
 
   const csrf = csrfFrom(res.text);
   res = await gate.post(`/check-in/${owing.checkin}/clear`).type('form').send({ _csrf: csrf });

@@ -6,7 +6,7 @@
   (then an admin, manager or supervisor confirms it was received).
 %>
 <%- include('partials/page-header', {
-  crumb: ['Workshop', { label: 'Check-in', href: canManageTabs ? '/check-in' : '/check-in/gate' }, 'At the gate'],
+  crumb: ['Workshop', { label: 'Vehicles', href: canManageTabs ? '/check-in' : '/check-in/gate' }, 'At the gate'],
   heading: 'Vehicles at the gate',
   sub: `At ${site.name}. Log every vehicle that comes in; for one leaving, check the vehicle and the person with it against what is shown here.`,
   // The lists come first; the form opens from the button (or by itself when it comes back with a problem).

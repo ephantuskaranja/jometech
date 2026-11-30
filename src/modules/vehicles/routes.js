@@ -7,7 +7,8 @@ import { formatChassis, formatReg, vehicleLabel } from '../../core/vehicle-forma
 import { check, httpError, optionalId, optionalText } from '../../core/validate.js';
 import * as vehicles from './service.js';
 import * as customers from '../customers/service.js';
-import { daysIn, visitsOf, STATUSES } from '../checkins/service.js';
+import { daysIn, visitsOf, STATUSES, countInWorkshop } from '../checkins/service.js';
+import { otherSites } from '../movements/service.js';
 import { forVehicle, STATUSES as JOB_STATUSES } from '../jobs/service.js';
 
 export const router = Router();
@@ -79,8 +80,8 @@ async function save(req, res, vehicle) {
 router.get('/vehicles', view, async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q : '';
   const type = vehicles.VEHICLE_TYPES.some((t) => t.value === req.query.type) ? req.query.type : '';
-  // A search looks through every vehicle; otherwise start with those in the workshop.
-  const place = vehicles.PLACES.includes(req.query.place) ? req.query.place : (q ? 'all' : 'in');
+  // The All vehicles tab of the Vehicles page: every vehicle, narrowed by where it is now (a filter, not tabs).
+  const place = vehicles.PLACES.includes(req.query.place) ? req.query.place : 'all';
   const siteId = req.user.sites.some((s) => s.id === Number(req.query.site)) ? Number(req.query.site) : null;
   res.render('vehicles/views/index', {
     title: 'Vehicles', list: await vehicles.listVehicles({ q, type, place, siteId }), q, type, place, siteId,
@@ -88,6 +89,10 @@ router.get('/vehicles', view, async (req, res) => {
     sites: req.user.sites,
     types: vehicles.VEHICLE_TYPES, typeLabel: vehicles.typeLabel, daysIn,
     canCheckIn: req.user.can('checkin.manage'),
+    // The Vehicles page's other tabs (checkins/views/tabs.ejs): they need a site.
+    canWorkshopTabs: Boolean(req.site), canGateTab: Boolean(req.site) && (req.user.can('checkin.gate') || req.user.can('checkin.manage')),
+    inCount: req.site ? await countInWorkshop(req.site.id) : null,
+    hasOtherSites: req.site ? (await otherSites(req.site.id)).length > 0 : false,
   });
 });
 

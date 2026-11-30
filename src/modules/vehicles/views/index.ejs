@@ -1,27 +1,25 @@
 <%#
-  Every customer vehicle, split by where it is now: in the workshop, left (checked out),
-  registered but never visited, or all. A search looks through all of them.
+  The All vehicles tab of the Vehicles page: every customer vehicle, narrowed by where it is now
+  (anywhere, in a workshop at any site, left, or registered but never visited). A search looks through all of them.
 %>
 <%
-  const tabs = [['in', 'In the workshop'], ['left', 'Left'], ['new', 'Not yet visited'], ['all', 'All']];
-  const link = (changes) => {
-    const p = new URLSearchParams({ place, ...(q ? { q } : {}), ...(type ? { type } : {}), ...(siteId ? { site: siteId } : {}), ...changes });
-    for (const [k, v] of [...p]) if (!v) p.delete(k);
-    return `/vehicles?${p}`;
-  };
+  const places = [['all', 'Anywhere'], ['in', 'In a workshop'], ['left', 'Left'], ['new', 'Not yet visited']];
   const empty = {
-    in: { icon: 'truck', heading: 'No vehicles in the workshop', text: 'Vehicles appear here from the moment they are checked in until they are checked out.' },
+    in: { icon: 'truck', heading: 'No vehicles in a workshop', text: 'Vehicles appear here from the moment they are checked in until they are checked out.' },
     left: { icon: 'box-arrow-right', heading: 'None have left yet', text: 'Vehicles appear here once they have been checked out.' },
     new: { icon: 'calendar-plus', heading: 'Every vehicle has visited', text: 'Vehicles registered ahead of their first visit appear here.' },
     all: { icon: 'truck', heading: 'No vehicles yet', text: 'Vehicles are added when they are first checked in, or here ahead of time.' },
   };
 %>
 <%- include('partials/page-header', {
-  crumb: ['Sales', 'Vehicles'],
-  heading: 'Vehicles',
-  sub: 'Every customer’s trucks, trailers and other vehicles. Arriving now? Use Check-in: it adds the vehicle too.',
+  crumb: ['Workshop', 'Vehicles', 'All vehicles'],
+  heading: 'All vehicles',
+  sub: 'Every customer’s trucks, trailers and other vehicles. Arriving now? Check it in: that adds the vehicle too.',
   sort: { in: 'Latest checked in first', left: 'Latest to leave first', new: 'Newest first' }[place] ?? 'A to Z by reg',
-  actions: [{ label: 'Add vehicle', href: '/vehicles/new', icon: 'plus-lg', primary: true }],
+  actions: [
+    ...(canCheckIn ? [{ label: 'Check a vehicle in', href: '/check-in/new', icon: 'box-arrow-in-right' }] : []),
+    { label: 'Add vehicle', href: '/vehicles/new', icon: 'plus-lg', primary: true },
+  ],
 }) %>
 
 <%
@@ -31,17 +29,17 @@
     : '');
 %>
 <section class="card">
-  <nav class="nav nav-tabs jt-tabs">
-    <% tabs.forEach(([key, label]) => { %>
-      <a class="nav-link<%= place === key ? ' active' : '' %>" href="<%= link({ place: key }) %>"<%- place === key ? ' aria-current="page"' : '' %>><%= label %> <span class="badge rounded-pill"><%= counts[key] %></span></a>
-    <% }) %>
-  </nav>
+  <%- include('checkins/views/tabs', { tab: 'all', inCount, hasOtherSites, canManage: canWorkshopTabs, canGate: canGateTab, canAll: true }) %>
 
   <form class="jt-toolbar" method="get" action="/vehicles">
-    <input type="hidden" name="place" value="<%= place %>">
     <div class="jt-search">
       <i class="bi bi-search" aria-hidden="true"></i>
       <input class="form-control" type="search" name="q" value="<%= q %>" placeholder="Reg, chassis, tag or owner" aria-label="Search vehicles">
+    </div>
+    <div style="min-width: 11rem">
+      <select class="form-select" name="place" aria-label="Where it is now" x-data @change="$el.form.submit()">
+        <% places.forEach(([key, label]) => { %><option value="<%= key %>"<%= place === key ? ' selected' : '' %>><%= label %> (<%= counts[key] %>)</option><% }) %>
+      </select>
     </div>
     <div style="min-width: 10rem">
       <select class="form-select" name="type" aria-label="Type" x-data @change="$el.form.submit()">

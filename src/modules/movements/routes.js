@@ -99,7 +99,7 @@ router.post('/movements/:id/cancel', manage, async (req, res) => {
   res.redirect(`/check-in/${move.checkin_id}`);
 });
 
-// Check-in → Movements → "Send a vehicle": pick one in the workshop here; its check-in opens with the send form.
+// Vehicles → Movements → "Send a vehicle": pick one in the workshop here; its check-in opens with the send form.
 router.get('/movements/new', manage, async (req, res) => {
   if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
   const others = await movements.otherSites(req.site.id);

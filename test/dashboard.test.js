@@ -34,10 +34,11 @@ test('the storekeeper sees stores numbers only: no sales, no build progress', as
   assert.match(html, /class="jt-nav-link[^"]*" href="\/jobs"/, 'jobs are still there');
 });
 
-test('sales still have Customers and Vehicles in the menu', async () => {
+test('sales still have Customers and Vehicles in the menu; Vehicles opens on All vehicles for them', async () => {
   const html = await page('sales');
   assert.match(html, /class="jt-nav-link[^"]*" href="\/customers"/);
-  assert.match(html, /class="jt-nav-link[^"]*" href="\/vehicles"/);
+  assert.match(html, /class="jt-nav-link[^"]*" href="\/vehicles"[^>]*>\s*<i[^>]*><\/i><span>Vehicles<\/span>/);
+  assert.doesNotMatch(html, /<span>Check-in<\/span>/, 'Check-in and Vehicles are one menu item');
 });
 
 test('sales see enquiries and proformas; not invoices, stores or people', async () => {

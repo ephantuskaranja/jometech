@@ -60,7 +60,7 @@
             </select>
             <% if (errors.vehicle_id) { %><div class="invalid-feedback d-block"><%= errors.vehicle_id %></div><% } %>
             <% if (stock) { %><div class="form-text">A stock trailer’s own record; a body only has none until it is fitted to a buyer’s truck.</div><% } else { %>
-            <div class="form-text" x-show="!vehicles.some((v) => !v.disabled)">None of their vehicles is checked in here. The gate logs it in, then it is checked in<% if (canCheckIn) { %> under <a href="/check-in">Check-in</a><% } %>; then open its job.</div><% } %>
+            <div class="form-text" x-show="!vehicles.some((v) => !v.disabled)">None of their vehicles is checked in here. The gate logs it in, then it is checked in<% if (canCheckIn) { %> under <a href="/check-in">Vehicles</a><% } %>; then open its job.</div><% } %>
           </div>
         </div>
         <% if (legacy) { %>

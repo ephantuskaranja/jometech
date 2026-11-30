@@ -9,7 +9,7 @@
   const vehicleCell = (v) => v.reg_no ? include('partials/plate', { reg: v.reg_no }) : `<span class="font-monospace small">${esc(vehicleLabel(v))}</span>`;
 %>
 <%- include('partials/page-header', {
-  crumb: ['Workshop', 'Check-in'],
+  crumb: ['Workshop', 'Vehicles'],
   heading: headings[tab][0],
   sub: headings[tab][1],
   sort: { in: 'Latest checked in first', out: 'Latest checked out first', moves: 'Newest first' }[tab],

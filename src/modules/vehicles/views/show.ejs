@@ -1,6 +1,6 @@
 <section class="card mb-4">
   <div class="card-body jt-record">
-    <div class="jt-crumb">Sales <i class="bi bi-chevron-right"></i><a href="/vehicles">Vehicles</a><i class="bi bi-chevron-right"></i><span><%= vehicleLabel(vehicle) %></span></div>
+    <div class="jt-crumb">Workshop <i class="bi bi-chevron-right"></i><a href="/vehicles">Vehicles</a><i class="bi bi-chevron-right"></i><span><%= vehicleLabel(vehicle) %></span></div>
     <div class="jt-record-top">
       <% if (vehicle.reg_no) { %><%- include('partials/plate', { reg: vehicle.reg_no, size: 'lg' }) %><% } %>
       <div class="jt-record-title">

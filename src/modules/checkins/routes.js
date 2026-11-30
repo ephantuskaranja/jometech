@@ -110,14 +110,14 @@ function needSite(req) {
   if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) before checking a vehicle in.');
 }
 
-// Check-in's tabs: At the gate (vehicles arriving, leaving, moving between sites) · In the workshop ·
+// The Vehicles page's tabs (with All vehicles, /vehicles): At the gate (vehicles arriving, leaving, moving between sites) · In the workshop ·
 // Checked out · Movements. The gate sees only At the gate.
 router.get('/check-in', canAny(...VIEW_CUSTOMERS, 'checkin.gate'), async (req, res) => {
   if (!VIEW_CUSTOMERS.some((p) => req.user.can(p))) return res.redirect('/check-in/gate');
   needSite(req);
   const tab = ['out', 'moves'].includes(req.query.show) ? req.query.show : 'in';
   res.render('checkins/views/index', {
-    title: 'Check-in',
+    title: 'Vehicles',
     tab,
     list: tab === 'moves' ? [] : await checkins.listCheckins(req.site.id, tab === 'out' ? 'checked_out' : 'on_site'),
     moves: tab === 'moves' ? await movements.listMovements(req.site.id) : [],
@@ -333,7 +333,7 @@ async function renderGate(req, res, { status = 200, values = ARRIVAL_BLANK, erro
     moves: canRelease ? await movements.atGate(req.site.id) : { leaving: [], arriving: [] }, // to and from the other sites
     waiting: await arrivals.waitingAt(req.site.id), // logged in, not yet checked in
     canCheckIn: req.user.can('checkin.manage'), canRelease,
-    // Check-in's tabs: the workshop ones for those who see check-ins, not for the gate.
+    // The Vehicles page's tabs: the workshop ones for those who see check-ins, not for the gate.
     canManageTabs: VIEW_CUSTOMERS.some((p) => req.user.can(p)), hasOtherSites: (await movements.otherSites(req.site.id)).length > 0,
     purposes: checkins.PURPOSES, warnHours: arrivals.WAIT_WARN_HOURS,
     values, errors,
@@ -342,7 +342,7 @@ async function renderGate(req, res, { status = 200, values = ARRIVAL_BLANK, erro
   });
 }
 
-// The old address (bookmarks, the dashboard) leads to Check-in → At the gate.
+// The old address (bookmarks, the dashboard) leads to Vehicles → At the gate.
 router.get('/gate/vehicles', logsArrivals, (req, res) => res.redirect(`/check-in/gate${req.query.log === '1' ? '?log=1' : ''}`));
 
 router.post('/gate/arrivals', logsArrivals, async (req, res) => {

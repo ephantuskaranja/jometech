@@ -356,8 +356,10 @@ test('the vehicles list splits vehicles by where they are now', async () => {
   await sales.get('/customers'); // shows (and clears) the "KZY 311C added." message
 
   const tab = async (place) => (await sales.get(`/vehicles${place ? `?place=${place}` : ''}`).expect(200)).text;
-  const inNow = await tab('');
-  assert.match(inNow, /In the workshop/);
+  const all = await tab('');
+  assert.match(all, /All vehicles/, 'the All vehicles tab of the Vehicles page');
+  assert.match(all, /KZY 311C/, 'opens on every vehicle');
+  const inNow = await tab('in');
   assert.match(inNow, /KZY 302C/, 'checked in, not out');
   assert.doesNotMatch(inNow, /KZY 310C|KZY 311C/);
   assert.match(await tab('left'), /KZY 310C/);
@@ -501,14 +503,24 @@ test('a check-in without the gate says so, with the reason', async () => {
   await db('checkins').where({ id }).delete();
 });
 
-test('Check-in holds the gate: At the gate is its first tab; the old address leads there; the gate sees only that tab', async () => {
+test('Vehicles holds the gate: At the gate is its first tab; the old address leads there; the gate sees only that tab', async () => {
   const guard = await loginAs(app, await makeUser(58, ['gate']));
-  // The menu: Check-in, no separate Vehicles at the gate.
+  // The menu: one Vehicles item, no separate Check-in or Vehicles at the gate.
   const page = (await guard.get('/check-in/gate').expect(200)).text;
-  assert.match(page, /<span>Check-in<\/span>/);
-  assert.doesNotMatch(page, /<span>Vehicles at the gate<\/span>/);
+  assert.match(page, /href="\/check-in"[^>]*>\s*<i[^>]*><\/i><span>Vehicles<\/span>/);
+  assert.doesNotMatch(page, /<span>Check-in<\/span>|<span>Vehicles at the gate<\/span>/);
   assert.match(page, /At the gate/);
-  assert.doesNotMatch(page, /In the workshop/, 'the gate sees only its tab');
+  assert.doesNotMatch(page, /In the workshop|All vehicles/, 'the gate sees only its tab');
   assert.equal((await guard.get('/check-in').expect(302)).headers.location, '/check-in/gate');
   assert.equal((await guard.get('/gate/vehicles?log=1').expect(302)).headers.location, '/check-in/gate?log=1');
+});
+
+test('Vehicles is one page: the workshop tabs and All vehicles side by side, the menu item lit on both', async () => {
+  const workshop = (await supervisor.get('/check-in').expect(200)).text;
+  assert.match(workshop, /href="\/check-in"[^>]*>\s*<i[^>]*><\/i><span>Vehicles<\/span>/, 'those who check in land on the workshop tabs');
+  for (const label of ['At the gate', 'In the workshop', 'Checked out', 'All vehicles']) assert.match(workshop, new RegExp(label));
+  const register = (await supervisor.get('/vehicles').expect(200)).text;
+  assert.match(register, /aria-current="page">All vehicles/);
+  assert.match(register, /In the workshop/, 'the workshop tabs are there too');
+  assert.match(register, /class="jt-nav-link active[^"]*" href="\/check-in"/, 'the one menu item is lit on All vehicles');
 });

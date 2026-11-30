@@ -5,7 +5,7 @@
   const backUrl = editing ? `/vehicles/${vehicle.id}` : (customer ? `/customers/${customer.id}?tab=vehicles` : '/vehicles');
 %>
 <%- include('partials/page-header', {
-  crumb: ['Sales', { label: 'Vehicles', href: '/vehicles' }, editing ? (vehicle.reg_no ?? vehicle.chassis_no ?? vehicle.temp_tag) : 'Add vehicle'],
+  crumb: ['Workshop', { label: 'Vehicles', href: '/vehicles' }, editing ? (vehicle.reg_no ?? vehicle.chassis_no ?? vehicle.temp_tag) : 'Add vehicle'],
   heading: editing ? `Edit ${vehicle.reg_no ?? vehicle.chassis_no ?? vehicle.temp_tag}` : 'Add vehicle',
   sub: 'Reg number (or chassis number for a new trailer), owner and type. The rest can be filled in later.',
 }) %>

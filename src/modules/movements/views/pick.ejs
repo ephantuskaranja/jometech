@@ -1,6 +1,6 @@
-<%# Check-in → Movements → "Send a vehicle": the vehicles in the workshop here that can be sent; each opens its check-in with the send form. %>
+<%# Vehicles → Movements → "Send a vehicle": the vehicles in the workshop here that can be sent; each opens its check-in with the send form. %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Check-in', href: '/check-in' }, { label: 'Movements', href: '/check-in?show=moves' }, 'Send a vehicle'],
+  crumb: [{ label: 'Vehicles', href: '/check-in' }, { label: 'Movements', href: '/check-in?show=moves' }, 'Send a vehicle'],
   heading: 'Send a vehicle to another site',
   sub: others.length ? `Choose the vehicle. Then the send form: where to (${others.map((s) => s.name).join(', ')}), the driver and the people in it.` : 'There is no other site to send to.',
   sort: 'Latest checked in first',

@@ -10,8 +10,10 @@ export const nav = [
     label: 'Workshop',
     items: [
       { label: 'Dashboard', href: '/', icon: 'grid-1x2', ready: true },
-      // Check-in holds the vehicle's whole stay, the gate's part included (At the gate tab).
-      { label: 'Check-in', href: '/check-in', icon: 'truck', permission: ['checkin.manage', 'checkin.gate'], ready: true },
+      // Vehicles (was Check-in + Vehicles): the gate, the workshop, checked out, movements and the register of all
+      // vehicles as tabs of one page. Those who check vehicles in (or the gate) land on /check-in; sales on All vehicles.
+      { label: 'Vehicles', href: '/check-in', hrefFor: (user) => (user.can('checkin.manage') || user.can('checkin.gate') ? '/check-in' : '/vehicles'),
+        icon: 'truck', permission: ['checkin.manage', 'checkin.gate', ...MENU_CUSTOMERS], match: ['/check-in', '/vehicles', '/movements'], ready: true },
       { label: 'Jobs', href: '/jobs', icon: 'wrench-adjustable', permission: ['jobs.view', 'jobs.progress', 'jobs.manage'], ready: true },
       { label: 'Quality checks', href: '/qc', icon: 'shield-check', permission: 'qc.manage', ready: true },
       // Expected visitors and gate passes are tabs of Visitors (fewer menu items). Sales only book: Visitors opens Expected for them.
@@ -22,7 +24,6 @@ export const nav = [
     label: 'Sales',
     items: [
       { label: 'Customers', href: '/customers', icon: 'person', permission: MENU_CUSTOMERS, ready: true },
-      { label: 'Vehicles', href: '/vehicles', icon: 'truck-front', permission: MENU_CUSTOMERS, ready: true },
       { label: 'Enquiries', href: '/enquiries', icon: 'inbox', permission: 'enquiries.manage', ready: true },
       { label: 'Proformas', href: '/proformas', icon: 'file-earmark-text', permission: 'quotations.manage', ready: true },
       { label: 'Invoices', href: '/invoices', icon: 'receipt', permission: 'invoices.manage', ready: true },
@@ -86,7 +87,7 @@ export function navFor(user) {
   const allowed = (item) => (!item.adminOnly || user.isAdmin) && (!item.sysadminOnly || user.isSysAdmin) && (!item.permission || [].concat(item.permission).some((p) => user.can(p)))
     && !(item.unless ?? []).some((p) => user.can(p));
   return nav
-    .map((group) => ({ ...group, items: group.items.filter(allowed) }))
+    .map((group) => ({ ...group, items: group.items.filter(allowed).map((item) => (item.hrefFor ? { ...item, href: item.hrefFor(user) } : item)) }))
     .filter((group) => group.items.length > 0);
 }
 
