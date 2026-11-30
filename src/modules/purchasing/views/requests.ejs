@@ -14,7 +14,7 @@
   heading: 'Purchasing',
   sub: 'Requests: materials the workshop has asked for. A manager approves them; stores then put them on an order.',
   sort: 'Newest first',
-  actions: [{ label: 'Material lists', href: '/material-lists', icon: 'list-check' },
+  actions: [{ label: 'Templates', href: '/material-lists', icon: 'list-check' },
     ...(canAsk ? [{ label: 'Ask for materials', href: '/purchase-requests/new', icon: 'plus-lg', primary: true }] : [])],
 }) %>
 <%- include('partials/purchasing-tabs', { tab: 'requests' }) %>

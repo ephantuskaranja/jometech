@@ -35,7 +35,7 @@ async function loadRequest(req) {
   return request;
 }
 
-async function renderForm(req, res, { status = 200, request = null, values, rows = [], errors = {}, from = null }) {
+async function renderForm(req, res, { status = 200, request = null, values, rows = [], errors = {}, from = null, forJob = '' }) {
   const canAddItems = req.user.can('purchasing.manage') || req.user.can('inventory.manage');
   res.status(status).render('purchasing/views/request-form', {
     title: request ? `Edit ${request.number}` : 'Ask for materials',
@@ -46,9 +46,9 @@ async function renderForm(req, res, { status = 200, request = null, values, rows
     categories: canAddItems ? await listCategories() : [],
     willApprove: req.user.can('purchasing.approve'),
     today: localDay(),
-    // A new request can start from a material list (× how many builds).
-    materialLists: request ? [] : await materialLists.listLists(),
-    from, job: String(req.query.job ?? '').slice(0, 30),
+    // Templates (× how many builds) add their lines; a request can hold several. Lines are "for" the job when there is one.
+    materialLists: await materialLists.listLists(),
+    from, job: String(req.query.job ?? '').slice(0, 30), forJob,
   });
 }
 
@@ -85,17 +85,18 @@ router.get('/purchase-requests/new', ask, async (req, res) => {
   const job = req.query.job ? (await orders.jobOptions(req.user.sites.map((s) => s.id))).find((j) => j.number === req.query.job) : null;
   const forText = job ? `${job.number} ${job.customer_name}` : '';
   let rows = job ? [{ ...blankRow(), for: forText }] : [];
-  // From a material list: its lines for that many builds, all "for" the job when there is one.
+  // From a template (its Use button): its lines for that many builds, "for" the job when there is one, else the template.
   let from = null;
   if (req.query.list) {
     const list = await materialLists.getList(Number(req.query.list));
-    if (!list) throw httpError(404, 'That material list doesn’t exist.');
+    if (!list) throw httpError(404, 'That template doesn’t exist.');
     const times = Number(req.query.times ?? 1);
     if (!Number.isInteger(times) || times < 1 || times > materialLists.MAX_TIMES) throw httpError(400, `How many builds? A whole number from 1 to ${materialLists.MAX_TIMES}.`);
-    rows = rowsOf(materialLists.multiplied(list, times)).map((r) => ({ ...r, for: forText }));
+    const label = materialLists.labelOf(list, times);
+    rows = rowsOf(materialLists.multiplied(list, times)).map((r) => ({ ...r, for: forText || label, tpl: label, tplId: list.id }));
     from = { id: list.id, name: list.name, times, skipped: list.lines.length - rows.length };
   }
-  await renderForm(req, res, { values: { needed_by: '', notes: from ? `From material list: ${from.name} × ${from.times}` : '' }, rows, from });
+  await renderForm(req, res, { values: { needed_by: '', notes: from ? `From template: ${materialLists.labelOf(from, from.times)}` : '' }, rows, from, forJob: forText });
 });
 
 router.post('/purchase-requests', ask, async (req, res) => {

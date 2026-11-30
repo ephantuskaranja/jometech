@@ -911,12 +911,63 @@ document.addEventListener('alpine:init', () => {
     done() { setTimeout(() => { this.$refs.password.value = ''; this.modal?.hide(); }, 50); },
   }));
 
-  Alpine.data('purchaseOrderForm', ({ rows = [], items = [], orderDate = '' } = {}) => {
+  Alpine.data('purchaseOrderForm', ({ rows = [], items = [], orderDate = '', forJob = '', tplNote = '' } = {}) => {
     let next = 0;
     const num = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
     const row = (r = {}) => ({ key: next++, item_id: '', item_name: '', quantity: '', length: '', width: '', size_unit: 'ft', for: '', price: '', ...r });
+    const blankLine = (r) => !r.item_id && !r.item_name && !String(r.quantity ?? '').trim();
     return {
       rows: rows.map(row), items, orderDate,
+      // Templates on a purchase request: each adds its lines × how many builds; several per request.
+      tplId: '', tplTimes: 1, tplError: '', tplNote, busy: false,
+      templates() { return [...new Set(this.rows.map((r) => r.tpl).filter(Boolean))]; },
+      async addTemplate() {
+        this.tplError = '';
+        const times = Number(this.tplTimes);
+        if (!this.tplId) return;
+        if (!Number.isInteger(times) || times < 1 || times > 50) { this.tplError = 'How many? A whole number from 1 to 50.'; return; }
+        if (this.rows.some((r) => String(r.tplId) === String(this.tplId))) {
+          this.tplError = 'That template is already on the request. Remove it first to change how many.';
+          return;
+        }
+        this.busy = true;
+        try {
+          const res = await fetch(`/api/material-lists/${encodeURIComponent(this.tplId)}?times=${times}`, { headers: { accept: 'application/json' } });
+          const t = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(t.error ?? 'Couldn’t load that template. Try again.');
+          this.rows = this.rows.filter((r) => !blankLine(r));
+          t.rows.forEach((r) => this.rows.push(row({ ...r, for: forJob || t.label, tpl: t.label, tplId: t.id })));
+          if (!this.rows.length) this.rows.push(row());
+          this.tplNote = t.skipped ? `${t.skipped} item${t.skipped === 1 ? ' is' : 's are'} no longer in use and left out of ${t.name}.` : '';
+          this.tplId = '';
+          this.tplTimes = 1;
+          this.syncNotes();
+        } catch (err) {
+          this.tplError = err.message;
+        } finally {
+          this.busy = false;
+        }
+      },
+      // A template chosen but never added: its items would not reach the request, so Save waits until it is added or cleared.
+      unaddedTemplate(e) {
+        if (!this.tplId) return;
+        e.preventDefault();
+        this.tplError = 'You chose a template but didn’t add it. Tap Add to the request, or choose “Choose a template” to leave it out.';
+        document.getElementById('tpl-pick')?.focus();
+      },
+      removeTemplate(label) {
+        this.rows = this.rows.filter((r) => r.tpl !== label);
+        if (!this.rows.length) this.rows.push(row());
+        this.tplNote = '';
+        this.syncNotes();
+      },
+      // Notes say which templates the request was made from, unless someone has written their own.
+      syncNotes() {
+        const el = this.$root?.querySelector('[name=notes]') ?? document.querySelector('form [name=notes]');
+        if (!el || (el.value.trim() && !/^From templates?:/.test(el.value))) return;
+        const t = this.templates();
+        el.value = t.length ? `From template${t.length > 1 ? 's' : ''}: ${t.join(', ')}` : '';
+      },
       itemOf(r) { return this.items.find((i) => String(i.id) === String(r.item_id)) ?? null; },
       isArea(r) { return this.itemOf(r)?.priced_by === 'area'; },
       unitOf(r) { return this.itemOf(r)?.unit ?? ''; },

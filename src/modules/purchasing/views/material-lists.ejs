@@ -1,16 +1,16 @@
-<%# Material lists: what one build takes. "Use" starts a purchase request filled in from it. %>
+<%# Templates: what one build takes. "Use" starts a purchase request filled in from it. %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, { label: 'Requests', href: '/purchase-requests' }, 'Material lists'],
-  heading: 'Material lists',
+  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, { label: 'Requests', href: '/purchase-requests' }, 'Templates'],
+  heading: 'Templates',
   sub: 'The materials one build takes, e.g. a new tipper body. Use one on Ask for materials and say how many are being built.',
   sort: 'A to Z',
-  actions: canKeep ? [{ label: 'New material list', href: '/material-lists/new', icon: 'plus-lg', primary: true }] : [],
+  actions: canKeep ? [{ label: 'New template', href: '/material-lists/new', icon: 'plus-lg', primary: true }] : [],
 }) %>
 
 <section class="card">
   <% if (!list.length) { %>
-    <%- include('partials/empty', { icon: 'list-check', heading: 'No material lists yet', text: canKeep ? 'Make one for each kind of build you do often: its plates, channels, bolts and paint.' : 'Stores or a manager can make them.',
-          action: canKeep ? { label: 'New material list', href: '/material-lists/new' } : null }) %>
+    <%- include('partials/empty', { icon: 'list-check', heading: 'No templates yet', text: canKeep ? 'Make one for each kind of build you do often: its plates, channels, bolts and paint.' : 'Stores or a manager can make them.',
+          action: canKeep ? { label: 'New template', href: '/material-lists/new' } : null }) %>
   <% } else { %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">

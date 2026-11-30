@@ -1,4 +1,4 @@
-// Material lists (client meeting 2026-11-29, item 4b): what one build takes, kept by stores and managers,
+// Templates (material lists; client meeting 2026-11-29, item 4b; renamed 30 Nov): what one build takes, kept by stores and managers,
 // loaded into a purchase request and multiplied by how many are being built.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { db } from '../src/core/db.js';
 import { makeUser, loginAs, csrfFrom, cleanup } from './helpers.js';
 
 const app = createApp();
-let store, supervisor, plate, bolt, listId;
+let store, supervisor, manager, plate, bolt, listId;
 
 async function post(agent, url, fields = {}) {
   const csrf = csrfFrom((await agent.get('/')).text);
@@ -21,6 +21,7 @@ const lines = (...rows) => ({
 before(async () => {
   store = await loginAs(app, await makeUser(71, ['storekeeper']));
   supervisor = await loginAs(app, await makeUser(72, ['supervisor']));
+  manager = await loginAs(app, await makeUser(73, ['manager']));
   await post(store, '/items', { name: 'Test ML Plate 5 mm', category: 'Plates', priced_by: 'area', thickness_mm: '5' });
   await post(store, '/items', { name: 'Test ML U-bolt', category: 'Other', priced_by: 'unit', unit: 'Pc' });
   plate = await db('items').where({ name: 'Test ML Plate 5 mm' }).first();
@@ -28,6 +29,10 @@ before(async () => {
 });
 
 after(async () => {
+  const userIds = await db('users').whereIn('phone', ['+254700000071', '+254700000072', '+254700000073']).pluck('id');
+  const requestIds = await db('purchase_requests').whereIn('requested_by', userIds).pluck('id');
+  await db('audit_log').where({ entity: 'purchase_request' }).whereIn('entity_id', requestIds).delete();
+  await db('purchase_requests').whereIn('id', requestIds).delete();
   const ids = await db('material_lists').where('name', 'like', 'Test %').pluck('id');
   await db('audit_log').where({ entity: 'material_list' }).whereIn('entity_id', ids).delete();
   await db('material_lists').whereIn('id', ids).delete();
@@ -56,30 +61,71 @@ test('stores keep material lists: a name and the materials for one build', async
 
   res = await post(store, '/material-lists', { name: 'Test New tipper body', ...lines({ id: bolt.id, name: bolt.name, qty: '1' }) });
   assert.equal(res.status, 422);
-  assert.match(res.text, /already a material list called/);
+  assert.match(res.text, /already a template called/);
 
   const page = (await supervisor.get('/material-lists').expect(200)).text;
   assert.match(page, /Test New tipper body/);
   assert.match(page, new RegExp(`/purchase-requests/new\\?list=${list.id}`), 'a Use button');
-  assert.doesNotMatch(page, /New material list/, 'a supervisor uses lists, doesn’t keep them');
-  assert.match((await store.get('/purchase-requests')).text, /href="\/material-lists"/, 'Material lists in the Requests header');
+  assert.doesNotMatch(page, /New template/, 'a supervisor uses templates, doesn’t keep them');
+  assert.match((await store.get('/purchase-requests')).text, /href="\/material-lists"/, 'Templates in the Requests header');
 });
 
 test('a request filled in from a list, times how many builds, for the job when there is one', async () => {
   const form = (await supervisor.get('/purchase-requests/new').expect(200)).text;
-  assert.match(form, /Start from a material list/);
+  assert.match(form, /Start from a template/);
   assert.match(form, /Test New tipper body · 6 m, 5 mm floor/);
 
   const page = (await supervisor.get(`/purchase-requests/new?list=${listId}&times=2`).expect(200)).text;
-  assert.match(page, /Filled in from <strong>Test New tipper body<\/strong> × 2/);
   const data = JSON.parse(page.match(/purchaseOrderForm\(([^)]*\})\)/)[1].replace(/&#34;/g, '"').replace(/&quot;/g, '"'));
   const qty = Object.fromEntries(data.rows.map((r) => [r.item_name, r.quantity]));
   assert.equal(qty[plate.name], '6', '3 sheets × 2');
   assert.equal(qty[bolt.name], '5', '2.5 × 2');
   assert.equal(data.rows.find((r) => r.item_name === plate.name).length, '12', 'the plate keeps its size');
+  assert.ok(data.rows.every((r) => r.tpl === 'Test New tipper body × 2'), 'tagged with its template, so Remove can take it out');
 
   await supervisor.get(`/purchase-requests/new?list=${listId}&times=0`).expect(400);
   await supervisor.get('/purchase-requests/new?list=999999').expect(404);
+});
+
+test('two templates on one request (2 tippers and a bowser); the order combines the same item into one line', async () => {
+  const make = async (name, rows) => {
+    await post(store, '/material-lists', { name, description: '', ...lines(...rows) });
+    return (await db('material_lists').where({ name }).first()).id;
+  };
+  const tipper = await make('Test Tipper body', [{ id: plate.id, name: plate.name, qty: '3', length: '8', width: '4' }, { id: bolt.id, name: bolt.name, qty: '4' }]);
+  const bowser = await make('Test Water bowser', [{ id: plate.id, name: plate.name, qty: '2', length: '8', width: '4' }]);
+
+  // The page adds a template's lines through this, × how many builds, each line saying what it is for.
+  const t = (await supervisor.get(`/api/material-lists/${tipper}?times=2`).expect(200)).body;
+  assert.equal(t.label, 'Test Tipper body × 2');
+  assert.deepEqual(t.rows.map((r) => [r.item_name, r.quantity]), [[plate.name, '6'], [bolt.name, '8']]);
+  await supervisor.get(`/api/material-lists/${tipper}?times=0`).expect(400);
+  await supervisor.get('/api/material-lists/999999').expect(404);
+  const form = (await supervisor.get('/purchase-requests/new').expect(200)).text;
+  assert.match(form, /Start from a template/);
+  assert.match(form, /Add to the request/);
+
+  // A manager's request is approved as it is saved: the tipper lines × 2 and the bowser's × 1.
+  const res = await post(manager, '/purchase-requests', {
+    needed_by: '', notes: 'From templates: Test Tipper body × 2, Test Water bowser × 1',
+    line_item_id: [plate.id, bolt.id, plate.id].map(String), line_item_name: [plate.name, bolt.name, plate.name],
+    line_quantity: ['6', '8', '2'], line_length: ['8', '', '8'], line_width: ['4', '', '4'], line_size_unit: ['ft', 'ft', 'ft'],
+    line_for: ['Test Tipper body × 2', 'Test Tipper body × 2', 'Test Water bowser × 1'],
+    line_tpl: ['Test Tipper body × 2', 'Test Tipper body × 2', 'Test Water bowser × 1'], line_tpl_id: [tipper, tipper, bowser].map(String),
+  });
+  assert.equal(res.status, 302, res.text.slice(0, 300));
+  const request = await db('purchase_requests').orderBy('id', 'desc').first();
+  assert.equal(request.status, 'approved');
+  assert.equal((await db('purchase_request_lines').where({ request_id: request.id })).length, 3, 'the request keeps a line per build');
+
+  // Stores put it on an order: the 8 × 4 ft plate once, 8 pieces, for both builds; the bolts as they were.
+  const order = (await store.get(`/purchase-orders/new?requests=${request.id}`).expect(200)).text;
+  const data = JSON.parse(/purchaseOrderForm\((.*?)\)"/s.exec(order)[1].replace(/&#34;/g, '"').replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  assert.equal(data.rows.length, 2);
+  const plates = data.rows.find((r) => r.item_name === plate.name);
+  assert.equal(plates.quantity, '8', '6 for the tippers + 2 for the bowser');
+  assert.equal(plates.for, 'Test Tipper body × 2, Test Water bowser × 1');
+  assert.equal(data.rows.find((r) => r.item_name === bolt.name).quantity, '8');
 });
 
 test('changing and deleting a list; requests made from it keep their lines', async () => {

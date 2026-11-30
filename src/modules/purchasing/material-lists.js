@@ -2,7 +2,7 @@ import { db } from '../../core/db.js';
 import { audit } from '../../core/audit.js';
 import { httpError } from '../../core/validate.js';
 
-// Material lists: the materials one build takes ("New tipper body"). Loaded into a purchase request,
+// Templates: the materials one build takes ("New tipper body"). Loaded into a purchase request,
 // multiplied by how many are being built. Stores and managers keep them; anyone who asks can use them.
 
 export const MAX_TIMES = 50;
@@ -29,6 +29,12 @@ export async function getList(id) {
   return list;
 }
 
+/** What a request's lines say they are for: "Tipper 10 Wheeler × 2" (fits the 60-character "For"). */
+export const labelOf = (list, times) => {
+  const tail = ` × ${times}`;
+  return (list.name.length + tail.length > 60 ? `${list.name.slice(0, 59 - tail.length)}…` : list.name) + tail;
+};
+
 /** The lines for `times` builds; items no longer in use are left out. */
 export function multiplied(list, times) {
   return list.lines.filter((l) => l.item_active).map((l) => ({ ...l, quantity: round3(Number(l.quantity) * times) }));
@@ -39,7 +45,7 @@ async function nameTaken(trx, name, exceptId = null) {
   if (exceptId) q.whereNot({ id: exceptId });
   return Boolean(await q.first('id'));
 }
-const taken = (name) => httpError(409, `There is already a material list called “${name}”.`);
+const taken = (name) => httpError(409, `There is already a template called “${name}”.`);
 
 async function writeLines(trx, listId, lines) {
   await trx('material_list_lines').where({ list_id: listId }).delete();

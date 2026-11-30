@@ -23,10 +23,11 @@ export const rowsOf = (lines) => lines.map((l) => ({
  */
 export async function readLines(body, { prices = true } = {}) {
   const list = (key) => [].concat(body[key] ?? []).map((v) => String(v ?? '').trim());
-  const [ids, names, quantities, lengths, widths, units, fors, priceList] = ['line_item_id', 'line_item_name', 'line_quantity', 'line_length', 'line_width', 'line_size_unit', 'line_for', 'line_price'].map(list);
+  const [ids, names, quantities, lengths, widths, units, fors, priceList, tpls, tplIds] = ['line_item_id', 'line_item_name', 'line_quantity', 'line_length', 'line_width', 'line_size_unit', 'line_for', 'line_price', 'line_tpl', 'line_tpl_id'].map(list);
   const rows = names.map((item_name, i) => ({
     item_id: ids[i] ?? '', item_name, quantity: quantities[i] ?? '', length: lengths[i] ?? '', width: widths[i] ?? '',
     size_unit: units[i] || 'ft', for: fors[i] ?? '', price: prices ? priceList[i] ?? '' : '',
+    ...(tpls[i] ? { tpl: tpls[i].slice(0, 60), tplId: Number(tplIds[i]) || null } : {}),
   }));
   const items = await orders.activeItems(rows.map((r) => Number(r.item_id)).filter(Boolean));
   const lines = [];

@@ -7,7 +7,7 @@ import * as lists from './material-lists.js';
 import { readLines, blankRow, rowsOf } from './lines.js';
 import { listCategories } from '../items/service.js';
 
-// Material lists (Purchasing → Requests → Material lists): what one build takes, to fill a purchase request.
+// Templates (Purchasing → Requests → Templates): what one build takes, to fill a purchase request.
 
 export const router = Router();
 const view = canAny('purchasing.request', 'purchasing.manage', 'purchasing.approve');
@@ -21,14 +21,14 @@ const schema = z.object({
 async function loadList(req) {
   const id = Number(req.params.id);
   const list = Number.isInteger(id) ? await lists.getList(id) : null;
-  if (!list) throw httpError(404, 'That material list doesn’t exist.');
+  if (!list) throw httpError(404, 'That template doesn’t exist.');
   return list;
 }
 
 async function renderForm(req, res, { status = 200, list = null, values, rows = [], errors = {} }) {
   const canAddItems = req.user.can('purchasing.manage') || req.user.can('inventory.manage');
   res.status(status).render('purchasing/views/material-list-form', {
-    title: list ? `Edit ${list.name}` : 'New material list',
+    title: list ? `Edit ${list.name}` : 'New template',
     list, values, errors, canAddItems,
     rows: rows.length ? rows : [blankRow()],
     items: await orders.itemOptions(),
@@ -46,11 +46,22 @@ async function validate(body) {
 
 router.get('/material-lists', view, async (req, res) => {
   res.render('purchasing/views/material-lists', {
-    title: 'Material lists',
+    title: 'Templates',
     list: await lists.listLists(),
     canKeep: req.user.can('purchasing.manage') || req.user.can('purchasing.approve'),
     canAsk: req.user.can('purchasing.request') || req.user.can('purchasing.manage'),
   });
+});
+
+// One template's lines for that many builds, added to a purchase request on the page (Add to the request).
+router.get('/api/material-lists/:id', view, async (req, res) => {
+  const id = Number(req.params.id);
+  const list = Number.isInteger(id) ? await lists.getList(id) : null;
+  if (!list) return res.status(404).json({ error: 'That template doesn’t exist any more.' });
+  const times = Number(req.query.times ?? 1);
+  if (!Number.isInteger(times) || times < 1 || times > lists.MAX_TIMES) return res.status(400).json({ error: `How many? A whole number from 1 to ${lists.MAX_TIMES}.` });
+  const rows = rowsOf(lists.multiplied(list, times));
+  res.json({ id: list.id, name: list.name, label: lists.labelOf(list, times), rows, skipped: list.lines.length - rows.length });
 });
 
 router.get('/material-lists/new', keep, (req, res) => renderForm(req, res, { values: { name: '', description: '' } }));
@@ -65,7 +76,7 @@ router.post('/material-lists', keep, async (req, res) => {
     if (err.status !== 409) throw err;
     return renderForm(req, res, { status: 422, values, rows, errors: { name: err.message } });
   }
-  req.session.flash = { type: 'success', text: `Material list “${data.name}” saved. Use it on Ask for materials.` };
+  req.session.flash = { type: 'success', text: `Template “${data.name}” saved. Use it on Ask for materials.` };
   res.redirect('/material-lists');
 });
 
@@ -92,6 +103,6 @@ router.post('/material-lists/:id', keep, async (req, res) => {
 router.post('/material-lists/:id/delete', keep, async (req, res) => {
   const list = await loadList(req);
   await lists.deleteList(list.id, req);
-  req.session.flash = { type: 'warning', text: `Material list “${list.name}” deleted. Requests already made from it keep their lines.` };
+  req.session.flash = { type: 'warning', text: `Template “${list.name}” deleted. Requests already made from it keep their lines.` };
   res.redirect('/material-lists');
 });

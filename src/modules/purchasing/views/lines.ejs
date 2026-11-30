@@ -1,4 +1,4 @@
-<%# The material lines of a purchase order or request (purchaseOrderForm). prices: false hides the price (a request); forField: false hides "For" (a material list). %>
+<%# The material lines of a purchase order or request (purchaseOrderForm). prices: false hides the price (a request); forField: false hides "For" (a template). %>
       <% if (errors.lines) { %><div class="jt-error-text"><%= errors.lines %></div><% } %>
       <datalist id="po-for"><option value="Trailer"><% jobs.forEach((j) => { %><option value="<%= j.number %> <%= j.customer_name %>"><% }) %></datalist>
       <datalist id="line-units"><option value="Pc"><option value="Set"><option value="Pair"><option value="Length"><option value="m"><option value="kg"><option value="Litre"><option value="Box"></datalist>
@@ -10,6 +10,8 @@
             <select class="form-select" :id="`po-item-${row.key}`" x-init="$nextTick(() => picker($el, row))"<%= canAddItems ? ' data-can-add' : '' %>></select>
             <input type="hidden" name="line_item_name" :value="row.item_name">
             <input type="hidden" name="line_item_id" :value="row.item_id">
+            <%# The template a line came from (a request), so it can be taken out again with its template. %>
+            <input type="hidden" name="line_tpl" :value="row.tpl ?? ''"><input type="hidden" name="line_tpl_id" :value="row.tplId ?? ''">
           </div>
           <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
           <div class="jt-po-fields">

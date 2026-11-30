@@ -1,7 +1,7 @@
-<%# A material list: its name and what one build takes. No prices, no "for": those come on the request and the order. %>
+<%# A template: its name and what one build takes. No prices, no "for": those come on the request and the order. %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Material lists', href: '/material-lists' }, list ? list.name : 'New'],
-  heading: list ? `Edit ${list.name}` : 'New material list',
+  crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Templates', href: '/material-lists' }, list ? list.name : 'New'],
+  heading: list ? `Edit ${list.name}` : 'New template',
   sub: 'The materials for a single build. When it is used, the quantities are multiplied by how many are being built.',
 }) %>
 
@@ -35,7 +35,7 @@
 </form>
 
 <% if (list) { %>
-  <form method="post" action="/material-lists/<%= list.id %>/delete" class="mt-4" x-data @submit="if (!confirm(<%= JSON.stringify(`Delete the material list “${list.name}”?`) %>)) $event.preventDefault()">
+  <form method="post" action="/material-lists/<%= list.id %>/delete" class="mt-4" x-data @submit="if (!confirm(<%= JSON.stringify(`Delete the template “${list.name}”?`) %>)) $event.preventDefault()">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i>Delete this list</button>
   </form>

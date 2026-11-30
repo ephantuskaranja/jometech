@@ -93,14 +93,22 @@ async function requestsFor(req, ids) {
   return found;
 }
 
-/** The same item, size and purpose asked for in several requests: one line, quantities added. */
-function combine(lines) {
+/**
+ * The same item and size asked for in several lines or requests (2 tippers and a water bowser): one order line,
+ * quantities added; the supplier only needs the total. "For" lists every build it covers. Lines for different
+ * jobs stay apart, so each job keeps its materials.
+ */
+export function combine(lines) {
   const out = new Map();
   for (const l of lines) {
-    const key = [l.item_id, l.length, l.width, l.size_unit, l.job_id, l.for_text].join('|');
+    const key = [l.item_id, Number(l.length ?? 0), Number(l.width ?? 0), l.size_unit ?? '', l.job_id ?? ''].join('|');
     const seen = out.get(key);
-    if (seen) seen.quantity = Math.round((Number(seen.quantity) + Number(l.quantity)) * 1000) / 1000;
-    else out.set(key, { ...l });
+    if (!seen) { out.set(key, { ...l }); continue; }
+    seen.quantity = Math.round((Number(seen.quantity) + Number(l.quantity)) * 1000) / 1000;
+    if (!seen.job_id && l.for_text && !String(seen.for_text ?? '').split(', ').includes(l.for_text)) {
+      const joined = seen.for_text ? `${seen.for_text}, ${l.for_text}` : l.for_text;
+      seen.for_text = joined.length > 60 ? `${joined.slice(0, 59)}…` : joined;
+    }
   }
   return [...out.values()];
 }
