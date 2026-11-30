@@ -1,10 +1,12 @@
 <%- include('partials/page-header', {
-  crumb: ['Stores', 'Suppliers'],
-  heading: 'Suppliers',
-  sub: 'Who Jome-Tech buys from.',
+  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, 'Suppliers'],
+  heading: 'Purchasing',
+  sub: 'Suppliers: who Jome-Tech buys from.',
   sort: 'A to Z by name',
   actions: canManage ? [{ label: 'New supplier', href: '/suppliers/new', icon: 'plus-lg', primary: true }] : [],
 }) %>
+
+<%- include('partials/purchasing-tabs', { tab: 'suppliers' }) %>
 
 <section class="card">
   <form class="jt-toolbar" method="get" action="/suppliers">

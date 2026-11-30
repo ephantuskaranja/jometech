@@ -1,7 +1,7 @@
 <%# One supplier: their details and what has been ordered from them. %>
 <section class="card mb-4">
   <div class="card-body jt-record">
-    <div class="jt-crumb">Stores <i class="bi bi-chevron-right"></i><a href="/suppliers">Suppliers</a><i class="bi bi-chevron-right"></i><span><%= supplier.number %></span></div>
+    <div class="jt-crumb">Stores <i class="bi bi-chevron-right"></i><a href="/purchasing">Purchasing</a><i class="bi bi-chevron-right"></i><a href="/suppliers">Suppliers</a><i class="bi bi-chevron-right"></i><span><%= supplier.number %></span></div>
     <div class="jt-record-top">
       <div class="jt-record-title">
         <h1 class="h3"><%= supplier.name %><% if (!supplier.is_active) { %> <%- include('partials/pill', { text: 'Switched off', tone: 'neutral' }) %><% } %></h1>

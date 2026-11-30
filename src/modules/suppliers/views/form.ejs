@@ -1,5 +1,5 @@
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Suppliers', href: '/suppliers' }, supplier ? supplier.number : 'New'],
+  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, { label: 'Suppliers', href: '/suppliers' }, supplier ? supplier.number : 'New'],
   heading: supplier ? `Edit ${supplier.name}` : 'New supplier',
   sub: 'Only the name is needed. The rest can be added later.',
 }) %>

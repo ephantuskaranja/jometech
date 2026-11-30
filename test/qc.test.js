@@ -284,7 +284,7 @@ test('Quality checks are a tab of Jobs: no menu item of their own; the tab only 
   assert.match(list, /href="\/jobs\?show=completed"/, 'beside the other Jobs tabs');
   assert.match(list, /class="jt-nav-link active[^"]*" href="\/jobs"/, 'Jobs is lit in the menu');
   assert.doesNotMatch(list, /class="jt-nav-link[^"]*" href="\/qc"/, 'no separate menu item');
-  assert.match((await supervisor.get('/qc?show=done').expect(200)).text, /aria-current="page">Done/);
+  assert.match((await supervisor.get('/qc?show=done').expect(200)).text, /aria-current="true">Done/);
   assert.match((await supervisor.get('/jobs').expect(200)).text, /href="\/qc"/, 'the tab shows on Jobs for the supervisor');
   assert.doesNotMatch((await sales.get('/jobs').expect(200)).text, /href="\/qc"/, 'not for someone who only sees jobs');
 });

@@ -11,13 +11,15 @@ export const VIEW_CUSTOMERS = ['customers.manage', 'checkin.manage', 'jobs.view'
 export const MENU_CUSTOMERS = VIEW_CUSTOMERS.filter((p) => p !== 'jobs.view');
 
 /**
- * Purchasing (client meeting 2026-11-29): one menu item, three tabs. Who sees each tab.
+ * Purchasing (client meeting 2026-11-29): one menu item, four tabs (Suppliers added in the reworks). Who sees each tab.
  * The gate's part of Received (At the gate) is for goods.gate; a guard with nothing else keeps a "Goods received" item.
  */
 export const PURCHASING_TABS = [
   { key: 'requests', label: 'Requests', hint: 'What the workshop needs', href: '/purchase-requests', permission: ['purchasing.request', 'purchasing.manage', 'purchasing.approve'] },
   { key: 'orders', label: 'Orders', hint: 'Ordered from suppliers', href: '/purchase-orders', permission: ['purchasing.manage', 'purchasing.approve'] },
   { key: 'received', label: 'Received', hint: 'Taken into stock', href: '/goods-received', permission: ['purchasing.manage', 'purchasing.approve', 'inventory.manage'] },
+  // Reworks 2026-11-30: Suppliers is a tab here, not a menu item of its own.
+  { key: 'suppliers', label: 'Suppliers', hint: 'Who we buy from', href: '/suppliers', permission: ['purchasing.manage', 'purchasing.approve'] },
 ];
 export const MENU_PURCHASING = [...new Set(PURCHASING_TABS.flatMap((t) => t.permission))];
 /** The Purchasing tabs this user sees. */

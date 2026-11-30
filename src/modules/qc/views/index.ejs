@@ -13,10 +13,10 @@
 <section class="card">
   <%- include('jobs/views/tabs', { tab: 'qc', counts, qcWaiting: waiting.length }) %>
   <div class="jt-toolbar">
-    <div class="btn-group" role="group" aria-label="Show">
-      <a class="btn btn-sm <%= tab === 'waiting' ? 'btn-primary' : 'btn-outline-secondary' %>" href="/qc"<%- tab === 'waiting' ? ' aria-current="page"' : '' %>>To check <span class="badge rounded-pill text-bg-light"><%= waiting.length %></span></a>
-      <a class="btn btn-sm <%= tab === 'done' ? 'btn-primary' : 'btn-outline-secondary' %>" href="/qc?show=done"<%- tab === 'done' ? ' aria-current="page"' : '' %>>Done</a>
-    </div>
+    <nav class="jt-seg" aria-label="Show">
+      <a href="/qc" class="<%= tab === 'waiting' ? 'active' : '' %>"<%- tab === 'waiting' ? ' aria-current="true"' : '' %>>To check (<%= waiting.length %>)</a>
+      <a href="/qc?show=done" class="<%= tab === 'done' ? 'active' : '' %>"<%- tab === 'done' ? ' aria-current="true"' : '' %>>Done</a>
+    </nav>
     <span class="jt-count">At <%= site.name %></span>
   </div>
 

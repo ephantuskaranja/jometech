@@ -1,4 +1,4 @@
-// Purchasing on one page (client meeting 2026-11-29): one menu item, tabs Requests · Orders · Received,
+// Purchasing on one page (client meeting 2026-11-29): one menu item, tabs Requests · Orders · Received · Suppliers,
 // each saying what it is for. Each person sees the tabs their work needs; a guard keeps Goods received.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,19 +22,19 @@ after(cleanup);
 test('one Purchasing item in the menu, in place of Purchase requests, Purchase orders and Goods received', async () => {
   const links = menuLinks((await store.get('/').expect(200)).text);
   assert.ok(links.includes('/purchasing'));
-  for (const old of ['/purchase-requests', '/purchase-orders', '/goods-received', '/goods-received/gate']) assert.ok(!links.includes(old), old);
+  for (const old of ['/purchase-requests', '/purchase-orders', '/goods-received', '/goods-received/gate', '/suppliers']) assert.ok(!links.includes(old), old);
   assert.ok(!menuLinks((await admin.get('/').expect(200)).text).includes('/goods-received/gate'), 'the gate tab is inside Purchasing for admins');
 });
 
 test('Purchasing opens the first tab each person sees; the tabs say what they are for', async () => {
   assert.equal((await store.get('/purchasing').expect(302)).headers.location, '/purchase-requests');
   const page = (await store.get('/purchase-orders').expect(200)).text;
-  assert.deepEqual(tabs(page), [['Requests', 'Orders', 'Received']]);
-  assert.match(page, /What the workshop needs[\s\S]*Ordered from suppliers[\s\S]*Taken into stock/);
+  assert.deepEqual(tabs(page), [['Requests', 'Orders', 'Received', 'Suppliers']]);
+  assert.match(page, /What the workshop needs[\s\S]*Ordered from suppliers[\s\S]*Taken into stock[\s\S]*Who we buy from/);
   assert.match(page, /<h1>Purchasing<\/h1>/);
   assert.match(page, /href="\/purchase-orders\/new"/, 'the tab’s own button in the header');
   assert.deepEqual(activeLink(page), ['/purchasing']);
-  for (const url of ['/purchase-requests', '/goods-received', '/goods-received/gate']) {
+  for (const url of ['/purchase-requests', '/goods-received', '/goods-received/gate', '/suppliers']) {
     const html = (await admin.get(url).expect(200)).text;
     assert.deepEqual(activeLink(html), ['/purchasing'], url);
     assert.equal(tabs(html).length, 1, url);
@@ -54,4 +54,12 @@ test('the gate keeps Goods received (its At the gate tab), not Purchasing', asyn
   const page = (await gate.get('/goods-received/gate').expect(200)).text;
   assert.deepEqual(activeLink(page), ['/goods-received/gate']);
   assert.deepEqual(tabs(page), []);
+});
+
+test('Suppliers is a Purchasing tab, not a menu item; a supplier’s page lights Purchasing', async () => {
+  const page = (await store.get('/suppliers').expect(200)).text;
+  assert.match(page, /aria-current="page"><span>Suppliers<\/span>/);
+  assert.deepEqual(activeLink(page), ['/purchasing']);
+  assert.deepEqual(activeLink((await store.get('/suppliers/new').expect(200)).text), ['/purchasing']);
+  await supervisor.get('/suppliers').expect(403);
 });
