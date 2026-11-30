@@ -1,17 +1,24 @@
-<%# Quality checks at the current site: jobs waiting at their quality check step, and finished checks. %>
+<%#
+  The Quality checks tab of the Jobs page, at the current site: jobs waiting at their quality check step (To check),
+  or finished checks (Done), switched inside the tab.
+%>
 <%- include('partials/page-header', {
-  crumb: ['Workshop', 'Quality checks'],
-  heading: `Quality checks at ${site.name}`,
+  crumb: ['Workshop', { label: 'Jobs', href: '/jobs' }, 'Quality checks'],
+  heading: 'Quality checks',
   sub: tab === 'waiting' ? 'Jobs at their quality check step. A passed check ticks the step off and moves the job on.' : 'Finished checks, newest first.',
   sort: tab === 'waiting' ? 'A queue: soonest due first' : 'Latest finished first',
   actions: [{ label: 'Blank form to print', href: '/qc-form/print', icon: 'printer' }],
 }) %>
 
 <section class="card">
-  <nav class="nav nav-tabs jt-tabs">
-    <a class="nav-link<%= tab === 'waiting' ? ' active' : '' %>" href="/qc"<%- tab === 'waiting' ? ' aria-current="page"' : '' %>>To check <span class="badge rounded-pill"><%= waiting.length %></span></a>
-    <a class="nav-link<%= tab === 'done' ? ' active' : '' %>" href="/qc?show=done"<%- tab === 'done' ? ' aria-current="page"' : '' %>>Done</a>
-  </nav>
+  <%- include('jobs/views/tabs', { tab: 'qc', counts, qcWaiting: waiting.length }) %>
+  <div class="jt-toolbar">
+    <div class="btn-group" role="group" aria-label="Show">
+      <a class="btn btn-sm <%= tab === 'waiting' ? 'btn-primary' : 'btn-outline-secondary' %>" href="/qc"<%- tab === 'waiting' ? ' aria-current="page"' : '' %>>To check <span class="badge rounded-pill text-bg-light"><%= waiting.length %></span></a>
+      <a class="btn btn-sm <%= tab === 'done' ? 'btn-primary' : 'btn-outline-secondary' %>" href="/qc?show=done"<%- tab === 'done' ? ' aria-current="page"' : '' %>>Done</a>
+    </div>
+    <span class="jt-count">At <%= site.name %></span>
+  </div>
 
   <% if (tab === 'waiting') { %>
     <% if (!waiting.length) { %>

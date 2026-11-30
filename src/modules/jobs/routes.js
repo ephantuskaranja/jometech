@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { waiting as qcWaiting } from '../qc/service.js';
 import multer from 'multer';
 import { z } from 'zod';
 import { canAny } from '../../core/auth.js';
@@ -155,6 +156,8 @@ router.get('/jobs', view, async (req, res) => {
     title: 'Jobs', tab, q,
     list: await jobs.listJobs({ siteId: req.site.id, searchSiteIds: siteIds, tab, q }),
     counts: await jobs.countByTab(req.site.id),
+    // The Quality checks tab (/qc) and its queue, for those who do the checks.
+    qcWaiting: req.user.can('qc.manage') ? (await qcWaiting(req.site.id)).length : null,
     statuses: jobs.STATUSES, today: localDay(),
     waiting: canStart && tab === 'active' && !q ? await jobs.waitingProformas(siteIds) : [],
     jobTypes: await typeOptions(),

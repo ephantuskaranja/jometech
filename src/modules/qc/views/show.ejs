@@ -13,7 +13,7 @@
   const photoUrls = (photoId) => ({ id: photoId, full: `/qc/${insp.id}/photos/${photoId}.webp`, thumb: `/qc/${insp.id}/photos/${photoId}/thumb.webp` });
 %>
 <%- include('partials/page-header', {
-  crumb: [{ label: 'Quality checks', href: '/qc' }, insp.number],
+  crumb: ['Workshop', { label: 'Jobs', href: '/jobs' }, { label: 'Quality checks', href: '/qc' }, insp.number],
   heading: `Quality check ${insp.number}`,
   sub: `${insp.job_number} · ${insp.customer_name}${vehicle ? ` · ${vehicle}` : ''} · attempt ${insp.attempt}`,
   actions: [

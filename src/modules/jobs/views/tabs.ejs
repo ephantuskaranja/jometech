@@ -1,0 +1,15 @@
+<%#
+  The Jobs page's tabs: Active · Quality checks (/qc, for those who do them) · Completed · Stock builds · All.
+  Locals: tab (the current one, or null while searching), counts (from jobs.countByTab), qcWaiting (a number, or null
+  for those who don't do quality checks: no tab).
+%>
+<% const tabLink = (key, href, label, badge) => { const on = tab === key; %>
+  <a class="nav-link<%= on ? ' active' : '' %>" href="<%= href %>"<%- on ? ' aria-current="page"' : '' %>><%= label %> <span class="badge rounded-pill"><%= badge %></span></a>
+<% } %>
+<nav class="nav nav-tabs jt-tabs">
+  <% tabLink('active', '/jobs?show=active', 'Active', counts.active); %>
+  <% if (qcWaiting !== null && qcWaiting !== undefined) { tabLink('qc', '/qc', 'Quality checks', qcWaiting); } %>
+  <% tabLink('completed', '/jobs?show=completed', 'Completed', counts.completed); %>
+  <% tabLink('stock', '/jobs?show=stock', 'Stock builds', counts.stock); %>
+  <% tabLink('all', '/jobs?show=all', 'All', counts.all); %>
+</nav>
