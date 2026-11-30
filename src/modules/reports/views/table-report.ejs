@@ -19,6 +19,8 @@
   sub: `${report.sub}${site ? ` · ${site.name}` : sites.length > 1 ? ' · all your sites' : ''}`,
   actions: [...(report.links ?? []), { label: 'Download Excel', href: `/reports/${reportPath}.xlsx?${qs}`, icon: 'file-earmark-spreadsheet' }],
 }) %>
+<%# Offcuts & bending opens from Stock value, so it shows under that tab. %>
+<%- include('partials/report-tabs', { tab: reportKey === 'offcuts' ? 'stock' : reportKey }) %>
 
 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
   <% if (report.monthly) { %>

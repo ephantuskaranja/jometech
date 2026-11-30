@@ -45,6 +45,22 @@ export const MENU_STOCK = [...new Set(STOCK_TABS.flatMap((t) => t.permission))];
 export const stockTabsFor = (user) => STOCK_TABS.filter((t) => t.permission.some((p) => user.can(p)));
 
 /**
+ * Reports (reworks 2026-11-30): one menu item, a tab per report. Running costs (the bills job costing shares out) opens
+ * from Job costing's header; Offcuts & bending from Stock value's.
+ */
+export const REPORT_TABS = [
+  { key: 'summary', label: 'Summary', hint: 'The period at a glance', href: '/reports/summary', permission: ['reports.summary'] },
+  { key: 'sales', label: 'Sales', hint: 'Invoiced and received', href: '/reports/sales', permission: ['reports.summary'] },
+  { key: 'job-costing', label: 'Job costing', hint: 'Cost and profit per job', href: '/reports/job-costing', permission: ['costing.view'] },
+  { key: 'purchases', label: 'Purchases', hint: 'Bought, by supplier', href: '/reports/purchases', permission: ['reports.summary'] },
+  { key: 'stock', label: 'Stock value', hint: 'On the racks now', href: '/reports/stock-value', permission: ['reports.summary'] },
+  { key: 'labour', label: 'Labour', hint: 'Attendance and wages', href: '/reports/labour', permission: ['reports.summary'] },
+];
+export const MENU_REPORTS = [...new Set(REPORT_TABS.flatMap((t) => t.permission))];
+/** The Reports tabs this user sees. */
+export const reportTabsFor = (user) => REPORT_TABS.filter((t) => t.permission.some((p) => user.can(p)));
+
+/**
  * System → Settings (reworks 2026-11-29): what is set up once and rarely changed, on one page. All need system.settings.
  */
 export const SETTINGS_TABS = [

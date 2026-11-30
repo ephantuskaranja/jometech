@@ -72,3 +72,22 @@ test('labour: approved payrolls paid in the month count as wages; purchases and 
   assert.equal(xlsx.status, 200);
   assert.match(xlsx.headers['content-disposition'], new RegExp(`sales-${month}-TSTREP\\.xlsx`));
 });
+
+test('Reports is one menu item: tabs Summary · Sales · Job costing · Purchases · Stock value · Labour', async () => {
+  const menuLinks = (html) => [...html.matchAll(/class="jt-nav-link[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
+  const activeLink = (html) => [...html.matchAll(/class="jt-nav-link active" href="([^"]+)"/g)].map((m) => m[1]);
+  const tabs = (html) => [...html.matchAll(/<nav class="nav nav-tabs jt-tabs[^"]*" aria-label="Reports">[\s\S]*?<\/nav>/g)].map((m) => [...m[0].matchAll(/<span>([^<]+)<\/span>/g)].map((x) => x[1]));
+  const home = (await manager.get('/').expect(200)).text;
+  assert.ok(menuLinks(home).includes('/reports'));
+  for (const old of ['/reports/summary', '/reports/sales', '/reports/job-costing', '/costing/running-costs']) assert.ok(!menuLinks(home).includes(old), old);
+  assert.equal((await manager.get('/reports').expect(302)).headers.location, '/reports/summary');
+  for (const url of ['/reports/summary', '/reports/sales', '/reports/job-costing', '/reports/stock-value', '/reports/offcuts-bending', '/costing/running-costs']) {
+    const html = (await manager.get(url).expect(200)).text;
+    assert.deepEqual(tabs(html), [['Summary', 'Sales', 'Job costing', 'Purchases', 'Stock value', 'Labour']], url);
+    assert.deepEqual(activeLink(html), ['/reports'], url);
+  }
+  assert.match((await manager.get('/reports/job-costing').expect(200)).text, /href="\/costing\/running-costs"/, 'Running costs from Job costing’s header');
+  assert.match((await manager.get('/costing/running-costs').expect(200)).text, /aria-current="page"><span>Job costing<\/span>/);
+  assert.ok(!menuLinks((await sales.get('/').expect(200)).text).includes('/reports'), 'not for sales');
+  await sales.get('/reports').expect(403);
+});

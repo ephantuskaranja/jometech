@@ -1,0 +1,12 @@
+<%#
+  Reports' tabs (reworks 2026-11-30): Summary · Sales · Job costing · Purchases · Stock value · Labour, each saying
+  what it is for. Shown when this person sees more than one. Locals: tab (a key in REPORT_TABS).
+%>
+<% const rtabs = reportTabsFor(user); %>
+<% if (rtabs.length > 1) { %>
+  <nav class="nav nav-tabs jt-tabs jt-tabs-hinted jt-tabs-many jt-noprint mb-4" aria-label="Reports">
+    <% rtabs.forEach((t) => { const on = t.key === tab; %>
+      <a class="nav-link<%= on ? ' active' : '' %>" href="<%= t.href %>"<%- on ? ' aria-current="page"' : '' %>><span><%= t.label %></span><span class="jt-tab-hint"><%= t.hint %></span></a>
+    <% }) %>
+  </nav>
+<% } %>

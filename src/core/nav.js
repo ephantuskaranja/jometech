@@ -1,4 +1,4 @@
-import { MENU_CUSTOMERS, MENU_PURCHASING, MENU_STOCK } from './access.js';
+import { MENU_CUSTOMERS, MENU_PURCHASING, MENU_REPORTS, MENU_STOCK } from './access.js';
 
 // Sidebar navigation. Icons are Bootstrap Icons names (https://icons.getbootstrap.com).
 // `permission`: who sees the item (one key, or a list meaning "any of these"). `unless`: hidden from anyone with one of these.
@@ -52,13 +52,9 @@ export const nav = [
   {
     label: 'Reports',
     items: [
-      { label: 'Summary', href: '/reports/summary', icon: 'clipboard-data', permission: 'reports.summary', ready: true },
-      { label: 'Sales', href: '/reports/sales', icon: 'receipt', permission: 'reports.summary', ready: true },
-      { label: 'Stock value', href: '/reports/stock-value', icon: 'stack', permission: 'reports.summary', ready: true },
-      { label: 'Purchases', href: '/reports/purchases', icon: 'cart', permission: 'reports.summary', ready: true },
-      { label: 'Labour', href: '/reports/labour', icon: 'people', permission: 'reports.summary', ready: true },
-      { label: 'Job costing', href: '/reports/job-costing', icon: 'graph-up-arrow', permission: 'costing.view', ready: true },
-      { label: 'Running costs', href: '/costing/running-costs', icon: 'lightning-charge', permission: 'costing.view', ready: true },
+      // Reports: Summary · Sales · Job costing · Purchases · Stock value · Labour as tabs of one page (/reports opens the
+      // first this person sees). Running costs and Offcuts & bending open from their reports' headers.
+      { label: 'Reports', href: '/reports', icon: 'clipboard-data', permission: MENU_REPORTS, match: ['/costing'], ready: true },
     ],
   },
   {

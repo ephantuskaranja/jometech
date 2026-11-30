@@ -9,6 +9,7 @@ import * as more from './more.js';
 import { METHODS as PAYMENT_METHODS } from '../invoices/service.js';
 import { getSetting } from '../../core/settings.js';
 import { completedBetween } from '../costing/service.js';
+import { MENU_REPORTS, reportTabsFor } from '../../core/access.js';
 
 // Period summary: a day or a range, one site or all. Printed from the browser, or downloaded as Excel.
 
@@ -26,6 +27,9 @@ function choice(req) {
 
 const day = (d) => fmt.date(`${d}T12:00:00Z`);
 const periodLabel = (p) => (p.from === p.to ? day(p.from) : `${day(p.from)} – ${day(p.to)}`);
+
+// The Reports menu item: the first tab this person sees.
+router.get('/reports', canAny(...MENU_REPORTS), (req, res) => res.redirect(reportTabsFor(req.user)[0].href));
 
 router.get('/reports/summary', see, async (req, res) => {
   const { today, p, site, qs } = choice(req);
@@ -183,7 +187,7 @@ for (const [key, path] of Object.entries(PATHS)) {
     const qs = new URLSearchParams({ ...(report.monthly ? { month } : {}), ...(site ? { site: site.id } : {}) }).toString();
     res.render('reports/views/table-report', {
       // reportPath, not path: path is the page's address the menu uses to light up the current item.
-      title: report.title, report, reportPath: path, data, month, site, sites: req.user.sites, qs,
+      title: report.title, report, reportKey: key, reportPath: path, data, month, site, sites: req.user.sites, qs,
       label: report.monthly ? monthName(month) : 'Now', prev: shiftMonth(month, -1), next: shiftMonth(month, 1), thisMonth: more.thisMonth(),
     });
   });

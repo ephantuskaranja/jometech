@@ -11,8 +11,10 @@
   crumb: ['Reports', 'Job costing'],
   heading: 'Job costing',
   sub: 'What each job earned: its price without VAT, less materials and its share of wages and running costs.',
-  actions: [{ label: 'Download Excel', href: `/reports/job-costing.xlsx?${qs}`, icon: 'file-earmark-spreadsheet' }],
+  actions: [...(user.can('costing.view') ? [{ label: 'Running costs', href: '/costing/running-costs', icon: 'lightning-charge' }] : []),
+    { label: 'Download Excel', href: `/reports/job-costing.xlsx?${qs}`, icon: 'file-earmark-spreadsheet' }],
 }) %>
+<%- include('partials/report-tabs', { tab: 'job-costing' }) %>
 
 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
   <div class="btn-group btn-group-sm" role="group" aria-label="Which jobs">

@@ -7,10 +7,11 @@
   const total = saved.total;
 %>
 <%- include('partials/page-header', {
-  crumb: ['Reports', 'Running costs'],
+  crumb: ['Reports', { label: 'Job costing', href: '/reports/job-costing' }, 'Running costs'],
   heading: 'Running costs',
   sub: `${site.name}. Enter the month’s bills once; each job that month carries a share by the days it was worked on.`,
 }) %>
+<%- include('partials/report-tabs', { tab: 'job-costing' }) %>
 
 <div class="d-flex align-items-center gap-2 mb-4 flex-wrap">
   <a class="btn btn-outline-secondary btn-sm" href="?month=<%= prev %>" aria-label="Previous month"><i class="bi bi-chevron-left"></i></a>

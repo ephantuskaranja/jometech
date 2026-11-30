@@ -44,10 +44,10 @@ after(async () => {
 
 test('only admins and managers see the summary, and it is in their menu', async () => {
   assert.match((await admin.get('/reports/summary').expect(200)).text, /Summary · /);
-  assert.match((await manager.get('/').expect(200)).text, /href="\/reports\/summary"/);
+  assert.match((await manager.get('/').expect(200)).text, /class="jt-nav-link[^"]*" href="\/reports"/, 'Reports (Summary its first tab)');
   await supervisor.get('/reports/summary').expect(403);
   await storekeeper.get('/reports/summary.xlsx').expect(403);
-  assert.doesNotMatch((await supervisor.get('/').expect(200)).text, /href="\/reports\/summary"/);
+  assert.doesNotMatch((await supervisor.get('/').expect(200)).text, /href="\/reports(\/summary)?"/);
 });
 
 test('today: what changed, what was completed (late), what is overdue, what was issued', async () => {

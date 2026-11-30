@@ -11,6 +11,7 @@
   sub: `${site ? site.name : 'All sites'}. Compared with ${prevLabel}. Figures marked “now” are as of today, whatever the period.`,
   actions: [{ label: 'Download Excel', href: `/reports/summary.xlsx?${qs}`, icon: 'file-earmark-spreadsheet' }],
 }) %>
+<%- include('partials/report-tabs', { tab: 'summary' }) %>
 
 <%# Period buttons as on Job costing; Choose dates opens two date boxes. %>
 <form class="jt-report-bar jt-noprint mb-3" method="get" action="/reports/summary" x-data="{ custom: <%= p.key === 'custom' %> }">
