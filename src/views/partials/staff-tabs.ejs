@@ -1,0 +1,12 @@
+<%#
+  Staff's tabs (reworks 2026-11-30): Attendance · Payroll · Employees, each saying what it is for.
+  Shown when this person sees more than one. Locals: tab (a key in STAFF_TABS).
+%>
+<% const ftabs = staffTabsFor(user); %>
+<% if (ftabs.length > 1) { %>
+  <nav class="nav nav-tabs jt-tabs jt-tabs-hinted jt-noprint mb-4" aria-label="Staff">
+    <% ftabs.forEach((t) => { const on = t.key === tab; %>
+      <a class="nav-link<%= on ? ' active' : '' %>" href="<%= t.href %>"<%- on ? ' aria-current="page"' : '' %>><span><%= t.label %></span><span class="jt-tab-hint"><%= t.hint %></span></a>
+    <% }) %>
+  </nav>
+<% } %>

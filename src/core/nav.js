@@ -1,4 +1,4 @@
-import { MENU_CUSTOMERS, MENU_PURCHASING, MENU_REPORTS, MENU_STOCK } from './access.js';
+import { MENU_CUSTOMERS, MENU_PURCHASING, MENU_REPORTS, MENU_STAFF, MENU_STOCK } from './access.js';
 
 // Sidebar navigation. Icons are Bootstrap Icons names (https://icons.getbootstrap.com).
 // `permission`: who sees the item (one key, or a list meaning "any of these"). `unless`: hidden from anyone with one of these.
@@ -44,9 +44,9 @@ export const nav = [
   {
     label: 'People',
     items: [
-      { label: 'Employees', href: '/employees', icon: 'person-vcard', permission: ['attendance.manage', 'payroll.manage', 'payroll.approve'], ready: true },
-      { label: 'Attendance', href: '/attendance', icon: 'calendar-check', permission: 'attendance.manage', ready: true },
-      { label: 'Payroll', href: '/payroll', icon: 'wallet2', permission: ['attendance.manage', 'payroll.manage', 'payroll.approve'], ready: true },
+      // Staff: Attendance · Payroll · Employees as tabs of one page. Those who mark attendance land on it; others on Payroll.
+      { label: 'Staff', href: '/attendance', hrefFor: (user) => (user.can('attendance.manage') ? '/attendance' : '/payroll'),
+        icon: 'people', permission: MENU_STAFF, match: ['/attendance', '/payroll', '/employees'], ready: true },
     ],
   },
   {

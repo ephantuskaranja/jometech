@@ -12,11 +12,12 @@
   const href = (extra) => `/attendance?${new URLSearchParams({ site: site.id, day, ...extra })}`;
 %>
 <%- include('partials/page-header', {
-  crumb: ['People', 'Attendance'],
+  crumb: ['People', 'Staff', 'Attendance'],
   heading: `Attendance · ${site.name}`,
   sub: `Filled in from the clock-in machines: ${rules.fullDayHours} hours or more is a full day, ${rules.halfDayHours} a half day. Change what’s wrong, save, then confirm the day.`,
-  actions: [{ label: 'Import punches', href: '/attendance/import', icon: 'upload' }, { label: 'Employees', href: '/employees', icon: 'person-vcard' }],
+  actions: [{ label: 'Import punches', href: '/attendance/import', icon: 'upload' }],
 }) %>
+<%- include('partials/staff-tabs', { tab: 'attendance' }) %>
 
 <section class="card mb-4">
   <form class="card-body d-flex flex-wrap align-items-end gap-3" method="get" action="/attendance">

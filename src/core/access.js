@@ -61,6 +61,19 @@ export const MENU_REPORTS = [...new Set(REPORT_TABS.flatMap((t) => t.permission)
 export const reportTabsFor = (user) => REPORT_TABS.filter((t) => t.permission.some((p) => user.can(p)));
 
 /**
+ * People → Staff (reworks 2026-11-30): Attendance (the daily task) · Payroll · Employees (the register) on one page.
+ */
+const SEE_STAFF = ['attendance.manage', 'payroll.manage', 'payroll.approve'];
+export const STAFF_TABS = [
+  { key: 'attendance', label: 'Attendance', hint: 'Who came in, day by day', href: '/attendance', permission: ['attendance.manage'] },
+  { key: 'payroll', label: 'Payroll', hint: 'The week’s pay', href: '/payroll', permission: SEE_STAFF },
+  { key: 'employees', label: 'Employees', hint: 'Staff, rates, clock IDs', href: '/employees', permission: SEE_STAFF },
+];
+export const MENU_STAFF = SEE_STAFF;
+/** The Staff tabs this user sees. */
+export const staffTabsFor = (user) => STAFF_TABS.filter((t) => t.permission.some((p) => user.can(p)));
+
+/**
  * System → Settings (reworks 2026-11-29): what is set up once and rarely changed, on one page. All need system.settings.
  */
 export const SETTINGS_TABS = [

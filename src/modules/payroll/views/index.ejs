@@ -8,11 +8,12 @@
   const href = (w) => `/payroll?${new URLSearchParams({ site: site.id, week: w })}`;
 %>
 <%- include('partials/page-header', {
-  crumb: ['People', 'Payroll'],
+  crumb: ['People', 'Staff', 'Payroll'],
   heading: 'Weekly payroll',
   sub: 'Monday to Saturday, paid on the Saturday: days worked × daily rate, from confirmed attendance.',
   sort: 'Latest week first',
 }) %>
+<%- include('partials/staff-tabs', { tab: 'payroll' }) %>
 
 <section class="card mb-4">
   <form class="card-body d-flex flex-wrap align-items-center gap-3" method="get" action="/payroll">

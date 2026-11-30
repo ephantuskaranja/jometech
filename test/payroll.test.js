@@ -183,3 +183,19 @@ test('paid one by one or all at once; then closed', async () => {
   assert.match(list, /11,300\.00/);
   assert.doesNotMatch((await supervisor.get('/payroll')).text, /11,300/);
 });
+
+test('Staff is one menu item: Attendance · Payroll · Employees as tabs, lit on each', async () => {
+  const menuLinks = (html) => [...html.matchAll(/class="jt-nav-link[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
+  const activeLink = (html) => [...html.matchAll(/class="jt-nav-link active" href="([^"]+)"/g)].map((m) => m[1]);
+  const tabs = (html) => [...html.matchAll(/<nav class="nav nav-tabs jt-tabs[^"]*" aria-label="Staff">[\s\S]*?<\/nav>/g)].map((m) => [...m[0].matchAll(/<span>([^<]+)<\/span>/g)].map((x) => x[1]));
+  const home = (await supervisor.get('/').expect(200)).text;
+  assert.ok(menuLinks(home).includes('/attendance'), 'Staff opens on Attendance for those who mark it');
+  for (const old of ['/employees', '/payroll']) assert.ok(!menuLinks(home).includes(old), old);
+  assert.match(home, /href="\/attendance"[^>]*>\s*<i[^>]*><\/i><span>Staff<\/span>/);
+  for (const url of ['/attendance', '/payroll', '/employees']) {
+    const html = (await manager.get(url).expect(200)).text;
+    assert.deepEqual(tabs(html), [['Attendance', 'Payroll', 'Employees']], url);
+    assert.deepEqual(activeLink(html), ['/attendance'], url);
+  }
+  assert.ok(!menuLinks((await sales.get('/').expect(200)).text).includes('/attendance'), 'not for sales');
+});

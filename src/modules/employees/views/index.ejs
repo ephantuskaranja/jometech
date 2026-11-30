@@ -3,12 +3,13 @@
   const filters = (extra) => new URLSearchParams({ ...(q ? { q } : {}), ...(siteId ? { site: siteId } : {}), status, ...extra }).toString();
 %>
 <%- include('partials/page-header', {
-  crumb: ['People', 'Employees'],
+  crumb: ['People', 'Staff', 'Employees'],
   heading: 'Employees',
   sub: 'Workshop staff, paid by the day. They don’t use the app; the clock ID links them to the clock-in machine.',
   sort: 'A to Z by name',
   actions: [{ label: 'New employee', href: '/employees/new', icon: 'plus-lg', primary: true }],
 }) %>
+<%- include('partials/staff-tabs', { tab: 'employees' }) %>
 
 <section class="card">
   <form class="jt-toolbar" method="get" action="/employees">
