@@ -26,7 +26,7 @@
               <% if (off) { %><div class="text-danger-emphasis">Cancelled: <%= v.cancelled_reason %></div><% } %>
             </div>
             <% if (canPriceWork && !off && openJob) { %>
-              <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary text-start" x-show="cancelling !== <%= v.id %>" @click="cancelling = <%= v.id %>">Cancel V<%= v.seq %></button>
+              <button type="button" class="btn btn-link btn-sm p-0 jt-link-danger text-start" x-show="cancelling !== <%= v.id %>" @click="cancelling = <%= v.id %>">Cancel V<%= v.seq %></button>
               <form method="post" action="/jobs/<%= job.id %>/variations/<%= v.id %>/cancel" class="d-flex gap-2 flex-wrap" x-show="cancelling === <%= v.id %>" x-cloak>
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input class="form-control form-control-sm" name="reason" required minlength="3" maxlength="255" placeholder="Why? e.g. Customer changed their mind" style="max-width: 22rem" aria-label="Why cancel V<%= v.seq %>">

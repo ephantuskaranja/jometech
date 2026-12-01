@@ -41,7 +41,7 @@
                 </div>
                 <form method="post" action="/admin/closed-days/<%= d.id %>/delete" x-data @submit="if (!confirm('Remove this closed day? Jobs will count it as a work day again.')) $event.preventDefault()">
                   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                  <button class="btn btn-link btn-sm text-body-secondary p-0" type="submit">Remove</button>
+                  <button class="btn btn-link btn-sm jt-link-danger p-0" type="submit">Remove</button>
                 </form>
               </li>
             <% }) %>

@@ -165,9 +165,27 @@ h1, .h1 { font-size: 1.75rem; font-weight: 600; }
   --bs-btn-disabled-border-color: var(--bs-primary);
   --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
 }
+/*
+  Secondary actions (Edit, Reset password, Import punches …): brand-blue text, icon and border, so they read as
+  buttons and not as boxes (reworks 2026-12-01: users missed them). .jt-btn-quiet keeps the old grey look for
+  Cancel / Back / Close beside a Save, so they don't compete with it.
+*/
 .btn-outline-secondary {
-  --bs-btn-color: var(--bs-body-color);
+  --bs-btn-color: var(--bs-primary);
   --bs-btn-bg: var(--jt-surface);
+  --bs-btn-border-color: rgba(var(--bs-primary-rgb), .45);
+  --bs-btn-hover-color: var(--bs-primary);
+  --bs-btn-hover-bg: rgba(var(--bs-primary-rgb), .08);
+  --bs-btn-hover-border-color: var(--bs-primary);
+  --bs-btn-active-color: var(--bs-primary);
+  --bs-btn-active-bg: rgba(var(--bs-primary-rgb), .14);
+  --bs-btn-active-border-color: var(--bs-primary);
+  --bs-btn-disabled-color: var(--bs-secondary-color);
+  --bs-btn-disabled-bg: var(--jt-surface);
+  --bs-btn-disabled-border-color: var(--bs-border-color);
+}
+.btn-outline-secondary.jt-btn-quiet {
+  --bs-btn-color: var(--bs-body-color);
   --bs-btn-border-color: var(--bs-border-color);
   --bs-btn-hover-color: var(--bs-body-color);
   --bs-btn-hover-bg: var(--bs-tertiary-bg);
@@ -175,10 +193,11 @@ h1, .h1 { font-size: 1.75rem; font-weight: 600; }
   --bs-btn-active-color: var(--bs-body-color);
   --bs-btn-active-bg: var(--bs-secondary-bg);
   --bs-btn-active-border-color: var(--bs-tertiary-color);
-  --bs-btn-disabled-color: var(--bs-secondary-color);
-  --bs-btn-disabled-bg: var(--jt-surface);
-  --bs-btn-disabled-border-color: var(--bs-border-color);
 }
+/* Small text actions ("Change it: back to draft", "Undo the last step"): blue and underlined, never grey. */
+.btn-link.text-body-secondary { color: var(--bs-primary) !important; text-decoration: underline; text-underline-offset: 3px; }
+/* The ones that cancel, delete or undo something someone did: red (.jt-link-danger). */
+.btn-link.jt-link-danger { color: var(--bs-danger) !important; text-decoration: underline; text-underline-offset: 3px; }
 .btn-lg { --bs-btn-padding-y: .7rem; --bs-btn-font-size: 1rem; }
 
 .form-control, .form-select { border-color: var(--bs-border-color); background-color: var(--jt-surface); min-height: 2.75rem; }

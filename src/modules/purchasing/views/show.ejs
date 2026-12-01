@@ -116,7 +116,7 @@
             <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary" @click="step = 'draft'"><%= order.status === 'pending' && canApprove ? 'Send back for changes' : 'Change it: back to draft' %></button>
           <% } %>
           <% if ((canManage || canApprove) && ['draft', 'pending', 'approved', 'sent'].includes(order.status)) { %>
-            <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary" @click="step = 'cancel'">Cancel this order</button>
+            <button type="button" class="btn btn-link btn-sm p-0 jt-link-danger" @click="step = 'cancel'">Cancel this order</button>
           <% } %>
           <% if (canManage && order.status === 'partly_received') { %>
             <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary" @click="step = 'close'">Nothing more is coming: close it</button>

@@ -38,7 +38,7 @@
     <%- include('partials/field', { name: 'notes', label: 'Notes (optional)', value: values.notes, error: errors.notes, placeholder: 'e.g. bend to drawing 12; sides for the tipper', attrs: 'maxlength="500"' }) %>
   </div>
   <div class="card-footer d-flex gap-2 justify-content-end">
-    <a class="btn btn-outline-secondary" href="/inventory/bending">Cancel</a>
+    <a class="btn btn-outline-secondary jt-btn-quiet" href="/inventory/bending">Cancel</a>
     <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i>Send to bending</button>
   </div>
 </form>

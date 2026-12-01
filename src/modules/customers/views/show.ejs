@@ -123,7 +123,7 @@
             <%- include('partials/field', { id: `c${c.id}-email`, name: 'email', label: 'Email', type: 'email', value: c.email ?? '' }) %>
             <div class="jt-full d-flex gap-2">
               <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-check2"></i>Save</button>
-              <button class="btn btn-outline-secondary btn-sm" type="button" @click="editing = false">Cancel</button>
+              <button class="btn btn-outline-secondary jt-btn-quiet btn-sm" type="button" @click="editing = false">Cancel</button>
             </div>
           </form>
         <% } %>

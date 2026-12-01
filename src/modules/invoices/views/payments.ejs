@@ -57,7 +57,7 @@
             <% if (voided) { %><div class="text-danger-emphasis">Voided: <%= p.void_reason %></div><% } %>
           </div>
           <% if (canRecord && !voided) { %>
-            <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary text-start" x-show="voiding !== <%= p.id %>" @click="voiding = <%= p.id %>">Entered by mistake?</button>
+            <button type="button" class="btn btn-link btn-sm p-0 jt-link-danger text-start" x-show="voiding !== <%= p.id %>" @click="voiding = <%= p.id %>">Entered by mistake?</button>
             <form method="post" action="/payments/<%= p.id %>/void" class="d-grid gap-2" x-show="voiding === <%= p.id %>" x-cloak>
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <input type="hidden" name="back" value="<%= back %>">

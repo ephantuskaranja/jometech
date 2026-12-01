@@ -113,7 +113,7 @@
       <form method="post" action="/inventory/bending/<%= run.id %>/cancel" class="card" x-data="{ open: false }">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div class="card-body d-grid gap-2">
-          <button class="btn btn-link btn-sm p-0 text-body-secondary text-start" type="button" x-show="!open" @click="open = true">Sent by mistake? Cancel the run</button>
+          <button class="btn btn-link btn-sm p-0 jt-link-danger text-start" type="button" x-show="!open" @click="open = true">Sent by mistake? Cancel the run</button>
           <div x-show="open" x-cloak class="d-grid gap-2">
             <%- include('partials/field', { name: 'reason', label: 'Why is it cancelled?', placeholder: 'e.g. wrong plate chosen', required: true, attrs: 'maxlength="255"' }) %>
             <div class="d-flex gap-2"><button class="btn btn-outline-danger btn-sm" type="submit">Cancel the run: sheets back to the store</button><button class="btn btn-link btn-sm" type="button" @click="open = false">Not now</button></div>

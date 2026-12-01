@@ -50,7 +50,7 @@
 <div class="jt-savebar">
   <span class="jt-savebar-note"><i class="bi bi-hourglass-split"></i><%= changed.length ? 'Posting sends the differences to a manager as one adjustment. Stock changes when it is approved.' : 'Posting closes the count.' %></span>
   <div class="jt-savebar-actions">
-    <a class="btn btn-outline-secondary" href="/inventory/counts/<%= count.id %>"><i class="bi bi-arrow-left"></i>Back to the sheet</a>
+    <a class="btn btn-outline-secondary jt-btn-quiet" href="/inventory/counts/<%= count.id %>"><i class="bi bi-arrow-left"></i>Back to the sheet</a>
     <% if (counted.length) { %>
       <form method="post" action="/inventory/counts/<%= count.id %>/post" x-data @submit="if (!confirm(<%= JSON.stringify(changed.length ? `Post ${count.number} and send ${changed.length} difference${changed.length === 1 ? '' : 's'} for approval?` : `Post ${count.number}?`) %>)) $event.preventDefault()">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">

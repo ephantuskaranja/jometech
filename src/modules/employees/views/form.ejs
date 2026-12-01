@@ -49,7 +49,7 @@
   <div class="jt-savebar">
     <span class="jt-savebar-note"><i class="bi bi-people"></i>Staff don’t log in to the app.</span>
     <div class="jt-savebar-actions">
-      <a class="btn btn-outline-secondary" href="<%= employee ? `/employees/${employee.id}` : '/employees' %>">Cancel</a>
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= employee ? `/employees/${employee.id}` : '/employees' %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= employee ? 'Save changes' : 'Add employee' %></button>
     </div>
   </div>

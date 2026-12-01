@@ -178,7 +178,7 @@
           <% if (canCancelMove) { %>
             <form method="post" action="/movements/<%= move.id %>/cancel" x-data @submit="if (!confirm(<%= JSON.stringify(`Cancel this move? The vehicle stays at ${move.from_site_name}.`) %>)) $event.preventDefault()">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button class="btn btn-link btn-sm p-0 text-body-secondary" type="submit">It didn’t leave: cancel the move</button>
+              <button class="btn btn-link btn-sm p-0 jt-link-danger" type="submit">It didn’t leave: cancel the move</button>
             </form>
           <% } %>
         </div>

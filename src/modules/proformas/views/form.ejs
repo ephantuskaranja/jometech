@@ -142,7 +142,7 @@
   <div class="jt-savebar">
     <span class="jt-savebar-note"><i class="bi bi-file-earmark-text"></i>Saved as a draft: nothing goes to the customer yet.</span>
     <div class="jt-savebar-actions">
-      <a class="btn btn-outline-secondary" href="<%= proforma ? `/proformas/${proforma.id}` : forJob ? `/jobs/${forJob.id}` : (enquiry ? `/enquiries/${enquiry.id}` : '/proformas') %>">Cancel</a>
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= proforma ? `/proformas/${proforma.id}` : forJob ? `/jobs/${forJob.id}` : (enquiry ? `/enquiries/${enquiry.id}` : '/proformas') %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= proforma ? 'Save changes' : 'Save draft' %></button>
     </div>
   </div>

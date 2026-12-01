@@ -87,7 +87,7 @@
 
   <div class="jt-savebar">
     <span class="small text-body-secondary me-auto"><i class="bi bi-person"></i> Taken by <%= enquiry?.assigned_name ?? user.name %></span>
-    <a class="btn btn-outline-secondary" href="<%= enquiry ? `/enquiries/${enquiry.id}` : '/enquiries' %>">Cancel</a>
+    <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= enquiry ? `/enquiries/${enquiry.id}` : '/enquiries' %>">Cancel</a>
     <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= enquiry ? 'Save changes' : 'Save enquiry' %></button>
   </div>
 </form>

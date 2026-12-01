@@ -359,7 +359,7 @@
           <% } %>
 
           <% if (active) { %>
-            <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary text-start" x-show="!step" @click="step = 'cancel'">Cancel this job</button>
+            <button type="button" class="btn btn-link btn-sm p-0 jt-link-danger text-start" x-show="!step" @click="step = 'cancel'">Cancel this job</button>
             <div x-show="step === 'cancel'" x-cloak>
               <form method="post" action="/jobs/<%= job.id %>/cancel" class="d-grid gap-2">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">

@@ -28,7 +28,7 @@
   <div class="jt-savebar">
     <span class="jt-savebar-note"><i class="bi bi-building"></i>Used on purchase orders.</span>
     <div class="jt-savebar-actions">
-      <a class="btn btn-outline-secondary" href="<%= supplier ? `/suppliers/${supplier.id}` : '/suppliers' %>">Cancel</a>
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= supplier ? `/suppliers/${supplier.id}` : '/suppliers' %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= supplier ? 'Save changes' : 'Add supplier' %></button>
     </div>
   </div>

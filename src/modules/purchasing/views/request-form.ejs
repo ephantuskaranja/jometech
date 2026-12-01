@@ -30,7 +30,7 @@
   <div class="jt-savebar">
     <span class="jt-savebar-note"><i class="bi bi-inbox"></i><%= willApprove ? 'You can approve requests, so this one is approved as it is saved.' : 'Goes to a manager for approval.' %></span>
     <div class="jt-savebar-actions">
-      <a class="btn btn-outline-secondary" href="<%= request ? `/purchase-requests/${request.id}` : '/purchase-requests' %>">Cancel</a>
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= request ? `/purchase-requests/${request.id}` : '/purchase-requests' %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i><%= request ? 'Save changes' : willApprove ? 'Save' : 'Send for approval' %></button>
     </div>
   </div>

@@ -138,6 +138,6 @@
   </form>
   <form method="post" action="/qc/<%= insp.id %>/cancel" class="mt-3 text-end" x-data @submit="if (!confirm('Cancel this quality check? The job stays at its quality check step.')) $event.preventDefault()">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <button class="btn btn-link btn-sm text-body-secondary" type="submit">Started by mistake? Cancel this check</button>
+    <button class="btn btn-link btn-sm jt-link-danger" type="submit">Started by mistake? Cancel this check</button>
   </form>
 <% } %>

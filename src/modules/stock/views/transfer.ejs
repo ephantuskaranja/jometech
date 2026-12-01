@@ -91,7 +91,7 @@
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <label class="form-label mb-0" for="cancel-reason">Cancel it, saying why. The stock goes back to <%= t.from_name %>.</label>
           <input class="form-control" id="cancel-reason" name="reason" maxlength="255" required placeholder="e.g. Truck didn’t leave">
-          <button class="btn btn-outline-secondary" type="submit">Cancel this transfer</button>
+          <button class="btn btn-outline-danger" type="submit">Cancel this transfer</button>
         </form>
       </section>
     <% } %>

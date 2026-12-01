@@ -84,7 +84,7 @@
             <a class="small text-body-secondary" href="/purchase-requests?show=approved">Or order it together with other requests</a>
           <% } %>
           <% if (canChange && ['pending', 'approved'].includes(request.status)) { %>
-            <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary" @click="step = 'cancel'">No longer needed: cancel it</button>
+            <button type="button" class="btn btn-link btn-sm p-0 jt-link-danger" @click="step = 'cancel'">No longer needed: cancel it</button>
           <% } %>
         </div>
 

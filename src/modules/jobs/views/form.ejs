@@ -139,7 +139,7 @@
   <div class="jt-savebar">
     <span class="jt-savebar-note"><i class="bi bi-wrench-adjustable"></i>You can print the job card once it is saved.</span>
     <div class="jt-savebar-actions">
-      <a class="btn btn-outline-secondary" href="<%= job ? `/jobs/${job.id}` : '/jobs' %>">Cancel</a>
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= job ? `/jobs/${job.id}` : '/jobs' %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= job ? 'Save changes' : 'Open the job' %></button>
     </div>
   </div>

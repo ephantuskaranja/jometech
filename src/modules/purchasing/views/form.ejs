@@ -50,7 +50,7 @@
   <div class="jt-savebar">
     <span class="jt-savebar-note"><i class="bi bi-cart"></i><%= canAddSuppliers ? 'Saved as a draft: nothing goes to the supplier yet.' : 'Saved as a draft for stores to check and send.' %></span>
     <div class="jt-savebar-actions">
-      <a class="btn btn-outline-secondary" href="<%= order ? `/purchase-orders/${order.id}` : '/purchase-orders' %>">Cancel</a>
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= order ? `/purchase-orders/${order.id}` : '/purchase-orders' %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= order ? 'Save changes' : 'Save draft' %></button>
     </div>
   </div>

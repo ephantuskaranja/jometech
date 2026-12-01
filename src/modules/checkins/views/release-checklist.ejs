@@ -57,7 +57,7 @@
         <% if (canAllow) { %>
           <form method="post" action="/check-in/<%= checkin.id %>/withdraw-release">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button class="btn btn-link btn-sm p-0 text-body-secondary" type="submit">Withdraw the permission</button>
+            <button class="btn btn-link btn-sm p-0 jt-link-danger" type="submit">Withdraw the permission</button>
           </form>
         <% } %>
       <% } else if (canAllow) { %>

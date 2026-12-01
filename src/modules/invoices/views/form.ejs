@@ -75,7 +75,7 @@
   <div class="jt-savebar">
     <span class="jt-savebar-note"><i class="bi bi-receipt"></i>Saved as a draft: no number is used until you issue it.</span>
     <div class="jt-savebar-actions">
-      <a class="btn btn-outline-secondary" href="<%= invoice ? `/invoices/${invoice.id}` : `/jobs/${job.id}` %>">Cancel</a>
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= invoice ? `/invoices/${invoice.id}` : `/jobs/${job.id}` %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= invoice ? 'Save changes' : 'Save draft' %></button>
     </div>
   </div>

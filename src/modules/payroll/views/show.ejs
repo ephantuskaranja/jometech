@@ -110,7 +110,7 @@
                       <span class="text-body-secondary"><%= a.reason %></span>
                       <span class="jt-num"><%= Number(a.amount) > 0 ? '+' : '' %><%= fmt.money(a.amount) %></span>
                       <% if (editable) { %>
-                        <form method="post" action="/payroll/<%= p.id %>/adjustments/<%= a.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-link btn-sm p-0 text-body-secondary" type="submit">Remove</button></form>
+                        <form method="post" action="/payroll/<%= p.id %>/adjustments/<%= a.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-link btn-sm p-0 jt-link-danger" type="submit">Remove</button></form>
                       <% } %>
                     </div>
                   <% }) %>
