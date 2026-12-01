@@ -352,6 +352,7 @@
               <form method="post" action="/jobs/<%= job.id %>/reopen" class="d-grid gap-2">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <p class="small mb-0"><%= job.status === 'completed' ? 'The job goes back to work: its last step is to do again.' : 'The job goes back to work where it stopped.' %> History keeps your reason.</p>
+                <% if (locals.money?.invoice?.status === 'issued') { %><p class="small mb-0"><i class="bi bi-receipt"></i> Invoice <%= money.invoice.number %> stays as it is. Extra work to charge? Add it under Extra work once reopened: a new invoice then replaces <%= money.invoice.number %>.</p><% } %>
                 <%- include('partials/field', { name: 'reason', label: 'Why is it being reopened?', placeholder: job.status === 'completed' ? 'e.g. Customer found a crack in the weld' : 'e.g. Customer went ahead after all', required: true, attrs: 'x-ref="reopenReason" minlength="3" maxlength="255"' }) %>
                 <div class="d-flex gap-2"><button class="btn btn-primary" type="submit"><i class="bi bi-arrow-counterclockwise"></i>Reopen the job</button><button class="btn btn-link" type="button" @click="step = ''">Keep it <%= job.status === 'completed' ? 'completed' : 'cancelled' %></button></div>
               </form>

@@ -62,7 +62,7 @@ test('sales record extra work with its price and who agreed it; the workshop see
   assert.match(due.against, /and variations/);
 });
 
-test('the invoice includes agreed variations; a draft follows changes; an issued invoice must be redone', async () => {
+test('the invoice includes agreed variations; a draft follows changes; new extra work replaces an issued invoice', async () => {
   const job = await getJob(jobId);
   const lines = await invoices.startFor(job);
   assert.deepEqual(lines.map((l) => l.description), ['Dropside body', 'Variation V1: Toolbox on the left']);
@@ -79,13 +79,40 @@ test('the invoice includes agreed variations; a draft follows changes; an issued
   assert.equal(Number((await db('invoices').where({ id }).first()).total), 111600, 'and loses it on cancelling');
   assert.match((await sales.get(`/jobs/${jobId}`)).text, /Cancelled: Customer changed their mind/);
 
-  await invoices.issueInvoice(id, { user: { id: managerId } });
+  const { number } = await invoices.issueInvoice(id, { user: { id: managerId } });
+  await invoices.recordPayment(jobId, { paid_on: localDay(), amount: 50000, method: 'cash', reference: null, payer: 'client', notes: null }, { user: { id: managerId } });
+
+  // Extra work on an issued invoice (reworks 2026-12-01): that invoice is cancelled, a new draft has its lines and V3.
   res = await add(sales, { description: 'Reflectors', unit_price: '1500' });
   assert.equal(res.status, 302);
+  const old = await db('invoices').where({ id }).first();
+  assert.equal(old.status, 'cancelled');
+  assert.equal(old.cancelled_reason, `Extra work V3 added to ${(await getJob(jobId)).number}`);
+  const draft = await db('invoices').where({ job_id: jobId, status: 'draft' }).first();
+  assert.ok(draft, 'a new draft invoice');
+  assert.equal(draft.number, null);
+  assert.equal(Number(draft.total), 113100, '111,600 + 1,500');
+  assert.deepEqual((await db('invoice_lines').where({ invoice_id: draft.id }).orderBy('sort_order')).map((l) => l.description),
+    ['Dropside body', 'Variation V1: Toolbox on the left', 'Variation V3: Reflectors']);
   const page = (await sales.get(`/jobs/${jobId}`)).text;
   assert.match(page, /V3/);
+  assert.match(page, new RegExp(`Invoice ${number} was cancelled and a new draft invoice made with its lines and V3`));
+  assert.doesNotMatch(page, /eTIMS/, 'not keyed into eTIMS: no credit note to raise');
+  assert.equal((await invoices.amountDue(jobId)).total, 113100, 'payments now count against the new draft');
+  assert.equal(Number((await db('payments').where({ job_id: jobId }).sum({ s: 'amount' }).first()).s), 50000, 'payments stay on the job');
+
+  // Once the new invoice is issued, it counts V1 again.
+  const second = await invoices.issueInvoice(draft.id, { user: { id: managerId } });
+  assert.notEqual(second.number, number, 'a new invoice number');
   const v1 = (await list())[0];
   res = await post(sales, `/jobs/${jobId}/variations/${v1.id}/cancel`, { reason: 'Not wanted' });
   assert.equal(res.status, 409, 'an issued invoice counts it');
   assert.match(res.text, /Cancel the invoice first/);
+
+  // Keyed into KRA eTIMS: the message says to raise a credit note there.
+  await invoices.setEtims(draft.id, 'KRA-ETIMS-123', { user: { id: managerId } });
+  await add(sales, { description: 'Spare wheel carrier', unit_price: '4000' });
+  const flash = (await sales.get(`/jobs/${jobId}`)).text;
+  assert.match(flash, new RegExp(`${second.number} was keyed into KRA eTIMS, so raise a credit note for it there`));
+  assert.equal(Number((await db('invoices').where({ job_id: jobId, status: 'draft' }).first()).total), 117100);
 });

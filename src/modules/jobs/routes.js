@@ -474,8 +474,9 @@ router.post('/jobs/:id/variations', priceWork, async (req, res) => {
   }
   const added = await variations.addVariation(job.id, data, req);
   const invoiceNote = added.invoice === 'draft' ? ' It is on the draft invoice too.'
-    : added.invoice === 'issued' ? ` Invoice ${added.invoiceNumber} is already issued: cancel it and invoice again to include it.` : ' The invoice will include it.';
-  req.session.flash = { type: added.invoice === 'issued' ? 'warning' : 'success', text: `${added.label} added to ${job.number}.${invoiceNote}` };
+    : added.invoice === 'replaced' ? ` Invoice ${added.invoiceNumber} was cancelled and a new draft invoice made with its lines and ${added.label}: check it and issue it.${added.etims ? ` ${added.invoiceNumber} was keyed into KRA eTIMS, so raise a credit note for it there.` : ''}`
+      : ' The invoice will include it.';
+  req.session.flash = { type: added.invoice === 'replaced' ? 'warning' : 'success', text: `${added.label} added to ${job.number}.${invoiceNote}` };
   res.redirect(`/jobs/${job.id}#variations`);
 });
 

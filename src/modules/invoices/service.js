@@ -203,7 +203,7 @@ export async function owedOn(jobId) {
   const inv = await currentInvoice(jobId);
   const extraWork = !inv ? { href: `/jobs/${jobId}/invoice`, text: 'make the invoice with it' }
     : inv.status === 'draft' ? { href: `/invoices/${inv.id}/edit`, text: 'add it to the draft invoice' }
-      : { href: `/invoices/${inv.id}`, text: `cancel invoice ${inv.number} and invoice again with it` };
+      : { href: `/jobs/${jobId}#variations`, text: `add it as extra work (a new invoice then replaces ${inv.number})` };
   const owed = round(Math.max(due.total - (await paidOn(db, jobId)), 0));
   let credit = null;
   if (owed > 0) {
