@@ -20,7 +20,8 @@ const BUDGET = {
   '/purchase-orders': 8,
   '/employees': 8,
   '/attendance': 16,
-  '/reports/summary': 30,
+  // 31: a fixed set of queries, one of them (the jobs that took materials) only when stock was issued in the period.
+  '/reports/summary': 31,
 };
 
 const app = createApp();
