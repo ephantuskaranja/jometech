@@ -346,10 +346,16 @@
               <button class="btn btn-success w-100" type="submit"><i class="bi bi-check2-circle"></i>Mark completed</button>
             </form>
           <% } else { %>
-            <form method="post" action="/jobs/<%= job.id %>/reopen">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button class="btn btn-outline-primary w-100" type="submit"><i class="bi bi-arrow-counterclockwise"></i>Reopen</button>
-            </form>
+            <%# Reopening is never one tap (a slip would put a finished job back to work): say why, then confirm. %>
+            <button type="button" class="btn btn-outline-primary w-100" x-show="!step" @click="step = 'reopen'; $nextTick(() => $refs.reopenReason?.focus())"><i class="bi bi-arrow-counterclockwise"></i>Reopen…</button>
+            <div x-show="step === 'reopen'" x-cloak>
+              <form method="post" action="/jobs/<%= job.id %>/reopen" class="d-grid gap-2">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <p class="small mb-0"><%= job.status === 'completed' ? 'The job goes back to work: its last step is to do again.' : 'The job goes back to work where it stopped.' %> History keeps your reason.</p>
+                <%- include('partials/field', { name: 'reason', label: 'Why is it being reopened?', placeholder: job.status === 'completed' ? 'e.g. Customer found a crack in the weld' : 'e.g. Customer went ahead after all', required: true, attrs: 'x-ref="reopenReason" minlength="3" maxlength="255"' }) %>
+                <div class="d-flex gap-2"><button class="btn btn-primary" type="submit"><i class="bi bi-arrow-counterclockwise"></i>Reopen the job</button><button class="btn btn-link" type="button" @click="step = ''">Keep it <%= job.status === 'completed' ? 'completed' : 'cancelled' %></button></div>
+              </form>
+            </div>
           <% } %>
 
           <% if (active) { %>

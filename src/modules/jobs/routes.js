@@ -400,7 +400,13 @@ router.post('/jobs/:id/match-proforma', canAny('quotations.manage', 'jobs.manage
 
 router.post('/jobs/:id/reopen', manage, async (req, res) => {
   const job = await loadJob(req);
-  await jobs.reopenJob(job.id, req);
+  // Never by accident: a reason is required (the page asks for it before the button that sends).
+  const reason = String(req.body.reason ?? '').trim().replace(/\s+/g, ' ');
+  if (reason.length < 3 || reason.length > 255) {
+    req.session.flash = { type: 'warning', text: `${job.number} not reopened: say why it is being reopened (3 to 255 characters).` };
+    return res.redirect(`/jobs/${job.id}`);
+  }
+  await jobs.reopenJob(job.id, req, reason);
   req.session.flash = { type: 'success', text: `${job.number} reopened.` };
   res.redirect(`/jobs/${job.id}`);
 });

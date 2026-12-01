@@ -137,7 +137,7 @@ test('one button moves the job on; skip, undo, and the last step completes it', 
   assert.match(page, /skipped a step/);
 
   // Reopening puts the last step back, so there is something left to do.
-  await post(supervisor, `/jobs/${id}/reopen`);
+  await post(supervisor, `/jobs/${id}/reopen`, { reason: 'Test: back to work' });
   assert.equal((await job()).status, 'in_progress');
   assert.equal((await db('job_steps').where({ id: painting.id }).first()).status, 'pending');
   assert.equal((await db('job_steps').where({ id: cutting.id }).first()).status, 'done', 'earlier steps stay ticked');
@@ -222,7 +222,7 @@ test('a job made before steps existed can still be completed, and can be given a
   assert.match((await supervisor.get(`/jobs/${id}`)).text, /Mark completed/);
   await post(supervisor, `/jobs/${id}/complete`);
   assert.equal((await db('jobs').where({ id }).first()).status, 'completed');
-  await post(supervisor, `/jobs/${id}/reopen`);
+  await post(supervisor, `/jobs/${id}/reopen`, { reason: 'Test: back to work' });
   assert.equal((await db('jobs').where({ id }).first()).status, 'in_progress');
   const res = await post(supervisor, `/jobs/${id}`, { customer_id: customer.id, vehicle_id: vehicleOf.get(id), job_type_id: originalDefault.id, line_description: ['Repair floor'] });
   assert.equal(res.status, 302, res.text);

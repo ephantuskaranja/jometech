@@ -256,7 +256,7 @@ test('checked in, then its job: one job per vehicle, and the job follows the veh
   const page = (await supervisor.get(`/jobs/new?vehicle_id=${vehicle.id}`)).text;
   assert.match(page, /is checked in at Site B, not here/);
   assert.match(page, /Switch to Site B/);
-  await post(supervisor, `/jobs/${job.id}/reopen`);
+  await post(supervisor, `/jobs/${job.id}/reopen`, { reason: 'Test: back to work' });
 
   // HQ-only staff can't open it now.
   await technician.get(`/jobs/${job.id}`).expect(403);
@@ -295,8 +295,16 @@ test('start, complete, reopen and cancel, in the right order', async () => {
   await supervisor.get(`/jobs/${id}/edit`).expect(409);
   assert.match((await supervisor.get('/jobs?show=completed')).text, new RegExp(`/jobs/${id}"`));
 
-  await post(supervisor, `/jobs/${id}/reopen`);
+  // Reopening is never one tap: the page asks why first, and without a reason nothing happens.
+  const done = (await supervisor.get(`/jobs/${id}`)).text;
+  assert.match(done, /Reopen…/);
+  assert.match(done, /Why is it being reopened\?/);
+  await post(supervisor, `/jobs/${id}/reopen`, { reason: '' });
+  assert.equal(await status(), 'completed', 'no reason, not reopened');
+  await post(supervisor, `/jobs/${id}/reopen`, { reason: 'Customer found a crack in the weld' });
   assert.equal(await status(), 'in_progress', 'it had started, so back to in progress');
+  assert.equal((await db('audit_log').where({ entity: 'job', entity_id: id, action: 'reopened' }).orderBy('id', 'desc').first()).summary,
+    'Customer found a crack in the weld', 'the reason is in the history');
 
   await post(supervisor, `/jobs/${id}/cancel`, { reason: '' });
   assert.equal(await status(), 'in_progress', 'cancelling needs a reason');

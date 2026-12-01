@@ -592,7 +592,7 @@ export async function cancelJob(id, reason, actor) {
 }
 
 /** Back to work: in progress if it had started, otherwise open. */
-export async function reopenJob(id, actor) {
+export async function reopenJob(id, actor, reason = null) {
   await db.transaction(async (trx) => {
     const job = await lockJob(trx, id);
     if (ACTIVE.includes(job.status)) throw httpError(409, `${job.number} is already open.`);
@@ -607,7 +607,7 @@ export async function reopenJob(id, actor) {
       status: job.started_at ? 'in_progress' : 'open', completed_at: null, cancelled_at: null, cancelled_reason: null,
       ...(checkin && checkin.id !== job.checkin_id ? { checkin_id: checkin.id } : {}),
     });
-    await audit(trx, actor, { entity: 'job', id, action: 'reopened' });
+    await audit(trx, actor, { entity: 'job', id, action: 'reopened', summary: reason });
     await tickReceived(trx, id, actor);
   });
 }
