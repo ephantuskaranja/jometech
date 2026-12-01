@@ -24,7 +24,8 @@ export const STATUSES = {
 };
 
 /** List tabs. "open" = not yet sent; "sent" = waiting for goods. */
-export const TABS = ['open', 'sent', 'received', 'all'];
+// No "Received" filter (reworks 2026-12-01): the Received tab lists the goods received notes; finished orders are under All.
+export const TABS = ['open', 'sent', 'all'];
 
 const err = (status, message, field) => Object.assign(httpError(status, message), { field });
 const totalOf = (lines) => {

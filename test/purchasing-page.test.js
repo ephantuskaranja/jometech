@@ -45,6 +45,9 @@ test('Purchasing opens the first tab each person sees; the tabs say what they ar
   assert.doesNotMatch((await admin.get('/goods-received').expect(200)).text, /href="\/goods-received\/gate"/);
   const atGate = (await admin.get('/purchase-orders?show=gate').expect(200)).text;
   assert.match(atGate, /aria-current="page">At the gate/);
+  // One "Received" only: the tab (goods received notes), not an Orders filter as well.
+  assert.deepEqual([...atGate.matchAll(/href="\/purchase-orders\?show=(\w+)"/g)].map((m) => m[1]), ['open', 'sent', 'gate', 'all']);
+  assert.match((await admin.get('/purchase-orders?show=received').expect(200)).text, /aria-current="page">Not sent yet/, 'an old link opens the default filter');
   assert.match(atGate, /href="\/goods-received\/gate">Open the gate screen/, 'an admin also works the gate');
   const gateScreen = (await admin.get('/goods-received/gate').expect(200)).text;
   assert.deepEqual(tabs(gateScreen), [], 'the gate screen has no Purchasing tabs');
