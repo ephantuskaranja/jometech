@@ -33,7 +33,8 @@ test('the page: period buttons, headline figures with their change, detail secti
   assert.match(page, /class="jt-seg" aria-label="Period"/);
   assert.match(page, /href="\/reports\/summary\?period=year"/);
   assert.match(page, /class="active" aria-current="true">This month</);
-  assert.match(page, /Compared with 1 [A-Z][a-z]+ \d{4} – /);
+  // The same days of last month: a range, or one day on the 1st of the month.
+  assert.match(page, /Compared with 1 [A-Z][a-z]+ \d{4}( – |\.)/);
   for (const label of ['Invoiced', 'Payments received', 'Jobs completed', 'Proformas accepted']) assert.match(page, new RegExp(`jt-kpi-label">${label}<`), label);
   assert.match(page, /<details class="card mb-3 jt-report-section">\s*<summary/);
   assert.match(page, /\/reports\/summary\/profit\?period=month/, 'the profit block loads after the page');
