@@ -252,7 +252,12 @@ a.jt-nav-link:hover { background: var(--jt-side-hover); color: #fff; }
 .jt-me-text { line-height: 1.2; font-size: .85rem; }
 .jt-me-text small { display: block; color: var(--bs-tertiary-color); font-size: .75rem; }
 
-.jt-content { width: 100%; max-width: 80rem; margin: 0 auto; padding: 1.75rem 1.5rem 2.5rem; }
+.jt-content { width: 100%; max-width: 80rem; margin: 0 auto; padding: 1.75rem 1.5rem 2.5rem; flex: 1 0 auto; }
+/* Copyright line at the foot of every page (layout.ejs, layout-auth.ejs). */
+.jt-footer { padding: .75rem 1.5rem; font-size: .8rem; color: var(--bs-secondary-color); border-top: 1px solid var(--bs-border-color); text-align: center; }
+.jt-footer strong { font-weight: 600; }
+.jt-footer-auth { border-top: 0; padding: 0; color: var(--bs-tertiary-color); }
+@media print { .jt-footer { display: none; } }
 
 @media (max-width: 575.98px) {
   .jt-topbar { padding: 0 1rem; gap: .5rem; }
