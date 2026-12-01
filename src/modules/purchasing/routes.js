@@ -12,7 +12,7 @@ import * as materialLists from './material-lists.js';
 import { getSupplier } from '../suppliers/service.js';
 import { listCategories } from '../items/service.js';
 import { receiptsForOrder, RECEIVABLE } from '../stock/service.js';
-import { waitingFor } from '../gate/deliveries.js';
+import { waitingFor, waitingAt, waitingCount, openOrders } from '../gate/deliveries.js';
 import { staffSignatures } from '../../core/staff-signatures.js';
 import { DRAFT_ORDERS, PURCHASE_REQUESTS, MENU_PURCHASING, purchasingTabsFor } from '../../core/access.js';
 
@@ -81,12 +81,20 @@ async function validate(body) {
 
 router.get('/purchase-orders', view, async (req, res) => {
   const q = String(req.query.q ?? '').slice(0, 60);
-  const tab = orders.TABS.includes(req.query.show) ? req.query.show : 'open';
+  // At the gate (reworks 2026-12-01, it was on Received): supplier deliveries logged in, waiting for stores.
+  const tab = [...orders.TABS, 'gate'].includes(req.query.show) ? req.query.show : 'open';
   const siteIds = req.user.sites.map((s) => s.id);
+  const gate = tab === 'gate' && !q;
+  const waiting = gate ? await waitingAt(siteIds) : [];
+  // A no-order arrival can be matched to an open order at its site.
+  const needOrders = [...new Set(waiting.filter((d) => !d.order_id).map((d) => d.site_id))];
   res.render('purchasing/views/index', {
-    title: 'Purchase orders', tab, q,
-    list: await orders.listOrders({ siteIds, tab, q }),
-    counts: await orders.countByTab(siteIds),
+    title: 'Purchase orders', tab, q, gate, waiting,
+    openOrders: Object.fromEntries(await Promise.all(needOrders.map(async (id) => [id, await openOrders(id)]))),
+    list: gate ? [] : await orders.listOrders({ siteIds, tab, q }),
+    counts: { ...(await orders.countByTab(siteIds)), gate: await waitingCount(siteIds) },
+    canReceive: req.user.can('purchasing.manage'),
+    canGate: req.user.can('goods.gate'),
     statuses: orders.STATUSES,
     canManage: req.user.can('purchasing.manage'),
     canDraft: DRAFT_ORDERS.some((p) => req.user.can(p)),

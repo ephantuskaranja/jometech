@@ -35,9 +35,9 @@ export const nav = [
       // Stock: what is on the racks and the catalogue of items, with offcuts, bending, transfers, counts and adjustments.
       { label: 'Stock', href: '/inventory', icon: 'stack', permission: MENU_STOCK, match: ['/items'], ready: true },
       { label: 'Issue materials', href: '/stores/issue', icon: 'box-seam', permission: ['stores.issue', 'inventory.manage'], ready: true },
-      // Purchasing: Requests · Orders · Received (goods received, with the gate's At the gate tab) · Suppliers on one page.
+      // Purchasing: Requests · Orders · Received (goods received notes; trucks at the gate are an Orders filter) · Suppliers on one page.
       { label: 'Purchasing', href: '/purchasing', icon: 'cart', permission: MENU_PURCHASING, match: ['/purchase-requests', '/purchase-orders', '/goods-received', '/material-lists', '/suppliers'], ready: true },
-      // The gate's part of Received, for a guard who has no other part of Purchasing.
+      // The gate's own screen, for a guard who has no other part of Purchasing.
       { label: 'Goods received', href: '/goods-received/gate', icon: 'box-arrow-in-down', permission: 'goods.gate', unless: MENU_PURCHASING, ready: true },
     ],
   },

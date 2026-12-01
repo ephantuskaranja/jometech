@@ -22,7 +22,8 @@ export const DRAFT_ORDERS = ['purchasing.manage', 'purchasing.draft'];
 
 /**
  * Purchasing (client meeting 2026-11-29): one menu item, four tabs (Suppliers added in the reworks). Who sees each tab.
- * The gate's part of Received (At the gate) is for goods.gate; a guard with nothing else keeps a "Goods received" item.
+ * The gate's own screen (Goods received → At the gate) is for goods.gate; a guard with nothing else keeps a "Goods received" item.
+ * Deliveries it logs wait for stores under Orders → At the gate (reworks 2026-12-01).
  */
 const ALL_PURCHASING_TABS = [
   { key: 'requests', label: 'Requests', hint: 'What the workshop needs', href: '/purchase-requests', permission: ['purchasing.request', 'purchasing.manage', 'purchasing.approve'] },

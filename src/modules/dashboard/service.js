@@ -91,7 +91,7 @@ async function stores(user, siteIds, known) {
     items.push({ label: 'Orders to approve', value: pending, foot: 'sent for approval', icon: 'patch-check', href: '/purchase-orders', tone: can(user, 'purchasing.approve') ? 'warn' : null });
     items.push({ label: 'Open orders', value: o.open, foot: 'draft, pending or approved', icon: 'cart', href: '/purchase-orders' });
     items.push({ label: 'Goods to receive', value: o.sent, foot: 'ordered, not all delivered', icon: 'box-seam', href: '/purchase-orders?show=sent', tone: 'info' });
-    items.push({ label: 'At the gate', value: await waitingCount(siteIds), foot: 'deliveries logged in, to receive', icon: 'truck', href: '/goods-received', tone: 'warn' });
+    items.push({ label: 'At the gate', value: await waitingCount(siteIds), foot: 'deliveries logged in, to receive', icon: 'truck', href: '/purchase-orders?show=gate', tone: 'warn' });
   }
   // Stock value: for those who keep or buy stock (the figures are at cost).
   const storeCharts = can(user, 'inventory.manage', 'purchasing.manage', 'purchasing.approve')

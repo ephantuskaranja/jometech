@@ -83,7 +83,11 @@ test('the gate logs a truck in against the open order; stores receive it, once',
   assert.equal(d.vehicle_reg, 'KCB 123A');
   assert.match((await gate.get('/goods-received/gate')).text, /Deliveries logged today \(\d+\)[\s\S]*Test Dlv Supplies/);
 
-  assert.match((await store.get('/goods-received')).text, new RegExp(d.number), 'waiting for stores');
+  const atGate = (await store.get('/purchase-orders?show=gate').expect(200)).text;
+  assert.match(atGate, new RegExp(d.number), 'waiting for stores, on Orders → At the gate');
+  assert.match(atGate, /At the gate <span class="badge rounded-pill">[1-9]/, 'counted on its tab');
+  assert.doesNotMatch((await store.get('/goods-received')).text, new RegExp(d.number), 'not on Received: that is GRNs only');
+  assert.doesNotMatch(atGate, /Open the gate screen/, 'stores don’t work the gate');
   assert.match((await store.get(`/purchase-orders/${id}`)).text, new RegExp(`/receive\\?delivery=${d.id}`));
   const form = await store.get(`/purchase-orders/${id}/receive`);
   assert.equal(form.status, 200);
@@ -126,7 +130,7 @@ test('no order: stores match it to an open order, then receive it', async () => 
   await post(gate, '/gate/deliveries', { order_id: 'none', supplier_name: 'Test Dlv Unknown Truck', driver_name: 'Test Driver' });
   const d = await latestArrival();
   assert.equal(d.order_id, null);
-  assert.match((await store.get('/goods-received')).text, /Match to an order/);
+  assert.match((await store.get('/purchase-orders?show=gate')).text, /Match to an order/);
   const res = await post(store, `/deliveries/${d.id}/link`, { order_id: String(id) });
   assert.equal(res.headers.location, `/purchase-orders/${id}/receive?delivery=${d.id}`);
   assert.equal((await db('gate_deliveries').where({ id: d.id }).first()).order_id, id);
@@ -218,7 +222,7 @@ test('a driver signed in as a visitor for a Delivery: the same entry logs the de
   assert.match((await gate.get(`/visitors/${v.id}`)).text, new RegExp(`${d.number}[\\s\\S]*${order.number}`));
   // Stores see it and can receive against it.
   assert.match((await store.get(`/purchase-orders/${id}`)).text, new RegExp(`/receive\\?delivery=${d.id}`));
-  assert.match((await store.get('/goods-received')).text, new RegExp(`driver signed in ${v.number}`));
+  assert.match((await store.get('/purchase-orders?show=gate')).text, new RegExp(`driver signed in ${v.number}`));
 
   // No order: who it is from (Company) is needed; what they brought is optional.
   res = await post(gate, '/visitors', visitor({ phone: '0700000852', name: 'Test Driver Atieno', delivery_order: 'none' }));

@@ -1,6 +1,6 @@
-<%# Purchase orders. "Not sent yet" (the default) is everything still being prepared or approved. %>
+<%# Purchase orders. "Not sent yet" (the default) is everything still being prepared or approved. "At the gate" lists deliveries, not orders. %>
 <%
-  const tabs = [['open', 'Not sent yet'], ['sent', 'Waiting for goods'], ['received', 'Received'], ['all', 'All']];
+  const tabs = [['open', 'Not sent yet'], ['sent', 'Waiting for goods'], ['gate', 'At the gate'], ['received', 'Received'], ['all', 'All']];
   const empty = {
     open: { icon: 'cart', heading: 'Nothing being prepared', text: 'New orders stay here until they go to the supplier.' },
     sent: { icon: 'send', heading: 'Nothing on its way', text: 'Orders move here once they have gone to the supplier.' },
@@ -33,10 +33,12 @@
       <input class="form-control" type="search" name="q" value="<%= q %>" placeholder="Number, supplier or item" aria-label="Search purchase orders">
     </div>
     <% if (q) { %><a class="btn btn-link" href="/purchase-orders?show=<%= tab %>">Clear search</a><% } %>
-    <span class="jt-count"><%= list.length %> <%= list.length === 1 ? 'order' : 'orders' %></span>
+    <% if (!gate) { %><span class="jt-count"><%= list.length %> <%= list.length === 1 ? 'order' : 'orders' %></span><% } %>
   </form>
 
-  <% if (list.length === 0) { %>
+  <% if (gate) { %>
+    <%- include('purchasing/views/at-gate', { waiting, orders: openOrders, canReceive, canGate }) %>
+  <% } else if (list.length === 0) { %>
     <%- include('partials/empty', q ? { icon: 'search', heading: `Nothing matches “${q}”`, text: 'Try the number, part of the supplier’s name, or an item.' } : empty[tab]) %>
   <% } else { %>
     <div class="table-responsive">

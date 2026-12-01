@@ -194,18 +194,13 @@ router.post('/purchase-orders/:id/close', receive, async (req, res) => {
 });
 
 router.get('/goods-received', canAny('purchasing.manage', 'purchasing.approve', 'inventory.manage', 'goods.gate'), async (req, res) => {
-  // The gate's part of Goods received is its At the gate tab.
+  // A guard sees the gate's own screen instead.
   if (!['purchasing.manage', 'purchasing.approve', 'inventory.manage'].some((p) => req.user.can(p))) return res.redirect('/goods-received/gate');
   const q = String(req.query.q ?? '').slice(0, 60);
   const siteIds = req.user.sites.map((s) => s.id);
-  const waiting = await deliveries.waitingAt(siteIds);
-  // A no-order arrival can be linked to an open order at its site.
-  const needOrders = [...new Set(waiting.filter((d) => !d.order_id).map((d) => d.site_id))];
-  const orders = Object.fromEntries(await Promise.all(needOrders.map(async (id) => [id, await deliveries.openOrders(id)])));
+  // Deliveries waiting at the gate are on Orders → At the gate (reworks 2026-12-01).
   res.render('stock/views/receipts', {
-    title: 'Goods received', q, waiting, orders, statuses: deliveries.STATUSES,
-    canReceive: req.user.can('purchasing.manage'),
-    canGate: req.user.can('goods.gate'),
+    title: 'Goods received', q,
     list: await stock.listReceipts({ siteIds, q }),
   });
 });
@@ -229,7 +224,7 @@ router.post('/deliveries/:id/link', receive, async (req, res) => {
     if (err.status !== 409) throw err;
     req.session.flash = { type: 'warning', text: err.message };
   }
-  res.redirect('/goods-received');
+  res.redirect('/purchase-orders?show=gate');
 });
 
 /** Stores: sent back, or not ours. */
@@ -238,7 +233,7 @@ router.post('/deliveries/:id/close', receive, async (req, res) => {
   const reason = String(req.body.reason ?? '').trim();
   if (reason.length < 3 || reason.length > 255) {
     req.session.flash = { type: 'warning', text: 'Say why it isn’t being received (3 to 255 characters).' };
-    return res.redirect('/goods-received');
+    return res.redirect('/purchase-orders?show=gate');
   }
   try {
     await deliveries.closeDelivery(d.id, reason, req);
@@ -247,7 +242,7 @@ router.post('/deliveries/:id/close', receive, async (req, res) => {
     if (err.status !== 409) throw err;
     req.session.flash = { type: 'warning', text: err.message };
   }
-  res.redirect('/goods-received');
+  res.redirect('/purchase-orders?show=gate');
 });
 
 async function loadReceipt(req) {

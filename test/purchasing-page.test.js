@@ -24,7 +24,7 @@ test('one Purchasing item in the menu, in place of Purchase requests, Purchase o
   const links = menuLinks((await store.get('/').expect(200)).text);
   assert.ok(links.includes('/purchasing'));
   for (const old of ['/purchase-requests', '/purchase-orders', '/goods-received', '/goods-received/gate', '/suppliers']) assert.ok(!links.includes(old), old);
-  assert.ok(!menuLinks((await admin.get('/').expect(200)).text).includes('/goods-received/gate'), 'the gate tab is inside Purchasing for admins');
+  assert.ok(!menuLinks((await admin.get('/').expect(200)).text).includes('/goods-received/gate'), 'admins reach the gate screen from Orders → At the gate and the dashboard');
 });
 
 test('Purchasing opens the first tab each person sees; the tabs say what they are for', async () => {
@@ -36,11 +36,19 @@ test('Purchasing opens the first tab each person sees; the tabs say what they ar
   assert.match(page, /<h1>Purchasing<\/h1>/);
   assert.match(page, /href="\/purchase-orders\/new"/, 'the tab’s own button in the header');
   assert.deepEqual(activeLink(page), ['/purchasing']);
-  for (const url of ['/purchase-requests', '/goods-received', '/goods-received/gate', '/suppliers']) {
+  for (const url of ['/purchase-requests', '/goods-received', '/suppliers']) {
     const html = (await admin.get(url).expect(200)).text;
     assert.deepEqual(activeLink(html), ['/purchasing'], url);
     assert.equal(tabs(html).length, 1, url);
   }
+  // Received is goods received notes only; At the gate is a filter on Orders (reworks 2026-12-01).
+  assert.doesNotMatch((await admin.get('/goods-received').expect(200)).text, /href="\/goods-received\/gate"/);
+  const atGate = (await admin.get('/purchase-orders?show=gate').expect(200)).text;
+  assert.match(atGate, /aria-current="page">At the gate/);
+  assert.match(atGate, /href="\/goods-received\/gate">Open the gate screen/, 'an admin also works the gate');
+  const gateScreen = (await admin.get('/goods-received/gate').expect(200)).text;
+  assert.deepEqual(tabs(gateScreen), [], 'the gate screen has no Purchasing tabs');
+  assert.match(gateScreen, /href="\/purchase-orders\?show=gate"/);
 });
 
 test('a supervisor drafts orders: Purchasing is just Orders (Requests too when switched on)', async () => {

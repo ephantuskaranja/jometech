@@ -34,7 +34,7 @@ async function renderGoods(req, res, { status = 200, values = BLANK, errors = {}
     values, errors,
     // Lists first; the delivery form opens from "Log a delivery", or when it comes back with a problem.
     showForm: showForm || status !== 200,
-    canReceipts: ['purchasing.manage', 'purchasing.approve', 'inventory.manage'].some((p) => req.user.can(p)),
+    canOrders: ['purchasing.manage', 'purchasing.approve'].some((p) => req.user.can(p)),
   });
 }
 
