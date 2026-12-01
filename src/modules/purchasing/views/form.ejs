@@ -5,8 +5,8 @@
   sub: 'Prices are optional and exclude VAT. They can be filled in when the goods arrive.',
 }) %>
 
-<form method="post" action="<%= order ? `/purchase-orders/${order.id}` : '/purchase-orders' %>" novalidate
-      x-data="purchaseOrderForm(<%= JSON.stringify({ rows, items, orderDate: values.order_date }) %>)">
+<form method="post" action="<%= order ? `/purchase-orders/${order.id}` : '/purchase-orders' %>" novalidate @submit="unaddedTemplate($event)"
+      x-data="purchaseOrderForm(<%= JSON.stringify({ rows, items, orderDate: values.order_date, tplNoun: 'order', tplNote: from?.skipped ? `${from.skipped} item${from.skipped === 1 ? ' is' : 's are'} no longer in use and left out of ${from.name}.` : '' }) %>)">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <% requests.forEach((r) => { %><input type="hidden" name="request_id" value="<%= r.id %>"><% }) %>
   <% if (requests.length) { %>
@@ -20,7 +20,7 @@
     <div class="card-body d-grid gap-3">
       <%- include('partials/field', { name: 'supplier_id', label: 'Supplier', type: 'select', url: '/api/suppliers', required: true,
             options: supplierOption, value: values.supplier_id, error: errors.supplier_id, blank: 'Type the supplier’s name',
-            hint: 'Not found? Type the name and choose “Add new supplier”.', attrs: 'data-tom-create="supplier"' }) %>
+            hint: canAddSuppliers ? 'Not found? Type the name and choose “Add new supplier”.' : 'Your usual supplier for these. Stores can change it.', attrs: canAddSuppliers ? 'data-tom-create="supplier"' : '' }) %>
       <div class="jt-fields">
         <%# The delivery date picker starts at the order date (the server checks it too). %>
         <%- include('partials/field', { name: 'order_date', label: 'Date', type: 'date', value: values.order_date, error: errors.order_date, required: true,
@@ -30,6 +30,8 @@
       </div>
     </div>
   </section>
+
+  <%- include('purchasing/views/template-picker', { noun: 'order' }) %>
 
   <section class="card mb-4">
     <div class="card-header d-flex align-items-center"><h2 class="h6 mb-0 me-auto">Materials</h2>
@@ -46,7 +48,7 @@
   </section>
 
   <div class="jt-savebar">
-    <span class="jt-savebar-note"><i class="bi bi-cart"></i>Saved as a draft: nothing goes to the supplier yet.</span>
+    <span class="jt-savebar-note"><i class="bi bi-cart"></i><%= canAddSuppliers ? 'Saved as a draft: nothing goes to the supplier yet.' : 'Saved as a draft for stores to check and send.' %></span>
     <div class="jt-savebar-actions">
       <a class="btn btn-outline-secondary" href="<%= order ? `/purchase-orders/${order.id}` : '/purchase-orders' %>">Cancel</a>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= order ? 'Save changes' : 'Save draft' %></button>
@@ -54,5 +56,5 @@
   </div>
 </form>
 
-<%- include('purchasing/views/quick-add-supplier') %>
+<% if (canAddSuppliers) { %><%- include('purchasing/views/quick-add-supplier') %><% } %>
 <% if (canAddItems) { %><%- include('purchasing/views/quick-add-item', { categories }) %><% } %>

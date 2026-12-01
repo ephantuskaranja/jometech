@@ -1,4 +1,5 @@
 import { test, before, after } from 'node:test';
+import { PURCHASE_REQUESTS } from '../src/core/access.js';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
@@ -58,10 +59,9 @@ test('who can ask, and who can see requests', async () => {
   await supervisor.get('/purchase-requests/new').expect(200);
   await store.get('/purchase-requests/new').expect(200);
   await technician.get('/purchase-requests').expect(403);
-  await supervisor.get('/purchase-orders').expect(403); // asking isn't ordering
   const page = await supervisor.get('/').expect(200);
   assert.match(page.text, /class="jt-nav-link[^"]*" href="\/purchasing"/, 'the menu has Purchasing');
-  assert.match(page.text, /Ask for materials/, 'a quick button on the dashboard');
+  assert.match(page.text, PURCHASE_REQUESTS ? /Ask for materials/ : /Draft an order/, 'a quick button on the dashboard');
 });
 
 test('a request needs materials, and a needed-by date that hasn’t passed', async () => {
@@ -94,7 +94,7 @@ test('a supervisor asks; it waits for a manager, who approves or declines', asyn
   assert.doesNotMatch((await supervisor.get('/purchase-requests/new')).text, /name="line_price"/);
 
   // The manager sees it on the dashboard.
-  assert.match((await manager.get('/').expect(200)).text, new RegExp(`${r.number}`));
+  if (PURCHASE_REQUESTS) assert.match((await manager.get('/').expect(200)).text, new RegExp(`${r.number}`));
 
   assert.equal((await post(supervisor, `/purchase-requests/${first}/approve`)).status, 403);
   assert.equal((await post(manager, `/purchase-requests/${first}/approve`)).status, 302);

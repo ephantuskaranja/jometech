@@ -911,7 +911,7 @@ document.addEventListener('alpine:init', () => {
     done() { setTimeout(() => { this.$refs.password.value = ''; this.modal?.hide(); }, 50); },
   }));
 
-  Alpine.data('purchaseOrderForm', ({ rows = [], items = [], orderDate = '', forJob = '', tplNote = '' } = {}) => {
+  Alpine.data('purchaseOrderForm', ({ rows = [], items = [], orderDate = '', forJob = '', tplNote = '', tplNoun = 'request' } = {}) => {
     let next = 0;
     const num = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
     const row = (r = {}) => ({ key: next++, item_id: '', item_name: '', quantity: '', length: '', width: '', size_unit: 'ft', for: '', price: '', ...r });
@@ -927,7 +927,7 @@ document.addEventListener('alpine:init', () => {
         if (!this.tplId) return;
         if (!Number.isInteger(times) || times < 1 || times > 50) { this.tplError = 'How many? A whole number from 1 to 50.'; return; }
         if (this.rows.some((r) => String(r.tplId) === String(this.tplId))) {
-          this.tplError = 'That template is already on the request. Remove it first to change how many.';
+          this.tplError = `That template is already on the ${tplNoun}. Remove it first to change how many.`;
           return;
         }
         this.busy = true;
@@ -952,7 +952,7 @@ document.addEventListener('alpine:init', () => {
       unaddedTemplate(e) {
         if (!this.tplId) return;
         e.preventDefault();
-        this.tplError = 'You chose a template but didn’t add it. Tap Add to the request, or choose “Choose a template” to leave it out.';
+        this.tplError = `You chose a template but didn’t add it. Tap Add to the ${tplNoun}, or choose “Choose a template” to leave it out.`;
         document.getElementById('tpl-pick')?.focus();
       },
       removeTemplate(label) {
@@ -961,8 +961,9 @@ document.addEventListener('alpine:init', () => {
         this.tplNote = '';
         this.syncNotes();
       },
-      // Notes say which templates the request was made from, unless someone has written their own.
+      // A request's notes say which templates it was made from, unless someone has written their own.
       syncNotes() {
+        if (tplNoun === 'order') return; // An order's notes are printed for the supplier.
         const el = this.$root?.querySelector('[name=notes]') ?? document.querySelector('form [name=notes]');
         if (!el || (el.value.trim() && !/^From templates?:/.test(el.value))) return;
         const t = this.templates();

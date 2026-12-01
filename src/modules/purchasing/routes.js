@@ -8,20 +8,23 @@ import { config } from '../../config.js';
 import * as orders from './service.js';
 import { readLines, blankRow, rowsOf } from './lines.js';
 import { forOrdering, requestsOnOrder } from './requests.js';
+import * as materialLists from './material-lists.js';
 import { getSupplier } from '../suppliers/service.js';
 import { listCategories } from '../items/service.js';
 import { receiptsForOrder, RECEIVABLE } from '../stock/service.js';
 import { waitingFor } from '../gate/deliveries.js';
 import { staffSignatures } from '../../core/staff-signatures.js';
-import { MENU_PURCHASING, purchasingTabsFor } from '../../core/access.js';
+import { DRAFT_ORDERS, PURCHASE_REQUESTS, MENU_PURCHASING, purchasingTabsFor } from '../../core/access.js';
 
 // Purchase orders: write one, have it approved, print it for the supplier.
 
 export const router = Router();
-const view = canAny('purchasing.manage', 'purchasing.approve');
+const view = canAny('purchasing.manage', 'purchasing.approve', 'purchasing.draft');
 const manage = canAny('purchasing.manage');
 const approve = canAny('purchasing.approve');
-const manageOrApprove = view;
+const manageOrApprove = canAny('purchasing.manage', 'purchasing.approve');
+// Supervisors write drafts (purchasing.draft); stores check them, send them for approval and order.
+const draft = canAny(...DRAFT_ORDERS);
 
 /** The Purchasing menu item: the first of its tabs this person sees. */
 router.get('/purchasing', canAny(...MENU_PURCHASING), (req, res) => res.redirect(purchasingTabsFor(req.user)[0].href));
@@ -50,7 +53,7 @@ async function loadOrder(req) {
   return order;
 }
 
-async function renderForm(req, res, { status = 200, order = null, values, rows = [], errors = {}, requests = [] }) {
+async function renderForm(req, res, { status = 200, order = null, values, rows = [], errors = {}, requests = [], from = null }) {
   const supplier = values.supplier_id ? await getSupplier(Number(values.supplier_id)) : null;
   res.status(status).render('purchasing/views/form', {
     title: order ? `Edit ${order.number}` : 'New purchase order',
@@ -61,6 +64,10 @@ async function renderForm(req, res, { status = 200, order = null, values, rows =
     jobs: await orders.jobOptions(req.user.sites.map((s) => s.id)),
     categories: await listCategories(),
     canAddItems: req.user.can('purchasing.manage') || req.user.can('inventory.manage'),
+    canAddSuppliers: req.user.can('purchasing.manage'),
+    // Templates (× how many builds) add their lines, on a new order or a draft; several per order.
+    materialLists: await materialLists.listLists(),
+    from,
   });
 }
 
@@ -68,7 +75,7 @@ async function validate(body) {
   const { data, errors } = check(orderSchema, body);
   const { rows, lines, error } = await readLines(body);
   const all = { ...errors, ...(error ? { lines: error } : {}) };
-  if (data) data.lines = lines;
+  if (data) data.lines = combine(lines);
   return { data, rows, errors: all };
 }
 
@@ -82,6 +89,9 @@ router.get('/purchase-orders', view, async (req, res) => {
     counts: await orders.countByTab(siteIds),
     statuses: orders.STATUSES,
     canManage: req.user.can('purchasing.manage'),
+    canDraft: DRAFT_ORDERS.some((p) => req.user.can(p)),
+    // Templates sit with Requests when those are on; with orders otherwise.
+    canTemplates: !PURCHASE_REQUESTS,
   });
 });
 
@@ -96,15 +106,18 @@ async function requestsFor(req, ids) {
 /**
  * The same item and size asked for in several lines or requests (2 tippers and a water bowser): one order line,
  * quantities added; the supplier only needs the total. "For" lists every build it covers. Lines for different
- * jobs stay apart, so each job keeps its materials.
+ * jobs stay apart, so each job keeps its materials. On an order, lines at different prices stay apart too, and a
+ * combined line's amount is worked out again (two templates on one draft, reworks 2026-12-01).
  */
 export function combine(lines) {
   const out = new Map();
   for (const l of lines) {
-    const key = [l.item_id, Number(l.length ?? 0), Number(l.width ?? 0), l.size_unit ?? '', l.job_id ?? ''].join('|');
+    const price = l.unit_price === null || l.unit_price === undefined ? '' : Number(l.unit_price);
+    const key = [l.item_id, Number(l.length ?? 0), Number(l.width ?? 0), l.size_unit ?? '', l.job_id ?? '', price].join('|');
     const seen = out.get(key);
     if (!seen) { out.set(key, { ...l }); continue; }
     seen.quantity = Math.round((Number(seen.quantity) + Number(l.quantity)) * 1000) / 1000;
+    if (price !== '') seen.amount = Math.round(seen.quantity * Number(seen.area_sq_ft ?? 1) * price * 100) / 100;
     if (!seen.job_id && l.for_text && !String(seen.for_text ?? '').split(', ').includes(l.for_text)) {
       const joined = seen.for_text ? `${seen.for_text}, ${l.for_text}` : l.for_text;
       seen.for_text = joined.length > 60 ? `${joined.slice(0, 59)}…` : joined;
@@ -113,16 +126,28 @@ export function combine(lines) {
   return [...out.values()];
 }
 
-router.get('/purchase-orders/new', manage, async (req, res) => {
+router.get('/purchase-orders/new', draft, async (req, res) => {
   needSite(req);
   const values = blank();
   const supplier = req.query.supplier_id ? await getSupplier(Number(req.query.supplier_id)) : null;
   if (supplier) values.supplier_id = supplier.id;
   const requests = await requestsFor(req, requestIds(req.query.requests));
-  await renderForm(req, res, { values, requests, rows: rowsOf(combine(requests.flatMap((r) => r.lines))) });
+  let rows = rowsOf(combine(requests.flatMap((r) => r.lines)));
+  // From a template (its Use button): its lines for that many builds, "for" the template.
+  let from = null;
+  if (req.query.list) {
+    const list = await materialLists.getList(Number(req.query.list));
+    if (!list) throw httpError(404, 'That template doesn’t exist.');
+    const times = Number(req.query.times ?? 1);
+    if (!Number.isInteger(times) || times < 1 || times > materialLists.MAX_TIMES) throw httpError(400, `How many builds? A whole number from 1 to ${materialLists.MAX_TIMES}.`);
+    const label = materialLists.labelOf(list, times);
+    rows = rowsOf(materialLists.multiplied(list, times)).map((r) => ({ ...r, for: label, tpl: label, tplId: list.id }));
+    from = { id: list.id, name: list.name, times, skipped: list.lines.length - rows.length };
+  }
+  await renderForm(req, res, { values, requests, rows, from });
 });
 
-router.post('/purchase-orders', manage, async (req, res) => {
+router.post('/purchase-orders', draft, async (req, res) => {
   needSite(req);
   const values = { ...blank(), ...req.body };
   const requests = await requestsFor(req, requestIds(req.body.request_id));
@@ -147,6 +172,7 @@ router.get('/purchase-orders/:id', view, async (req, res) => {
     requests: await requestsOnOrder(order.id),
     canManage: req.user.can('purchasing.manage'),
     canApprove: req.user.can('purchasing.approve'),
+    canDraft: DRAFT_ORDERS.some((p) => req.user.can(p)),
     canSeeJobs: req.user.can('jobs.view') || req.user.can('jobs.progress') || req.user.can('jobs.manage'),
     receipts: await receiptsForOrder(order.id),
     canReceive: req.user.can('purchasing.manage') && RECEIVABLE.includes(order.status),
@@ -157,7 +183,7 @@ router.get('/purchase-orders/:id', view, async (req, res) => {
 });
 
 
-router.get('/purchase-orders/:id/edit', manage, async (req, res) => {
+router.get('/purchase-orders/:id/edit', draft, async (req, res) => {
   const order = await loadOrder(req);
   if (order.status !== 'draft') throw httpError(409, `${order.number} is ${orders.STATUSES[order.status].label.toLowerCase()}. Take it back to draft to change it.`);
   const values = { supplier_id: order.supplier_id, order_date: order.order_date, expected_on: order.expected_on ?? '', notes: order.notes ?? '' };
@@ -165,7 +191,7 @@ router.get('/purchase-orders/:id/edit', manage, async (req, res) => {
   await renderForm(req, res, { order, values, rows });
 });
 
-router.post('/purchase-orders/:id', manage, async (req, res) => {
+router.post('/purchase-orders/:id', draft, async (req, res) => {
   const order = await loadOrder(req);
   const values = { ...blank(), ...req.body };
   const { data, rows, errors } = await validate(req.body);

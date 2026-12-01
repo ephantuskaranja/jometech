@@ -11,16 +11,27 @@ export const VIEW_CUSTOMERS = ['customers.manage', 'checkin.manage', 'jobs.view'
 export const MENU_CUSTOMERS = VIEW_CUSTOMERS.filter((p) => p !== 'jobs.view');
 
 /**
+ * Purchase requests (the workshop asking stores in the app) are switched off for now: technicians ask by word
+ * of mouth, and a draft order is where that gets written down (reworks 2026-12-01). Set to true to bring back
+ * the Requests tab, "Ask for materials" and the request alerts. Requests already made stay viewable.
+ */
+export const PURCHASE_REQUESTS = false;
+
+/** Who may write a draft purchase order: stores, approvers, and supervisors (drafts only). */
+export const DRAFT_ORDERS = ['purchasing.manage', 'purchasing.draft'];
+
+/**
  * Purchasing (client meeting 2026-11-29): one menu item, four tabs (Suppliers added in the reworks). Who sees each tab.
  * The gate's part of Received (At the gate) is for goods.gate; a guard with nothing else keeps a "Goods received" item.
  */
-export const PURCHASING_TABS = [
+const ALL_PURCHASING_TABS = [
   { key: 'requests', label: 'Requests', hint: 'What the workshop needs', href: '/purchase-requests', permission: ['purchasing.request', 'purchasing.manage', 'purchasing.approve'] },
-  { key: 'orders', label: 'Orders', hint: 'Ordered from suppliers', href: '/purchase-orders', permission: ['purchasing.manage', 'purchasing.approve'] },
+  { key: 'orders', label: 'Orders', hint: 'Drafts and orders to suppliers', href: '/purchase-orders', permission: ['purchasing.manage', 'purchasing.approve', 'purchasing.draft'] },
   { key: 'received', label: 'Received', hint: 'Taken into stock', href: '/goods-received', permission: ['purchasing.manage', 'purchasing.approve', 'inventory.manage'] },
   // Reworks 2026-11-30: Suppliers is a tab here, not a menu item of its own.
   { key: 'suppliers', label: 'Suppliers', hint: 'Who we buy from', href: '/suppliers', permission: ['purchasing.manage', 'purchasing.approve'] },
 ];
+export const PURCHASING_TABS = ALL_PURCHASING_TABS.filter((t) => PURCHASE_REQUESTS || t.key !== 'requests');
 export const MENU_PURCHASING = [...new Set(PURCHASING_TABS.flatMap((t) => t.permission))];
 /** The Purchasing tabs this user sees. */
 export const purchasingTabsFor = (user) => PURCHASING_TABS.filter((t) => t.permission.some((p) => user.can(p)));

@@ -3,7 +3,7 @@ import { waiting as qcWaiting } from '../qc/service.js';
 import multer from 'multer';
 import { z } from 'zod';
 import { canAny } from '../../core/auth.js';
-import { VIEW_CUSTOMERS, isManagerUp } from '../../core/access.js';
+import { PURCHASE_REQUESTS, VIEW_CUSTOMERS, isManagerUp } from '../../core/access.js';
 import { history } from '../../core/audit.js';
 import { isDay, localDay } from '../../core/dates.js';
 import { check, httpError, optionalId, optionalText } from '../../core/validate.js';
@@ -219,7 +219,7 @@ router.get('/jobs/:id', view, async (req, res) => {
     // Materials asked for, for this job; and a button to ask, while the job is open.
     requests: req.user.can('purchasing.request') || req.user.can('purchasing.manage') || req.user.can('purchasing.approve') ? await requestsForJob(job.id, req.user.sites.map((s) => s.id)) : [],
     requestStatuses: REQUEST_STATUSES,
-    canAskMaterials: (req.user.can('purchasing.request') || req.user.can('purchasing.manage')) && ['open', 'in_progress'].includes(job.status),
+    canAskMaterials: PURCHASE_REQUESTS && (req.user.can('purchasing.request') || req.user.can('purchasing.manage')) && ['open', 'in_progress'].includes(job.status),
     materials: await materialsForJob(job.id),
     canIssue: req.user.can('stores.issue') && ['open', 'in_progress'].includes(job.status),
     canReturnOffcuts: (req.user.can('stores.issue') || req.user.can('inventory.manage')) && job.status !== 'cancelled', // offcuts back, even after it is finished

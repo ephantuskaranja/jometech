@@ -1,6 +1,7 @@
 // Templates (material lists; client meeting 2026-11-29, item 4b; renamed 30 Nov): what one build takes, kept by stores and managers,
 // loaded into a purchase request and multiplied by how many are being built.
 import { test, before, after } from 'node:test';
+import { PURCHASE_REQUESTS } from '../src/core/access.js';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
@@ -65,9 +66,9 @@ test('stores keep material lists: a name and the materials for one build', async
 
   const page = (await supervisor.get('/material-lists').expect(200)).text;
   assert.match(page, /Test New tipper body/);
-  assert.match(page, new RegExp(`/purchase-requests/new\\?list=${list.id}`), 'a Use button');
+  assert.match(page, new RegExp(`/${PURCHASE_REQUESTS ? 'purchase-requests' : 'purchase-orders'}/new\\?list=${list.id}`), 'a Use button');
   assert.doesNotMatch(page, /New template/, 'a supervisor uses templates, doesn’t keep them');
-  assert.match((await store.get('/purchase-requests')).text, /href="\/material-lists"/, 'Templates in the Requests header');
+  assert.match((await store.get(PURCHASE_REQUESTS ? '/purchase-requests' : '/purchase-orders')).text, /href="\/material-lists"/, 'Templates in the header');
 });
 
 test('a request filled in from a list, times how many builds, for the job when there is one', async () => {
@@ -136,4 +137,20 @@ test('changing and deleting a list; requests made from it keep their lines', asy
   res = await post(store, `/material-lists/${listId}/delete`);
   assert.equal(res.status, 302);
   assert.equal(await db('material_lists').where({ id: listId }).first(), undefined);
+});
+
+test('a draft order starts from a template too, for the supervisor and for stores (reworks 2026-12-01)', async () => {
+  for (const agent of [supervisor, store]) {
+    const form = (await agent.get('/purchase-orders/new').expect(200)).text;
+    assert.match(form, /Start from a template/);
+    assert.match(form, /Add to the order/);
+  }
+  const tipper = (await db('material_lists').where({ name: 'Test Tipper body' }).first()).id; // made above; listId is deleted by now
+  const page = (await supervisor.get(`/purchase-orders/new?list=${tipper}&times=2`).expect(200)).text;
+  const data = JSON.parse(page.match(/purchaseOrderForm\(([^)]*\})\)/)[1].replace(/&#34;/g, '"').replace(/&quot;/g, '"'));
+  assert.equal(data.tplNoun, 'order');
+  assert.equal(Object.fromEntries(data.rows.map((r) => [r.item_name, r.quantity]))[plate.name], '6', '3 sheets × 2');
+  assert.ok(data.rows.every((r) => r.for === 'Test Tipper body × 2'));
+  assert.doesNotMatch(page, /From template:/, 'the order’s notes are printed for the supplier');
+  await supervisor.get(`/purchase-orders/new?list=${tipper}&times=0`).expect(400);
 });

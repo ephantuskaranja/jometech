@@ -1,4 +1,5 @@
 import { db } from '../../core/db.js';
+import { PURCHASE_REQUESTS } from '../../core/access.js';
 import { localDay, nextDay } from '../../core/dates.js';
 import { fmt } from '../../core/format.js';
 import { waiting as qcWaiting } from '../qc/service.js';
@@ -153,7 +154,7 @@ export async function alertsFor(user, site) {
     site && can(user, 'checkin.manage') ? arrivalsWaiting(site) : null,
     can(user, 'payroll.approve') ? payrollToApprove(siteIds) : null,
     can(user, 'inventory.approve') ? adjustmentsToApprove(siteIds) : null,
-    can(user, 'purchasing.approve', 'purchasing.manage') ? purchaseRequests(user, siteIds, today) : null,
+    PURCHASE_REQUESTS && can(user, 'purchasing.approve', 'purchasing.manage') ? purchaseRequests(user, siteIds, today) : null,
     can(user, 'inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve') ? lowStock() : null,
     site && can(user, 'attendance.manage') ? attendanceNotConfirmed(site, state) : null,
     site && can(user, 'costing.view') ? runningCostsMissing(site, today, state) : null,

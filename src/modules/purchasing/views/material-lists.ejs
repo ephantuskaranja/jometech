@@ -1,8 +1,8 @@
-<%# Templates: what one build takes. "Use" starts a purchase request filled in from it. %>
+<%# Templates: what one build takes. "Use" starts a purchase request (or, while requests are off, a draft order) filled in from it. %>
 <%- include('partials/page-header', {
-  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, { label: 'Requests', href: '/purchase-requests' }, 'Templates'],
+  crumb: ['Stores', { label: 'Purchasing', href: '/purchasing' }, onOrders ? { label: 'Orders', href: '/purchase-orders' } : { label: 'Requests', href: '/purchase-requests' }, 'Templates'],
   heading: 'Templates',
-  sub: 'The materials one build takes, e.g. a new tipper body. Use one on Ask for materials and say how many are being built.',
+  sub: `The materials one build takes, e.g. a new tipper body. Use one on ${onOrders ? 'a purchase order' : 'Ask for materials'} and say how many are being built.`,
   sort: 'A to Z',
   actions: canKeep ? [{ label: 'New template', href: '/material-lists/new', icon: 'plus-lg', primary: true }] : [],
 }) %>
@@ -23,7 +23,7 @@
               <td class="text-end jt-num"><%= m.line_count %></td>
               <td class="d-none d-md-table-cell text-nowrap"><%= fmt.date(m.updated_at) %><span class="jt-sub"><%= m.created_name ?? '' %></span></td>
               <td class="text-end text-nowrap">
-                <% if (canAsk) { %><a class="btn btn-primary btn-sm" href="/purchase-requests/new?list=<%= m.id %>"><i class="bi bi-inbox"></i>Use</a><% } %>
+                <% if (canAsk) { %><a class="btn btn-primary btn-sm" href="<%= onOrders ? '/purchase-orders' : '/purchase-requests' %>/new?list=<%= m.id %>"><i class="bi <%= onOrders ? 'bi-cart-plus' : 'bi-inbox' %>"></i>Use</a><% } %>
                 <% if (canKeep) { %><a class="btn btn-outline-secondary btn-sm" href="/material-lists/<%= m.id %>/edit"><i class="bi bi-pencil"></i>Edit</a><% } %>
               </td>
             </tr>

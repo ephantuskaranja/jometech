@@ -1,4 +1,5 @@
 import { db } from '../../core/db.js';
+import { PURCHASE_REQUESTS } from '../../core/access.js';
 import { localDay } from '../../core/dates.js';
 import { fmt } from '../../core/format.js';
 import { countInWorkshop } from '../checkins/service.js';
@@ -178,7 +179,8 @@ export function quickActions(user) {
     can(user, 'enquiries.manage') && { label: 'New enquiry', href: '/enquiries/new', icon: 'inbox' },
     can(user, 'quotations.manage') && { label: 'New proforma', href: '/proformas/new', icon: 'file-earmark-plus' },
     can(user, 'purchasing.manage') && { label: 'New purchase order', href: '/purchase-orders/new', icon: 'cart-plus' },
-    can(user, 'purchasing.request') && !can(user, 'purchasing.manage') && { label: 'Ask for materials', href: '/purchase-requests/new', icon: 'inbox' },
+    PURCHASE_REQUESTS && can(user, 'purchasing.request') && !can(user, 'purchasing.manage') && { label: 'Ask for materials', href: '/purchase-requests/new', icon: 'inbox' },
+    can(user, 'purchasing.draft') && !can(user, 'purchasing.manage') && { label: 'Draft an order', href: '/purchase-orders/new', icon: 'cart-plus' },
     can(user, 'attendance.manage') && { label: 'Mark attendance', href: '/attendance', icon: 'calendar-check' },
     can(user, 'visitors.gate', 'visitors.receive') && { label: 'Sign a visitor in', href: '/visitors/new', icon: 'person-plus', primary: !can(user, 'checkin.manage', 'enquiries.manage', 'quotations.manage', 'purchasing.manage', 'attendance.manage') },
     can(user, 'visitors.book') && { label: 'Book a visitor', href: '/visitors/expected/new', icon: 'calendar-plus' },

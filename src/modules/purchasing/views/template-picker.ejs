@@ -1,0 +1,34 @@
+<%# Locals: noun ('request' | 'order'), materialLists. Works inside purchaseOrderForm. %>
+<%#
+  Templates: each adds what one build takes × how many, below the lines already there. A request or order can hold several
+  (2 tippers and a water bowser); Remove takes one out with its lines. Lines say what they are for.
+%>
+<% if (materialLists.length) { %>
+  <section class="card mb-4">
+    <div class="card-body d-flex flex-wrap align-items-end gap-3">
+      <div class="flex-grow-1" style="min-width: 14rem">
+        <label class="form-label" for="tpl-pick" x-text="templates().length ? 'Add another template' : 'Start from a template'">Start from a template</label>
+        <select class="form-select" id="tpl-pick" x-model="tplId">
+          <option value="">Choose a template</option>
+          <% materialLists.forEach((m) => { %><option value="<%= m.id %>"><%= m.name %><%= m.description ? ` · ${m.description}` : '' %></option><% }) %>
+        </select>
+      </div>
+      <div style="width: 7rem">
+        <label class="form-label" for="tpl-times">How many</label>
+        <input class="form-control text-end jt-num" id="tpl-times" type="number" min="1" max="50" step="1" x-model="tplTimes" @keydown.enter.prevent="addTemplate()">
+      </div>
+      <button class="btn btn-outline-primary" type="button" @click="addTemplate()" :disabled="!tplId || busy"><i class="bi bi-list-check"></i>Add to the <%= noun %></button>
+    </div>
+    <div class="card-footer small d-flex flex-wrap align-items-center gap-2" x-show="templates().length || tplError || tplNote" x-cloak>
+      <template x-for="t in templates()" :key="t">
+        <span class="badge rounded-pill text-bg-light border fw-normal d-inline-flex align-items-center gap-2 py-2 px-3" style="font-size: .875rem">
+          <i class="bi bi-list-check text-success"></i><span x-text="t"></span>
+          <button type="button" class="btn btn-link btn-sm p-0" @click="removeTemplate(t)" :aria-label="`Remove ${t} and its lines`">Remove</button>
+        </span>
+      </template>
+      <span class="text-body-secondary" x-show="templates().length">Check the lines and change what these builds need differently.</span>
+      <span class="d-block w-100 text-warning-emphasis" x-show="tplNote" x-text="tplNote"></span>
+      <span class="d-block w-100 jt-error-text" x-show="tplError" x-text="tplError" role="alert"></span>
+    </div>
+  </section>
+<% } %>

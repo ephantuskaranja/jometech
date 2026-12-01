@@ -102,7 +102,7 @@ router.post('/suppliers/:id/switch-off', manage, (req, res) => setActive(req, re
 router.post('/suppliers/:id/switch-on', manage, (req, res) => setActive(req, res, true));
 
 // The dropdown on a purchase order.
-router.get('/api/suppliers', view, async (req, res) => {
+router.get('/api/suppliers', canAny('purchasing.manage', 'purchasing.approve', 'purchasing.draft'), async (req, res) => {
   res.json(await suppliers.lookupSuppliers(String(req.query.q ?? '')));
 });
 

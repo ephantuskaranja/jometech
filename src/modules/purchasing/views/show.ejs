@@ -18,7 +18,7 @@
         </div>
       </div>
       <div class="jt-page-actions">
-        <% if (canManage && order.status === 'draft') { %><a class="btn btn-outline-secondary" href="/purchase-orders/<%= order.id %>/edit"><i class="bi bi-pencil"></i>Edit</a><% } %>
+        <% if (canDraft && order.status === 'draft') { %><a class="btn btn-outline-secondary" href="/purchase-orders/<%= order.id %>/edit"><i class="bi bi-pencil"></i>Edit</a><% } %>
         <a class="btn btn-primary" href="/purchase-orders/<%= order.id %>/print"><i class="bi bi-printer"></i>Print or PDF</a>
       </div>
     </div>
@@ -64,7 +64,7 @@
       <div class="card-header"><h2 class="h6 mb-0">Next step</h2></div>
       <div class="card-body d-grid gap-3">
         <% if (order.status === 'draft') { %>
-          <p class="small mb-0"><%= canApprove ? 'Check it, then approve it so it can go to the supplier.' : 'Check it, then send it for approval.' %></p>
+          <p class="small mb-0"><%= canApprove ? 'Check it, then approve it so it can go to the supplier.' : canManage ? 'Check it, then send it for approval.' : 'Stores will check it, choose the supplier and send it for approval. You can still change it until then.' %></p>
         <% } else if (order.status === 'pending') { %>
           <p class="small mb-0"><%= canApprove ? 'Waiting for your approval.' : 'Waiting for someone to approve it.' %></p>
         <% } else if (order.status === 'approved') { %>
@@ -112,10 +112,10 @@
               <button class="btn btn-primary w-100" type="submit"><i class="bi bi-send"></i>Mark as sent</button>
             </form>
           <% } %>
-          <% if (['pending', 'approved', 'sent'].includes(order.status) && !receipts.length) { %>
+          <% if ((canManage || canApprove) && ['pending', 'approved', 'sent'].includes(order.status) && !receipts.length) { %>
             <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary" @click="step = 'draft'"><%= order.status === 'pending' && canApprove ? 'Send back for changes' : 'Change it: back to draft' %></button>
           <% } %>
-          <% if (['draft', 'pending', 'approved', 'sent'].includes(order.status)) { %>
+          <% if ((canManage || canApprove) && ['draft', 'pending', 'approved', 'sent'].includes(order.status)) { %>
             <button type="button" class="btn btn-link btn-sm p-0 text-body-secondary" @click="step = 'cancel'">Cancel this order</button>
           <% } %>
           <% if (canManage && order.status === 'partly_received') { %>
