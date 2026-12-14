@@ -113,7 +113,7 @@ export async function stock({ siteIds }) {
   const offcutsIn = (await db('offcuts as o').join('items as i', 'i.id', 'o.item_id').join('sites as s', 's.id', 'o.site_id')
     .leftJoin('jobs as fj', 'fj.id', 'o.from_job_id').leftJoin('bending_runs as br', 'br.id', 'o.bending_run_id')
     .whereIn('o.site_id', siteIds).where('o.status', 'in_stock').orderBy('o.id', 'desc')
-    .select('o.number', 'o.length', 'o.width', 'o.size_unit', 'o.area_sq_ft', 'o.value', 'o.source', 'o.from_job_id', 'o.bending_run_id', 'i.name as plate', 's.name as site_name',
+    .select('o.number', 'o.length', 'o.width', 'o.size_unit', 'o.area_sq_ft', 'o.value', 'o.source', 'o.from_job_id', 'o.bending_run_id', 'o.coming_from', 'i.name as plate', 's.name as site_name',
       'fj.number as job_number', 'br.number as run_number'))
     .map((o) => ({
       number: { text: o.number, href: `/inventory/offcuts?q=${o.number}&show=all` }, plate: o.plate, size: `${Number(o.length)} × ${Number(o.width)} ${o.size_unit}`, site: o.site_name,
@@ -223,11 +223,12 @@ export async function labour({ month, siteIds }) {
 
 // ---------- offcuts and bending: what comes back from plates, and what is lost (client meeting 2026-11-29) ----------
 
-/** Where an offcut came from, as a link: its bending run, its job, or the store at setup. */
+/** Where an offcut came from, as a link: its bending run or its job (with the storekeeper's words, if any), or those words alone. */
 function cameFrom(o) {
-  if (o.bending_run_id) return { text: o.run_number, href: `/inventory/bending/${o.bending_run_id}` };
-  if (o.from_job_id) return { text: o.job_number, href: `/jobs/${o.from_job_id}` };
-  return { text: 'Already in the store', href: '' };
+  const words = o.coming_from ? ` · ${o.coming_from}` : '';
+  if (o.bending_run_id) return { text: `${o.run_number}${words}`, href: `/inventory/bending/${o.bending_run_id}` };
+  if (o.from_job_id) return { text: `${o.job_number}${words}`, href: `/jobs/${o.from_job_id}` };
+  return { text: o.coming_from ?? 'Already in the store', href: '' };
 }
 
 export async function offcutsBending({ month, siteIds }) {
@@ -260,7 +261,7 @@ export async function offcutsBending({ month, siteIds }) {
   const piece = (o) => ({ number: o.number, plate: o.plate, size: `${Number(o.length)} × ${Number(o.width)} ${o.size_unit}`, area: Number(o.area_sq_ft), value: Number(o.value) });
   const back = (await db('offcuts as o').join('items as i', 'i.id', 'o.item_id').leftJoin('jobs as fj', 'fj.id', 'o.from_job_id').leftJoin('bending_runs as br', 'br.id', 'o.bending_run_id')
     .whereIn('o.site_id', siteIds).whereBetween('o.created_at', [from, until]).orderBy('o.id')
-    .select(...cols, 'o.from_job_id', 'o.bending_run_id', 'fj.number as job_number', 'br.number as run_number'))
+    .select(...cols, 'o.from_job_id', 'o.bending_run_id', 'o.coming_from', 'fj.number as job_number', 'br.number as run_number'))
     .map((o) => ({ ...piece(o), from: cameFrom(o) }));
   const used = (await db('offcuts as o').join('items as i', 'i.id', 'o.item_id').join('jobs as uj', 'uj.id', 'o.used_job_id')
     .whereIn('o.site_id', siteIds).where('o.status', 'used').whereBetween('o.used_at', [from, until]).orderBy('o.used_at')

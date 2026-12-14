@@ -12,6 +12,9 @@
   <div class="card-body d-grid gap-3">
     <%- include('partials/field', { name: 'item_id', label: 'Plate', type: 'select', required: true, value: values.item_id, error: errors.item_id, blank: 'Choose the plate it was cut from',
           options: plates.map((p) => ({ value: String(p.id), label: p.name })), hint: 'Only items priced per sq ft (plates).' }) %>
+    <%- include('partials/field', { name: 'coming_from', label: 'Coming from', value: values.coming_from, error: errors.coming_from, required: !job, attrs: 'maxlength="150"',
+          placeholder: job ? 'e.g. the tailgate cut' : 'e.g. Old truck body, KBX 123A',
+          hint: job ? `Optional. They are recorded as from ${job.number}; add detail if it helps.` : 'Where these pieces are from. From a job? Record them from the job instead, so its cost goes down.' }) %>
     <div class="jt-fields">
       <%- include('partials/field', { name: 'length', label: 'Length', value: values.length, error: errors.length, required: true, inputmode: 'decimal', placeholder: 'e.g. 4' }) %>
       <%- include('partials/field', { name: 'width', label: 'Width', value: values.width, error: errors.width, required: true, inputmode: 'decimal', placeholder: 'e.g. 2' }) %>
@@ -19,7 +22,7 @@
     <%- include('partials/choices', { name: 'size_unit', label: 'Measured in', columns: 2, value: values.size_unit, options: units.map((u) => ({ value: u, label: u === 'ft' ? 'Feet' : 'Millimetres' })) }) %>
     <div class="jt-fields">
       <%- include('partials/field', { name: 'count', label: 'How many pieces this size', value: values.count, error: errors.count, inputmode: 'numeric', hint: 'Each gets its own number' }) %>
-      <%- include('partials/field', { name: 'note', label: 'Note (optional)', value: values.note, error: errors.note, placeholder: job ? 'e.g. from the tailgate cut' : 'e.g. found in the store at setup', attrs: 'maxlength="255"' }) %>
+      <%- include('partials/field', { name: 'note', label: 'Note (optional)', value: values.note, error: errors.note, placeholder: 'e.g. one edge slightly bent', attrs: 'maxlength="255"' }) %>
     </div>
   </div>
   <div class="card-footer d-flex gap-2 justify-content-end">

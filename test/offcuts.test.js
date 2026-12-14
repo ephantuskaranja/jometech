@@ -114,11 +114,33 @@ test('Inventory → Offcuts lists each piece; issuing one marks it used on that 
   assert.equal(o.status, 'in_stock', 'back in stock');
 });
 
-test('offcuts already in the store can be recorded at setup', async () => {
-  const res = await post(store, '/inventory/offcuts', { item_id: plate.id, length: '1200', width: '600', size_unit: 'mm', note: 'found at setup' });
+test('offcuts already in the store can be recorded at setup, saying where they are coming from', async () => {
+  const fields = { item_id: plate.id, length: '1200', width: '600', size_unit: 'mm', note: 'found at setup' };
+  let res = await post(store, '/inventory/offcuts', fields);
+  assert.equal(res.status, 422, 'not from a job: where from is needed (client request 2026-12-14)');
+  assert.match(res.text, /Say where they are coming from/);
+  assert.match(res.text, /found at setup/, 'what was typed stays');
+  res = await post(store, '/inventory/offcuts', { ...fields, coming_from: 'Test old body, KBX 123A' });
   assert.equal(res.status, 302);
   const o = await db('offcuts').where({ item_id: plate.id, source: 'recorded' }).first();
   assert.ok(o);
   assert.equal(o.from_job_id, null);
+  assert.equal(o.coming_from, 'Test old body, KBX 123A');
+  const list = (await store.get('/inventory/offcuts').expect(200)).text;
+  assert.match(list, new RegExp(`${o.number}[\\s\\S]*Test old body, KBX 123A`), 'shown where it came from');
+  assert.match((await store.get('/inventory/offcuts?q=KBX%20123A').expect(200)).text, new RegExp(o.number), 'and found by it');
   assert.ok(Math.abs(num(o.area_sq_ft) - 7.7500) < 0.01, '1200 × 600 mm is about 7.75 sq ft');
+});
+
+test('the reports show where offcuts came from: the job, with any detail; otherwise the words given (client request 2026-12-14)', async () => {
+  const manager = await loginAs(app, await makeUser(33, ['manager']));
+  const res = await post(store, '/inventory/offcuts', { job_id: job2.id, item_id: plate.id, length: '3', width: '1', size_unit: 'ft', coming_from: 'Test side panel cut' });
+  assert.equal(res.status, 302, res.text.slice(0, 300));
+  const o = await db('offcuts').where({ from_job_id: job2.id }).orderBy('id', 'desc').first();
+  assert.equal(o.coming_from, 'Test side panel cut', 'optional from a job, kept when given');
+  for (const url of ['/reports/offcuts-bending', '/reports/stock-value']) {
+    const page = (await manager.get(url).expect(200)).text;
+    assert.match(page, /JOB-2026-8832 · Test side panel cut/, `${url}: the job and the detail`);
+    assert.match(page, /Test old body, KBX 123A/, `${url}: not from a job, the words given`);
+  }
 });

@@ -23,9 +23,10 @@ const schema = z.object({
   size_unit: z.enum(SHEET_UNITS).catch('ft'),
   count: z.union([z.literal(''), z.coerce.number().int().min(1, 'At least 1').max(50, 'Up to 50 at a time')]).optional().transform((v) => (v ? v : 1)),
   job_id: optionalId(),
+  coming_from: optionalText(150),
   note: optionalText(255),
 });
-const BLANK = { item_id: '', length: '', width: '', size_unit: 'ft', count: '1', job_id: '', note: '' };
+const BLANK = { item_id: '', length: '', width: '', size_unit: 'ft', count: '1', job_id: '', coming_from: '', note: '' };
 
 function needSite(req) {
   if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
@@ -62,12 +63,15 @@ router.get('/inventory/offcuts/new', record, async (req, res) => {
 router.post('/inventory/offcuts', record, async (req, res) => {
   needSite(req);
   const values = { ...BLANK, ...req.body };
-  const { data, errors } = check(schema, req.body);
-  if (errors) return renderForm(req, res, { status: 422, values, errors });
+  const { data, errors: invalid } = check(schema, req.body);
+  const errors = { ...invalid };
+  // Not from a job: where they are coming from is the only record of it.
+  if (!Number(values.job_id) && !String(values.coming_from ?? '').trim()) errors.coming_from ??= 'Say where they are coming from';
+  if (Object.keys(errors).length) return renderForm(req, res, { status: 422, values, errors });
   try {
     const { numbers, value } = await offcuts.recordOffcuts({
       siteId: req.site.id, itemId: data.item_id, length: data.length, width: data.width, unit: data.size_unit,
-      count: data.count, jobId: data.job_id, note: data.note,
+      count: data.count, jobId: data.job_id, comingFrom: data.coming_from, note: data.note,
     }, req);
     req.session.flash = { type: 'success', text: `${numbers.length === 1 ? `Offcut ${numbers[0]}` : `${numbers.length} offcuts (${numbers[0]} to ${numbers.at(-1)})`} back in stock, worth KES ${value.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${data.job_id ? '; the job’s material cost is lower by that' : ''}.` };
     res.redirect(data.job_id ? `/jobs/${data.job_id}` : '/inventory/offcuts');

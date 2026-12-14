@@ -21,7 +21,8 @@ export const SOURCES = { job: 'From a job', recorded: 'Already in the store', be
 /**
  * Offcuts back into stock: `count` identical pieces, each numbered.
  * From a bending run (bendingRunId): the run is their source; its job (if any) is credited through the run.
- * @param {{ siteId: number, itemId: number, length: number, width: number, unit: 'ft'|'mm', count: number, jobId: number|null, bendingRunId?: number|null, note: string|null }} input
+ * comingFrom: where the pieces are from, in words (client request 2026-12-14); needed unless from a job or a bending run.
+ * @param {{ siteId: number, itemId: number, length: number, width: number, unit: 'ft'|'mm', count: number, jobId: number|null, bendingRunId?: number|null, comingFrom?: string|null, note: string|null }} input
  * @returns {Promise<{ numbers: string[], value: number }>}
  */
 export async function recordOffcuts(input, actor, outer = null) {
@@ -36,6 +37,8 @@ export async function recordOffcuts(input, actor, outer = null) {
       job = await trx('jobs').where({ id: input.jobId }).first('id', 'number', 'site_id');
       if (!job) throw err(422, 'That job doesn’t exist.', 'job_id');
     }
+    const comingFrom = input.comingFrom?.trim() || null;
+    if (!job && !input.bendingRunId && !comingFrom) throw err(422, 'Say where they are coming from', 'coming_from');
     const area = round4(sqFt);
     const unitCost = Number(item.avg_cost ?? 0);
     const value = round4(area * unitCost);
@@ -50,13 +53,13 @@ export async function recordOffcuts(input, actor, outer = null) {
       const [id] = await trx('offcuts').insert({
         number, site_id: input.siteId, item_id: item.id, length: input.length, width: input.width, size_unit: input.unit, area_sq_ft: area,
         unit_cost: unitCost, value, source: input.bendingRunId ? 'bending' : job ? 'job' : 'recorded', from_job_id: job?.id ?? null,
-        bending_run_id: input.bendingRunId ?? null, note: input.note, created_by: actor.user.id,
+        bending_run_id: input.bendingRunId ?? null, coming_from: comingFrom, note: input.note, created_by: actor.user.id,
       });
       await trx('stock_movements').insert({
         type: 'offcut', site_id: input.siteId, item_id: item.id, size_key: number, quantity: 1, stock_qty: area, value, job_id: job?.id ?? null,
         bending_run_id: input.bendingRunId ?? null, created_by: actor.user.id,
       });
-      await audit(trx, actor, { entity: 'offcut', id, action: 'create', summary: `${number}: ${item.name}, ${Number(input.length)} × ${Number(input.width)} ${input.unit}${job ? `, from ${job.number}` : ''}` });
+      await audit(trx, actor, { entity: 'offcut', id, action: 'create', summary: `${number}: ${item.name}, ${Number(input.length)} × ${Number(input.width)} ${input.unit}${job ? `, from ${job.number}` : ''}${comingFrom ? ` (${comingFrom})` : ''}` });
     }
     // The plate's stock grows by the area; its average cost stays the same.
     const total = round4(value * input.count);
@@ -91,7 +94,8 @@ export function listOffcuts({ siteIds, show = 'in_stock', q = '' }) {
   const query = base().whereIn('o.site_id', siteIds).orderBy('o.id', 'desc').limit(300);
   if (show !== 'all') query.where('o.status', show);
   const term = q.trim();
-  if (term) query.where((w) => w.where('o.number', 'like', `%${term}%`).orWhere('i.name', 'like', `%${term}%`).orWhere('fj.number', 'like', `%${term}%`).orWhere('uj.number', 'like', `%${term}%`));
+  if (term) query.where((w) => w.where('o.number', 'like', `%${term}%`).orWhere('i.name', 'like', `%${term}%`).orWhere('fj.number', 'like', `%${term}%`).orWhere('uj.number', 'like', `%${term}%`)
+    .orWhere('o.coming_from', 'like', `%${term}%`));
   return query;
 }
 
