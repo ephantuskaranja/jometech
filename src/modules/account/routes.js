@@ -86,10 +86,11 @@ router.post('/account/site', (req, res) => {
 
 // ---------- My signature: drawn once, printed on the documents this person is responsible for ----------
 
-const renderSignature = async (req, res, status = 200, error = null) => {
+// source 'upload': a scan or photo, cleaned up in the browser (client request 2026-12-14); otherwise drawn on the pad.
+const renderSignature = async (req, res, status = 200, error = null, source = 'pad') => {
   const user = await db('users').where({ id: req.user.id }).first('signature_path', 'signature_saved_at');
   res.status(status).render('account/views/signature', {
-    title: 'My signature', error,
+    title: 'My signature', error, source,
     saved: user?.signature_path ? { url: `/staff-signatures/${req.user.id}.png?v=${new Date(user.signature_saved_at ?? 0).getTime()}`, at: user.signature_saved_at } : null,
   });
 };
@@ -97,13 +98,15 @@ const renderSignature = async (req, res, status = 200, error = null) => {
 router.get('/account/signature', (req, res) => renderSignature(req, res));
 
 router.post('/account/signature', async (req, res) => {
+  const upload = req.body?.source === 'upload';
+  const fail = (padText, uploadText) => renderSignature(req, res, 422, upload ? uploadText : padText, upload ? 'upload' : 'pad');
   const raw = String(req.body?.signature ?? '');
-  if (!raw) return renderSignature(req, res, 422, 'Sign in the box above');
-  if (raw.length > 400_000) return renderSignature(req, res, 422, 'The signature is too large. Clear it and sign again.');
+  if (!raw) return fail('Sign in the box above', 'Choose a photo or scan of your signature first.');
+  if (raw.length > 400_000) return fail('The signature is too large. Clear it and sign again.', 'The picture is too large. Choose it again, or take a closer photo.');
   const png = pngFromDataUrl(raw);
-  if (!png) return renderSignature(req, res, 422, 'The signature didn’t come through. Clear it and sign again.');
+  if (!png) return fail('The signature didn’t come through. Clear it and sign again.', 'The picture didn’t come through. Choose it again.');
   await saveSignature(req.user.id, png);
-  await audit(db, req, { entity: 'user', id: req.user.id, action: 'signature_saved', summary: 'Saved their signature for documents' });
+  await audit(db, req, { entity: 'user', id: req.user.id, action: 'signature_saved', summary: upload ? 'Saved their signature for documents, from a scan or photo' : 'Saved their signature for documents' });
   req.session.flash = { type: 'success', text: 'Signature saved. It is added to the documents you are responsible for when they are printed.' };
   res.redirect('/account/signature');
 });

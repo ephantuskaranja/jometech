@@ -555,6 +555,113 @@ document.addEventListener('alpine:init', () => {
     },
   }));
 
+  // My signature → upload a scan or photo, for someone who can't sign on the screen (client request 2026-12-14).
+  // Cleaned here in the browser, so the preview is exactly what is saved: the paper becomes see-through (judged
+  // against the paper around each spot, so a shadow across a phone photo doesn't turn into ink), cropped to the
+  // ink and made small. It goes to the server as the same PNG the signature pad sends.
+  Alpine.data('signatureUpload', () => {
+    let picture = null; // the chosen picture (kept outside Alpine: big pixel arrays don't belong in reactive data)
+    let base = null;    // { w, h, rgb, light, paper } for the current turn, reused when the slider moves
+    return {
+      rotation: 0, strength: 50, preview: '', error: '', busy: false, chosen: false,
+      async choose(e) {
+        const file = e.target.files?.[0];
+        Object.assign(this, { error: '', preview: '', rotation: 0, chosen: false });
+        picture = null; base = null;
+        if (!file) return;
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { this.error = 'Choose a photo or scan saved as JPG, PNG or WEBP.'; return; }
+        if (file.size > 15 * 1024 * 1024) { this.error = 'That picture is over 15 MB. Take a smaller photo, or scan at a lower setting.'; return; }
+        try { picture = await createImageBitmap(file); } catch { this.error = 'That picture couldn’t be opened. Try another, or take a new photo.'; return; }
+        this.chosen = true;
+        this.prepare();
+        this.paint();
+      },
+      rotate() { this.rotation = (this.rotation + 90) % 360; this.prepare(); this.paint(); },
+      // Upright, at most 1400 px across; the lightness of each pixel and of the paper around it.
+      prepare() {
+        const scale = Math.min(1, 1400 / Math.max(picture.width, picture.height));
+        const w0 = Math.round(picture.width * scale), h0 = Math.round(picture.height * scale);
+        const turned = this.rotation % 180 !== 0;
+        const w = turned ? h0 : w0, h = turned ? w0 : h0;
+        const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#fff'; // a see-through PNG counts as white paper
+        ctx.fillRect(0, 0, w, h);
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate((this.rotation * Math.PI) / 180);
+        ctx.drawImage(picture, -w0 / 2, -h0 / 2, w0, h0);
+        const rgb = ctx.getImageData(0, 0, w, h).data;
+        const light = new Float32Array(w * h);
+        for (let i = 0; i < light.length; i += 1) light[i] = 0.299 * rgb[i * 4] + 0.587 * rgb[i * 4 + 1] + 0.114 * rgb[i * 4 + 2];
+        // The paper: the lighter end (90th percentile) of each 40 px block, blended between blocks.
+        const B = 40, bw = Math.ceil(w / B), bh = Math.ceil(h / B);
+        const blocks = new Float32Array(bw * bh);
+        for (let by = 0; by < bh; by += 1) {
+          for (let bx = 0; bx < bw; bx += 1) {
+            const vals = [];
+            for (let y = by * B; y < Math.min(h, by * B + B); y += 1) for (let x = bx * B; x < Math.min(w, bx * B + B); x += 1) vals.push(light[y * w + x]);
+            vals.sort((a, b) => a - b);
+            blocks[by * bw + bx] = vals[Math.floor(vals.length * 0.9)];
+          }
+        }
+        const paper = new Float32Array(w * h);
+        for (let y = 0; y < h; y += 1) {
+          const fy = Math.min(Math.max((y + 0.5) / B - 0.5, 0), bh - 1), y0 = Math.floor(fy), y1 = Math.min(y0 + 1, bh - 1), ty = fy - y0;
+          for (let x = 0; x < w; x += 1) {
+            const fx = Math.min(Math.max((x + 0.5) / B - 0.5, 0), bw - 1), x0 = Math.floor(fx), x1 = Math.min(x0 + 1, bw - 1), tx = fx - x0;
+            const top = blocks[y0 * bw + x0] * (1 - tx) + blocks[y0 * bw + x1] * tx;
+            const bottom = blocks[y1 * bw + x0] * (1 - tx) + blocks[y1 * bw + x1] * tx;
+            paper[y * w + x] = Math.max(top * (1 - ty) + bottom * ty, 1);
+          }
+        }
+        base = { w, h, rgb, light, paper };
+      },
+      // Ink = clearly darker than the paper around it; the slider sets how much darker. Then crop and shrink.
+      paint() {
+        if (!base) return;
+        const { w, h, rgb, light, paper } = base;
+        const from = 0.3 - this.strength * 0.0025; // slider 0 → only the darkest ink, 100 → faint pencil too
+        const out = new ImageData(w, h);
+        const rows = new Uint32Array(h), cols = new Uint32Array(w);
+        for (let i = 0; i < light.length; i += 1) {
+          const dark = (paper[i] - light[i]) / paper[i];
+          let a = Math.min(Math.max((dark - from) / 0.2, 0), 1);
+          if (a < 0.15) a = 0;
+          if (!a) continue;
+          const o = i * 4;
+          out.data[o] = rgb[o] * 0.6; out.data[o + 1] = rgb[o + 1] * 0.6; out.data[o + 2] = rgb[o + 2] * 0.6; // ink a little darker than in the photo
+          out.data[o + 3] = Math.round(a * 255);
+          if (a > 0.5) { rows[Math.floor(i / w)] += 1; cols[i % w] += 1; }
+        }
+        // Crop to the ink: rows and columns with at least 2 inked pixels (a speck of dust doesn't count), plus a margin.
+        const first = (counts) => counts.findIndex((n) => n >= 2);
+        const last = (counts) => counts.length - 1 - [...counts].reverse().findIndex((n) => n >= 2);
+        const top = first(rows), left = first(cols);
+        if (top < 0 || left < 0) { this.preview = ''; this.error = 'No signature found in that picture. Move the slider to the right, or take a clearer photo.'; return; }
+        this.error = '';
+        const pad = 12;
+        const x0 = Math.max(left - pad, 0), y0 = Math.max(top - pad, 0);
+        const cw = Math.min(last(cols) + pad, w - 1) - x0 + 1, ch = Math.min(last(rows) + pad, h - 1) - y0 + 1;
+        const full = Object.assign(document.createElement('canvas'), { width: w, height: h });
+        full.getContext('2d').putImageData(out, 0, 0);
+        // At most 900 × 300 (what prints need); smaller still if the file would be too big to send.
+        for (let max = 900; max >= 300; max -= 150) {
+          const scale = Math.min(1, max / cw, (max / 3) / ch);
+          const small = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(cw * scale)), height: Math.max(1, Math.round(ch * scale)) });
+          const sctx = small.getContext('2d');
+          sctx.imageSmoothingQuality = 'high';
+          sctx.drawImage(full, x0, y0, cw, ch, 0, 0, small.width, small.height);
+          this.preview = small.toDataURL('image/png');
+          if (this.preview.length < 380_000) return;
+        }
+      },
+      submit(e) {
+        if (!this.preview) { e.preventDefault(); this.error ||= 'Choose a photo or scan of your signature first.'; return; }
+        this.busy = true;
+      },
+    };
+  });
+
   // Enquiry form (enquiries/views/form.ejs). "Who called": an existing customer first (sheet row 54),
   // whose name and phone fill in (and stay editable), or a new caller typed in.
   Alpine.data('enquiryForm', ({ mode = 'existing', hasCustomer = false, vehicles = [], workType = '', kind = '' } = {}) => ({

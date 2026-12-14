@@ -666,6 +666,9 @@ button.jt-site-pill:hover { background: var(--bs-tertiary-bg); }
 .jt-sign-pad.is-locked .jt-sign-locked { display: block; }
 .jt-sign-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .5rem; color: #98a2b3; font-size: 1.05rem; pointer-events: none; }
 .jt-sign-line { position: absolute; left: 1.5rem; right: 1.5rem; bottom: 2.75rem; border-bottom: 1px solid #d0d5dd; pointer-events: none; }
+/* An uploaded signature before it is saved (Account → My signature): on white paper, sitting on the line. */
+.jt-sign-preview { position: relative; display: flex; align-items: flex-end; justify-content: center; min-height: 9rem; padding: 1rem 1.5rem 2.25rem; background: #fff; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
+.jt-sign-preview img { position: relative; z-index: 1; max-width: 100%; max-height: 7rem; }
 .jt-signature { display: block; max-width: 100%; height: auto; max-height: 9rem; background: #fff; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-sm); }
 
 /* Check-in photos: square thumbnails; the full photo opens in a new tab */
