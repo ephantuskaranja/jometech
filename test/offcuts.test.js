@@ -115,7 +115,7 @@ test('Inventory → Offcuts lists each piece; issuing one marks it used on that 
 });
 
 test('offcuts already in the store can be recorded at setup, saying where they are coming from', async () => {
-  const fields = { item_id: plate.id, length: '1200', width: '600', size_unit: 'mm', note: 'found at setup' };
+  const fields = { from: 'other', item_id: plate.id, length: '1200', width: '600', size_unit: 'mm', note: 'found at setup' };
   let res = await post(store, '/inventory/offcuts', fields);
   assert.equal(res.status, 422, 'not from a job: where from is needed (client request 2026-12-14)');
   assert.match(res.text, /Say where they are coming from/);
@@ -142,5 +142,75 @@ test('the reports show where offcuts came from: the job, with any detail; otherw
     const page = (await manager.get(url).expect(200)).text;
     assert.match(page, /JOB-2026-8832 · Test side panel cut/, `${url}: the job and the detail`);
     assert.match(page, /Test old body, KBX 123A/, `${url}: not from a job, the words given`);
+  }
+});
+
+test('Record offcuts: from a job first, picked from the jobs that had plates; otherwise where from (client request 2026-12-14)', async () => {
+  const siteB = await db('sites').where({ code: 'SITEB' }).first();
+  const customerId = job.customer_id;
+  const mk = async (number, fields, plateIssued = true) => {
+    const [id] = await db('jobs').insert({ number, site_id: hq.id, customer_id: customerId, status: 'in_progress', ...fields });
+    if (plateIssued) {
+      const [issueId] = await db('material_issues').insert({ number: `ISS-T${number.slice(-4)}`, job_id: id, site_id: fields.site_id ?? hq.id, issued_on: localDay() });
+      await db('material_issue_lines').insert({ issue_id: issueId, item_id: plate.id, quantity: 1, stock_qty: 48, unit_cost: 300, value: 14400 });
+    }
+    return id;
+  };
+  const daysAgo = (n) => db.raw('NOW() - INTERVAL ? DAY', [n]);
+  const ids = {
+    done: await mk('JOB-2026-8833', { status: 'completed', completed_at: daysAgo(10) }),
+    doneEarlier: await mk('JOB-2026-8834', { status: 'completed', completed_at: daysAgo(20) }),
+    old: await mk('JOB-2026-8835', { status: 'completed', completed_at: daysAgo(40) }),
+    noPlate: await mk('JOB-2026-8836', {}, false),
+    cancelled: await mk('JOB-2026-8837', { status: 'cancelled' }),
+    elsewhere: await mk('JOB-2026-8838', { site_id: siteB.id }),
+  };
+  try {
+    const form = (await store.get('/inventory/offcuts/new').expect(200)).text;
+    assert.match(form, /name="from"\s+value="job" checked/, 'From a job comes first, chosen');
+    const order = ['JOB-2026-8831', 'JOB-2026-8832', 'JOB-2026-8833', 'JOB-2026-8834'].map((n) => form.indexOf(`${n} · `));
+    assert.ok(order.every((i) => i > 0), 'running jobs and those completed in the last 30 days are offered');
+    assert.ok(Math.max(order[0], order[1]) < order[2] && order[2] < order[3], 'running first; then the latest completed first');
+    assert.match(form, /JOB-2026-8833 · Test Offcut Haulier · Completed/);
+    for (const n of ['8835', '8836', '8837', '8838']) assert.doesNotMatch(form, new RegExp(`JOB-2026-${n}`), `JOB-2026-${n} is not offered`);
+
+    const base = { item_id: plate.id, length: '2', width: '1', size_unit: 'ft' };
+    let res = await post(store, '/inventory/offcuts', { ...base, from: 'job' });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /Choose the job they came from/);
+    res = await post(store, '/inventory/offcuts', { ...base, from: 'job', job_id: ids.elsewhere });
+    assert.match(res.text, /JOB-2026-8838 is at another site/);
+    res = await post(store, '/inventory/offcuts', { ...base, from: 'job', job_id: ids.cancelled });
+    assert.match(res.text, /JOB-2026-8837 was cancelled/);
+
+    res = await post(store, '/inventory/offcuts', { ...base, from: 'job', job_id: ids.done });
+    assert.equal(res.status, 302, res.text.slice(0, 300));
+    assert.equal(res.headers.location, `/jobs/${ids.done}`, 'back to the job, whose cost went down');
+    assert.ok(await db('offcuts').where({ from_job_id: ids.done }).first());
+
+    // A job picked, then "Not from a job": the job is dropped; where from is needed.
+    res = await post(store, '/inventory/offcuts', { ...base, from: 'other', job_id: ids.done });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /Say where they are coming from/);
+    res = await post(store, '/inventory/offcuts', { ...base, from: 'other', job_id: ids.done, coming_from: 'Test scrap rack' });
+    assert.equal(res.status, 302);
+    const o = await db('offcuts').where({ coming_from: 'Test scrap rack' }).first();
+    assert.equal(o.from_job_id, null);
+    assert.equal(o.source, 'recorded');
+
+    // From the job page (Offcuts back): the job is set, no choice.
+    const fixed = (await store.get(`/inventory/offcuts/new?job=${job.id}`).expect(200)).text;
+    assert.match(fixed, /name="fixed_job" value="1"/);
+    assert.doesNotMatch(fixed, /name="from"/);
+  } finally {
+    const jobIds = Object.values(ids);
+    const offcutIds = await db('offcuts').whereIn('from_job_id', jobIds).pluck('id');
+    await db('audit_log').where({ entity: 'offcut' }).whereIn('entity_id', offcutIds).delete();
+    await db('audit_log').where({ entity: 'job' }).whereIn('entity_id', jobIds).delete();
+    await db('stock_movements').whereIn('job_id', jobIds).delete();
+    await db('stock_balances').whereIn('size_key', await db('offcuts').whereIn('id', offcutIds).pluck('number')).delete();
+    await db('offcuts').whereIn('id', offcutIds).delete();
+    await db('material_issues').whereIn('job_id', jobIds).delete();
+    await db('jobs').whereIn('id', jobIds).delete();
   }
 });

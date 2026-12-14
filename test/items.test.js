@@ -68,7 +68,7 @@ test('a plate is priced per sq ft and gets a code; the calculator works for any 
   assert.equal(item.unit, 'sq ft');
   assert.equal(Number(item.current_price), 300);
   const page = (await storekeeper.get(`/items/${item.id}`).expect(200)).text;
-  assert.match(page, /What does a sheet come to/);
+  assert.match(page, /Sheet calculator/);
   assert.match(page, /300\.00 per sq ft/);
 
   // 9 pieces of 12 ft × 4 ft
@@ -98,7 +98,7 @@ test('a piece item has a price per unit and no calculator', async () => {
   const item = await db('items').where({ id }).first();
   assert.equal(item.thickness_mm, null, 'thickness only applies to plates');
   assert.equal(Number(item.current_price), 1250.5);
-  assert.doesNotMatch((await storekeeper.get(`/items/${id}`)).text, /What does a sheet come to/);
+  assert.doesNotMatch((await storekeeper.get(`/items/${id}`)).text, /Sheet calculator/);
   await storekeeper.get(`/api/items/${id}/sheet?length=1&width=1&unit=ft`).expect(422);
 });
 

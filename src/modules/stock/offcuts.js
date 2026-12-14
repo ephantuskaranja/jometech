@@ -34,8 +34,10 @@ export async function recordOffcuts(input, actor, outer = null) {
     if (!(sqFt > 0)) throw err(422, 'Check the size', 'length');
     let job = null;
     if (input.jobId) {
-      job = await trx('jobs').where({ id: input.jobId }).first('id', 'number', 'site_id');
+      job = await trx('jobs').where({ id: input.jobId }).first('id', 'number', 'site_id', 'status');
       if (!job) throw err(422, 'That job doesn’t exist.', 'job_id');
+      if (job.site_id !== input.siteId) throw err(422, `${job.number} is at another site. Record its offcuts there.`, 'job_id');
+      if (job.status === 'cancelled') throw err(422, `${job.number} was cancelled, so nothing comes back from it.`, 'job_id');
     }
     const comingFrom = input.comingFrom?.trim() || null;
     if (!job && !input.bendingRunId && !comingFrom) throw err(422, 'Say where they are coming from', 'coming_from');
@@ -111,6 +113,29 @@ export async function counts(siteIds) {
 export function fromJob(jobId, q = db) {
   return q('offcuts as o').join('items as i', 'i.id', 'o.item_id').where('o.from_job_id', jobId).orderBy('o.id')
     .select('o.id', 'o.number', 'o.length', 'o.width', 'o.size_unit', 'o.area_sq_ft', 'o.value', 'o.status', 'o.created_at', 'i.name as item_name');
+}
+
+export const RECENT_DAYS = 30;
+
+/**
+ * Jobs offcuts can come back from (client request 2026-12-14): jobs at this site that had plates issued (an
+ * offcut can only come from a plate the job used), still running or completed in the last RECENT_DAYS days.
+ * Running jobs first, the latest plate issue first; then completed ones, the latest completed first.
+ */
+export async function jobsForOffcuts(siteId) {
+  const plateIssues = () => db('material_issues as m').join('material_issue_lines as l', 'l.issue_id', 'm.id').join('items as i', 'i.id', 'l.item_id')
+    .whereRaw('m.job_id = j.id').where('i.priced_by', 'area');
+  const lastPlate = plateIssues().max('m.created_at');
+  const rows = await db('jobs as j').leftJoin('customers as c', 'c.id', 'j.customer_id').leftJoin('vehicles as v', 'v.id', 'j.vehicle_id')
+    .where('j.site_id', siteId)
+    .where((w) => w.whereIn('j.status', ['open', 'in_progress'])
+      .orWhere((c) => c.where('j.status', 'completed').where('j.completed_at', '>=', db.raw('NOW() - INTERVAL ? DAY', [RECENT_DAYS]))))
+    .whereExists(plateIssues().select(db.raw(1)))
+    .select('j.id', 'j.number', 'j.status', 'j.completed_at', 'c.name as customer_name', 'v.reg_no', 'v.chassis_no', 'v.temp_tag', lastPlate.as('last_plate_at'))
+    .limit(300);
+  const running = (j) => j.status !== 'completed';
+  return rows.sort((a, b) => (running(a) !== running(b) ? (running(a) ? -1 : 1)
+    : running(a) ? new Date(b.last_plate_at) - new Date(a.last_plate_at) : new Date(b.completed_at) - new Date(a.completed_at)));
 }
 
 /** Plates (items priced per sq ft), for the offcut form. */

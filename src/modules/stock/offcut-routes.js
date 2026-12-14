@@ -5,6 +5,8 @@ import { check, httpError, optionalId, optionalText } from '../../core/validate.
 import { SHEET_UNITS } from '../../core/sheet.js';
 import * as offcuts from './offcuts.js';
 import { getJob } from '../jobs/service.js';
+import { vehicleLabel } from '../../core/vehicle-format.js';
+import { fmt } from '../../core/format.js';
 
 // Inventory → Offcuts (client meeting 2026-11-29): each piece left of a plate, back in stock with its size,
 // value and where it came from; issued like any sheet. "Record offcuts": from a job (its cost goes down) or
@@ -22,11 +24,14 @@ const schema = z.object({
   width: positive('Enter the width'),
   size_unit: z.enum(SHEET_UNITS).catch('ft'),
   count: z.union([z.literal(''), z.coerce.number().int().min(1, 'At least 1').max(50, 'Up to 50 at a time')]).optional().transform((v) => (v ? v : 1)),
+  from: z.enum(['job', 'other']).catch('job'),
   job_id: optionalId(),
   coming_from: optionalText(150),
   note: optionalText(255),
 });
-const BLANK = { item_id: '', length: '', width: '', size_unit: 'ft', count: '1', job_id: '', coming_from: '', note: '' };
+// from: 'job' (the default, client request 2026-12-14: pick the job) or 'other' (say where they are coming from).
+// fixed_job: opened from the job page (Offcuts back), so the job is set and there is no choice.
+const BLANK = { item_id: '', length: '', width: '', size_unit: 'ft', count: '1', from: 'job', job_id: '', fixed_job: '', coming_from: '', note: '' };
 
 function needSite(req) {
   if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
@@ -48,16 +53,21 @@ router.get('/inventory/offcuts', see, async (req, res) => {
 });
 
 async function renderForm(req, res, { status = 200, values, errors = {} }) {
-  const job = values.job_id ? await getJob(Number(values.job_id)) : null;
+  const job = values.fixed_job && Number(values.job_id) ? await getJob(Number(values.job_id)) : null;
   res.status(status).render('stock/views/offcut-form', {
-    title: 'Record offcuts', values, errors, job, units: SHEET_UNITS,
+    title: 'Record offcuts', values, errors, job, units: SHEET_UNITS, recentDays: offcuts.RECENT_DAYS,
     plates: await offcuts.plates(),
+    jobs: job ? [] : (await offcuts.jobsForOffcuts(req.site.id)).map((j) => ({
+      value: String(j.id),
+      label: [j.number, j.customer_name ?? 'Stock build', vehicleLabel(j), j.status === 'completed' ? `Completed ${fmt.date(j.completed_at)}` : 'Running'].filter(Boolean).join(' · '),
+    })),
   });
 }
 
 router.get('/inventory/offcuts/new', record, async (req, res) => {
   needSite(req);
-  await renderForm(req, res, { values: { ...BLANK, job_id: req.query.job ? String(Number(req.query.job)) : '' } });
+  const fixed = Number(req.query.job) > 0;
+  await renderForm(req, res, { values: { ...BLANK, job_id: fixed ? String(Number(req.query.job)) : '', fixed_job: fixed ? '1' : '' } });
 });
 
 router.post('/inventory/offcuts', record, async (req, res) => {
@@ -65,9 +75,12 @@ router.post('/inventory/offcuts', record, async (req, res) => {
   const values = { ...BLANK, ...req.body };
   const { data, errors: invalid } = check(schema, req.body);
   const errors = { ...invalid };
-  // Not from a job: where they are coming from is the only record of it.
-  if (!Number(values.job_id) && !String(values.coming_from ?? '').trim()) errors.coming_from ??= 'Say where they are coming from';
+  const fromJob = Boolean(values.fixed_job) || values.from !== 'other';
+  // From a job: which one. Not from a job: where they are coming from is the only record of it.
+  if (fromJob && !Number(values.job_id)) errors.job_id ??= 'Choose the job they came from';
+  if (!fromJob && !String(values.coming_from ?? '').trim()) errors.coming_from ??= 'Say where they are coming from';
   if (Object.keys(errors).length) return renderForm(req, res, { status: 422, values, errors });
+  if (!fromJob) data.job_id = null; // a job picked, then "Not from a job" chosen
   try {
     const { numbers, value } = await offcuts.recordOffcuts({
       siteId: req.site.id, itemId: data.item_id, length: data.length, width: data.width, unit: data.size_unit,
