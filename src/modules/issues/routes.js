@@ -6,6 +6,7 @@ import { isDay, localDay } from '../../core/dates.js';
 import { check, httpError, optionalText } from '../../core/validate.js';
 import * as issues from './service.js';
 import { getJob, materialsAllowed } from '../jobs/service.js';
+import { listEmployees } from '../employees/service.js';
 
 // Issuing materials to jobs, and returning what wasn't used.
 
@@ -15,7 +16,8 @@ const see = canAny('stores.issue', 'inventory.manage');
 
 const issueSchema = z.object({
   issued_on: z.string().trim().refine((v) => isDay(v), 'Check the date'),
-  received_by: optionalText(100),
+  // Picked from the staff list (the name), or typed in: the picker sends that as "name:…".
+  received_by: z.preprocess((v) => String(v ?? '').replace(/^name:/, ''), optionalText(100)),
   notes: optionalText(2000),
   destination: optionalText(150),
 });
@@ -61,6 +63,7 @@ async function renderForm(req, res, { status = 200, job, values, rows = [], erro
     title: `Issue materials to ${job.number}`, job, values, errors,
     rows: rows.length ? rows : [blankRow()],
     stock: await issues.availableStock(req.site.id),
+    staff: await listEmployees({ siteId: req.site.id }).then((list) => list.map((e) => e.name)),
   });
 }
 

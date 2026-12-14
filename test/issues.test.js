@@ -295,3 +295,39 @@ test('leaving the site: a gate pass the guard lets out; stores can cancel it bef
   await post(hqGate, `/gate/issues/${later}/out`);
   assert.equal((await db('material_issues').where({ id: later }).first()).gate_out_at, null);
 });
+
+test('taken by: the site’s staff are offered; a name not on the list can be typed (client request 2026-12-14)', async () => {
+  const siteB = await db('sites').where({ code: 'SITEB' }).first();
+  await db('employees').insert([
+    { number: 'EMP-T901', name: 'Test Wanjiru Fitter', site_id: hq.id },
+    { number: 'EMP-T902', name: 'Test Left Welder', site_id: hq.id, is_active: false },
+    { number: 'EMP-T903', name: 'Test SiteB Painter', site_id: siteB.id },
+  ]);
+  try {
+    const form = (await store.get(`/jobs/${job.id}/issue`)).text;
+    assert.match(form, /<option value="Test Wanjiru Fitter">/, 'staff at this site');
+    assert.doesNotMatch(form, /Test Left Welder/, 'not those who have left');
+    assert.doesNotMatch(form, /Test SiteB Painter/, 'not another site’s');
+
+    await post(store, '/items', { name: 'Test Taken Washer', category: 'Other', priced_by: 'unit', unit: 'Pc' });
+    const washer = await item('Test Taken Washer');
+    await opening([[washer, 5, 10]]);
+    const b = await balanceOf(washer);
+    const send = (receivedBy) => post(store, `/jobs/${job.id}/issue`, {
+      issued_on: localDay(), received_by: receivedBy, line_balance_id: [b.id], line_label: ['chosen'], line_quantity: ['1'],
+    });
+    let res = await send('Test Wanjiru Fitter');
+    assert.equal(res.status, 302, res.text);
+    assert.equal((await db('material_issues').where({ id: idOf(res.headers.location) }).first()).received_by, 'Test Wanjiru Fitter');
+    res = await send('name:Test Driver Otieno');
+    assert.equal(res.status, 302, res.text);
+    assert.equal((await db('material_issues').where({ id: idOf(res.headers.location) }).first()).received_by, 'Test Driver Otieno', 'typed name, without the prefix');
+
+    // Sent back with an error: the typed name stays chosen.
+    res = await post(store, `/jobs/${job.id}/issue`, { issued_on: localDay(), received_by: 'name:Test Driver Otieno', line_balance_id: [''], line_label: [''], line_quantity: [''] });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /<option value="Test Driver Otieno" selected>/);
+  } finally {
+    await db('employees').where('number', 'like', 'EMP-T90%').delete();
+  }
+});

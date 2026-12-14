@@ -266,10 +266,12 @@ function initSearchableSelects(root = document) {
     }
     // data-tom-free: a name that isn't in the list can be used as typed ("Use “Eunice”"),
     // sent as "name:Eunice" for the server to keep as plain text.
+    // data-tom-free-note="not on the staff list" changes the "(not a saved contact)" wording.
     if (el.dataset.tomFree) {
-      options.create = (input) => ({ value: `name:${input.trim()}`, label: `${input.trim()} (not a saved contact)` });
+      const note = el.dataset.tomFreeNote || 'not a saved contact';
+      options.create = (input) => ({ value: `name:${input.trim()}`, label: `${input.trim()} (${note})` });
       options.createOnBlur = true;
-      options.render.option_create = (data, escape) => `<div class="create"><i class="bi bi-person-plus"></i> Use “${escape(data.input)}” (not a saved contact)</div>`;
+      options.render.option_create = (data, escape) => `<div class="create"><i class="bi bi-person-plus"></i> Use “${escape(data.input)}” (${escape(note)})</div>`;
       options.render.no_results = () => '<div class="no-results">Not found. Keep typing the full name to use it.</div>';
     }
     if (url) {

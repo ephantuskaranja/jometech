@@ -11,7 +11,12 @@
   <section class="card mb-4">
     <div class="card-body jt-fields">
       <%- include('partials/field', { name: 'issued_on', label: 'Date', type: 'date', value: values.issued_on, error: errors.issued_on, required: true }) %>
-      <%- include('partials/field', { name: 'received_by', label: 'Taken by', value: values.received_by, error: errors.received_by, placeholder: 'Who collected them', hint: 'Optional.' }) %>
+      <%# Staff at this site to pick from; anyone else (a subcontractor, the customer's driver) can be typed in. %>
+      <% const takenBy = String(values.received_by ?? '').replace(/^name:/, '').trim();
+         const staffNames = takenBy && !staff.includes(takenBy) ? [takenBy, ...staff] : staff; %>
+      <%- include('partials/field', { name: 'received_by', label: 'Taken by', type: 'select', searchable: true, value: takenBy, error: errors.received_by,
+            blank: 'Who collected them', options: staffNames, hint: 'Optional. Pick from the staff list, or type a name that isn’t on it.',
+            attrs: 'data-tom-free="1" data-tom-free-note="not on the staff list"' }) %>
     </div>
   </section>
 
