@@ -150,6 +150,7 @@ h1, .h1 { font-size: 1.75rem; font-weight: 600; }
 .tabular, td, th { font-variant-numeric: tabular-nums; }
 
 .btn { --bs-btn-font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+.is-sending > i.bi { display: none; } /* submit-lock.js: the spinner takes the icon's place */
 .btn-primary {
   --bs-btn-color: var(--jt-on-primary);
   --bs-btn-bg: var(--bs-primary);

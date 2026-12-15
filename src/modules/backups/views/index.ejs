@@ -83,7 +83,7 @@
   <%# Download and delete: the admin types their password again. %>
   <div class="modal fade" id="backup-password" tabindex="-1" aria-labelledby="backup-password-title" aria-hidden="true" x-ref="modal">
     <div class="modal-dialog modal-dialog-centered">
-      <form class="modal-content" method="post" :action="action.url" @submit="done()">
+      <form class="modal-content" method="post" :action="action.url" data-stays @submit="done()">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="which" :value="action.which">
         <div class="modal-header">
