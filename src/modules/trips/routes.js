@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import ExcelJS from 'exceljs';
 import { z } from 'zod';
+import { config } from '../../config.js';
 import { db } from '../../core/db.js';
 import { can } from '../../core/auth.js';
 import { VIEW_CUSTOMERS, isManagerUp } from '../../core/access.js';
@@ -31,7 +33,8 @@ async function loadTrip(req) {
 
 // ---------- the list ----------
 
-router.get('/trips', async (req, res) => {
+/** The month and the filters in the address; anything unknown is left out. */
+async function readFilter(req) {
   const thisMonth = localDay().slice(0, 7);
   const month = isMonth(req.query.month) && req.query.month <= thisMonth ? req.query.month : thisMonth;
   const [from, to] = [`${month}-01`, monthEnd(month)];
@@ -42,11 +45,17 @@ router.get('/trips', async (req, res) => {
     reason: trips.REASONS.some((r) => r.value === req.query.reason) ? req.query.reason : '',
     siteId: sites.find((s) => s.id === Number(req.query.site))?.id ?? null,
   };
+  const qs = new URLSearchParams(Object.entries({ month, vehicle: filter.vehicleId, driver: filter.driver, reason: filter.reason, site: filter.siteId }).filter(([, v]) => v)).toString();
+  return { thisMonth, month, from, to, vehicles, drivers, sites, filter, qs };
+}
+
+router.get('/trips', async (req, res) => {
+  const { thisMonth, month, from, to, vehicles, drivers, sites, filter, qs } = await readFilter(req);
   const found = await trips.listTrips({ from, to, ...filter });
   // The other tabs of the Vehicles page (checkins/views/tabs.ejs) need a site and their own permissions.
   const seesVehicles = VIEW_CUSTOMERS.some((p) => req.user.can(p));
   res.render('trips/views/index', {
-    title: 'Trips', list: found, totals: trips.totals(found), filter, vehicles, drivers, sites,
+    title: 'Trips', list: found, totals: trips.totals(found), filter, qs, vehicles, drivers, sites,
     month, label: monthLabel(month), thisMonth, prev: shiftMonth(month, -1), next: shiftMonth(month, 1),
     reasons: trips.REASONS, reasonLabel: trips.reasonLabel, canManageVehicles: isManagerUp(req.user),
     tabs: {
@@ -56,6 +65,39 @@ router.get('/trips', async (req, res) => {
       hasOtherSites: req.site ? (await otherSites(req.site.id)).length > 0 : false,
     },
   });
+});
+
+// The same trips as Excel, a row per place, to send on or sort.
+router.get('/trips.xlsx', can('trips.manage'), async (req, res) => {
+  const { month, from, to, vehicles, sites, filter } = await readFilter(req);
+  const found = await trips.listTrips({ from, to, ...filter, limit: null });
+  const book = new ExcelJS.Workbook();
+  book.creator = config.company?.name ?? 'Jome-Tech';
+  const ws = book.addWorksheet('Trips');
+  ws.columns = [['Date', 13], ['Trip', 16], ['Vehicle', 16], ['Number plate', 14], ['Driver', 24], ['Place', 32], ['Reason', 16], ['For site', 16], ['Details', 40], ['Recorded by', 22]]
+    .map(([header, width]) => ({ header, width }));
+  ws.getRow(1).font = { bold: true };
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  ws.getColumn(1).numFmt = 'd mmm yyyy';
+  for (const t of found) {
+    for (const s of t.stops) ws.addRow([new Date(`${t.trip_on}T00:00:00Z`), t.number, t.vehicle_name, t.reg_no, t.driver_name, s.place, trips.reasonLabel(s.reason), s.site_name, s.note ?? '', t.recorded_by_name ?? '']);
+  }
+  if (!found.length) ws.addRow(['No trips']);
+  const sum = trips.totals(found);
+  const about = book.addWorksheet('Totals');
+  about.columns = [{ width: 24 }, { width: 30 }];
+  about.addRow(['Trips', monthLabel(month)]).font = { bold: true };
+  const vehicle = vehicles.find((v) => v.id === filter.vehicleId);
+  about.addRows([
+    ...(vehicle ? [['Vehicle', `${vehicle.name} ${vehicle.reg_no}`]] : []), ...(filter.driver ? [['Driver', filter.driver]] : []),
+    ...(filter.reason ? [['With a place for', trips.reasonLabel(filter.reason)]] : []), ...(filter.siteId ? [['With a place for site', sites.find((s) => s.id === filter.siteId).name]] : []),
+    [], ['Trips', sum.trips], ['Places visited', sum.stops],
+    [], ...trips.REASONS.filter((r) => sum.reasons.has(r.value)).map((r) => [`Places: ${r.label}`, sum.reasons.get(r.value)]),
+    [], ...sum.sites.map(([name, n]) => [`Places for ${name}`, n]),
+  ]);
+  res.attachment(`trips-${month}.xlsx`);
+  await book.xlsx.write(res);
+  res.end();
 });
 
 // ---------- our vehicles (before /trips/:id) ----------

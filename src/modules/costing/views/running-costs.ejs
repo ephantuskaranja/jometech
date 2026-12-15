@@ -53,6 +53,14 @@
         <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i>Save <%= label %></button>
         <span class="small text-body-secondary">Leave a cost empty if there was none. Wages come from the approved weekly payroll, not from here.</span>
       </div>
+      <% if (places.length) { const all = places.reduce((n, p) => n + p.n, 0); %>
+        <%# Fuel is one bill for a pickup that works for every site: how many places it visited for each is the guide. %>
+        <div class="card-body border-top small">
+          <div class="fw-semibold"><i class="bi bi-signpost-split"></i> Places our vehicles visited in <%= label %></div>
+          <div><%= places.map((p) => `${p.name} ${p.n} (${Math.round((p.n / all) * 100)}%)`).join(' · ') %></div>
+          <div class="text-body-secondary">A guide for dividing the fuel and vehicle bills between the sites.<% if (user.can('trips.manage')) { %> <a href="/trips?month=<%= month %>">See the trips</a><% } %></div>
+        </div>
+      <% } %>
     </form>
   </div>
 

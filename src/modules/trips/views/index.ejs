@@ -14,7 +14,8 @@
   heading: 'Trips',
   sub: 'Where our own vehicles went, who drove and why. Customers’ vehicles moving between sites are under Movements.',
   sort: 'Newest first',
-  actions: [...(canManageVehicles ? [{ label: 'Our vehicles', href: '/trips/vehicles', icon: 'truck-front' }] : []),
+  actions: [...(list.length ? [{ label: 'Download Excel', href: `/trips.xlsx?${qs}`, icon: 'file-earmark-spreadsheet' }] : []),
+    ...(canManageVehicles ? [{ label: 'Our vehicles', href: '/trips/vehicles', icon: 'truck-front' }] : []),
     ...(hasVehicle ? [{ label: 'Record a trip', href: '/trips/new', icon: 'plus-lg', primary: true }] : [])],
 }) %>
 <%- include('checkins/views/tabs', { ...tabs, standalone: true }) %>

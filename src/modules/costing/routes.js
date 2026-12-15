@@ -9,6 +9,7 @@ import { listSites } from '../sites/service.js';
 import * as costing from './service.js';
 import { makeShares } from './service.js';
 import * as running from './running-costs.js';
+import { placesPerSite } from '../trips/service.js';
 import { guide } from './pricing.js';
 import { getSetting, setSetting } from '../../core/settings.js';
 
@@ -74,7 +75,7 @@ async function renderRunning(req, res, month, { status = 200, values = null, err
   res.status(status).render('costing/views/running-costs', {
     title: `Running costs · ${running.monthLabel(month)}`, month, label: running.monthLabel(month),
     prev: running.shiftMonth(month, -1), next: running.shiftMonth(month, 1), thisMonth: localDay().slice(0, 7),
-    saved, values, errors, share, site: req.site,
+    saved, values, errors, share, site: req.site, places: await placesPerSite(`${month}-01`, running.monthEnd(month)),
     jobs: jobs.map((j) => ({ ...j, days: share.jobs.get(j.id) })).sort((a, b) => b.days - a.days),
   });
 }

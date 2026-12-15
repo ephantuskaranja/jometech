@@ -118,10 +118,11 @@ export async function getTrip(id) {
 
 /**
  * One month's trips, newest first. A reason or a site keeps the trips with at least one such stop.
- * @param {{ from: string, to: string, vehicleId?: number|null, driver?: string, reason?: string, siteId?: number|null }} opts days 'YYYY-MM-DD', both counted
+ * @param {{ from: string, to: string, vehicleId?: number|null, driver?: string, reason?: string, siteId?: number|null, limit?: number|null }} opts days 'YYYY-MM-DD', both counted
  */
-export async function listTrips({ from, to, vehicleId = null, driver = '', reason = '', siteId = null }) {
-  const q = trips().whereBetween('t.trip_on', [from, to]).orderBy([{ column: 't.trip_on', order: 'desc' }, { column: 't.id', order: 'desc' }]).limit(LIST_LIMIT);
+export async function listTrips({ from, to, vehicleId = null, driver = '', reason = '', siteId = null, limit = LIST_LIMIT }) {
+  const q = trips().whereBetween('t.trip_on', [from, to]).orderBy([{ column: 't.trip_on', order: 'desc' }, { column: 't.id', order: 'desc' }]);
+  if (limit) q.limit(limit);
   if (vehicleId) q.where('t.vehicle_id', vehicleId);
   if (driver) q.where('t.driver_name', driver);
   if (reason || siteId) {
@@ -147,6 +148,13 @@ export async function knownPlaces() {
   ]);
   const seen = new Set();
   return [...visited, ...suppliers].filter((p) => !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()));
+}
+
+/** Places visited for each site between two days, most first: a guide for dividing the pickup's fuel bill (Running costs). */
+export async function placesPerSite(from, to) {
+  const rows = await db('trip_stops as s').join('trips as t', 't.id', 's.trip_id').join('sites', 'sites.id', 's.site_id')
+    .whereBetween('t.trip_on', [from, to]).groupBy('sites.id', 'sites.name').orderByRaw('COUNT(*) DESC, sites.name').select('sites.name').count({ n: '*' });
+  return rows.map((r) => ({ name: r.name, n: Number(r.n) }));
 }
 
 /** Totals for the cards: trips, and stops by reason and by site. */

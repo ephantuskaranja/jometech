@@ -2,6 +2,7 @@
 // correct them; managers also keep the list of vehicles and delete a trip recorded by mistake.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
@@ -92,6 +93,32 @@ test('filters: driver, reason, site and month', async () => {
   assert.equal(await sees('driver=Test+Driver+Peter'), true);
   assert.equal(await sees('month=2020-01'), false);
   assert.equal((await supervisor.get('/trips?month=nonsense&vehicle=x&site=y&reason=z')).status, 200);
+});
+
+test('Excel: a row per place, following the filters; Running costs shows the places per site', async () => {
+  const download = async (agent, q = '') => agent.get(`/trips.xlsx?vehicle=${pickup.id}${q}`).buffer(true).parse((res, done) => {
+    const parts = []; res.on('data', (c) => parts.push(c)); res.on('end', () => done(null, Buffer.concat(parts)));
+  });
+  const res = await download(supervisor);
+  assert.equal(res.status, 200);
+  assert.match(res.headers['content-disposition'], /trips-\d{4}-\d{2}\.xlsx/);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(res.body);
+  const ws = book.getWorksheet('Trips');
+  assert.deepEqual([2, 3].map((r) => [5, 6, 7, 8, 9].map((c) => ws.getRow(r).getCell(c).value || '')), [
+    ['Test Driver Peter', 'Test Steel Supplier', 'Supplies', hq.name, 'two plates'], ['Test Driver Peter', 'Test Bank', 'Errand', other.name, '']]);
+  assert.equal(ws.getRow(2).getCell(1).value.toISOString().slice(0, 10), localDay());
+  assert.equal(ws.rowCount, 3);
+
+  const none = new ExcelJS.Workbook();
+  await none.xlsx.load((await download(supervisor, '&reason=service')).body);
+  assert.equal(none.getWorksheet('Trips').getRow(2).getCell(1).value, 'No trips');
+  assert.equal((await gate.get('/trips.xlsx')).status, 403);
+
+  const costs = (await manager.get('/costing/running-costs')).text;
+  assert.match(costs, /Places our vehicles visited in/);
+  assert.ok(costs.includes(`${other.name} `));
+  assert.doesNotMatch((await manager.get('/costing/running-costs?month=2020-01')).text, /Places our vehicles visited in/);
 });
 
 test('a trip can be corrected, with its history; only managers delete', async () => {
