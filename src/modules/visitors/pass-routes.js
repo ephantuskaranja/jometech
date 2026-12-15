@@ -168,7 +168,7 @@ router.get('/visitors/passes/:id/print', see, async (req, res) => {
   });
 });
 
-// "Arrived": one tap signs them in from the pass, nothing to type (the details came with the pass).
+// "Sign in": one tap signs them in from the pass, nothing to type (the details came with the pass).
 // Something different (a third person, another vehicle)? "Check details first" opens the filled-in form instead.
 router.post('/visitors/passes/:id/arrive', signsIn, async (req, res) => {
   needSite(req);

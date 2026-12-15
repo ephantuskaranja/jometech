@@ -104,6 +104,7 @@ test('the other site sees the pass coming, finds it by number or phone, and sign
   await gateB.get(`/visitors/new?pass=${pass.id}`).expect(409);
   const page = await gateB.get(`/visitors/passes/${pass.id}`).expect(200);
   assert.match(page.text, /Arrived/);
+  assert.doesNotMatch(page.text, /<\/i>Sign in<\/button>/, 'no button once used');
   assert.match((await gateB.get(`/visitors/${visitB.id}`).expect(200)).text, new RegExp(`Came from[\\s\\S]*${hq.name}[\\s\\S]*${pass.number}`));
 });
 
@@ -147,7 +148,7 @@ test('undoing a clear out puts the pass back to not left', async () => {
   assert.equal((await passOf(v.id)).left_at, null);
 });
 
-test('the other site sees who is coming on the Visitors page, and Arrived signs them in with one tap', async () => {
+test('the other site sees who is coming on the Visitors page, and Sign in signs them in with one tap', async () => {
   const v = await visitorAtHQ('0700 000 604', 'Grace Achieng');
   await db('visitors').where({ id: v.id }).update({ id_no: '30123456' });
   await postExpect(302, receptionHQ, `/visitors/${v.id}/send`, { to_site_id: siteB.id, purpose: 'Customer', host: 'Reception', people: '2' });

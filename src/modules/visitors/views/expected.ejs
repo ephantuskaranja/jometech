@@ -1,5 +1,5 @@
 <%#
-  Expected visitors at the current site. Today: the gate's list (Arrived signs them in from the
+  Expected visitors at the current site. Today: the gate's list (Sign in signs them in from the
   booking); Coming up: later days; Past: earlier days, with no-shows. A table on wide screens, cards on phones.
 %>
 <%
@@ -36,7 +36,7 @@
   <% } else { %>
     <% const action = (b) => { const st = shownStatus(b, today); %>
       <% if (st === 'expected' && canSignIn) { %>
-        <a class="btn btn-primary btn-sm" href="/visitors/new?booking=<%= b.id %>"><i class="bi bi-box-arrow-in-right"></i>Arrived</a>
+        <a class="btn btn-primary btn-sm" href="/visitors/new?booking=<%= b.id %>"><i class="bi bi-box-arrow-in-right"></i>Sign in</a>
       <% } else if (b.status === 'arrived' && canRegister && b.visitor_id) { %>
         <a class="btn btn-link btn-sm" href="/visitors/<%= b.visitor_id %>"><%= b.visitor_number %></a>
       <% } %>

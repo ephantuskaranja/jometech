@@ -150,7 +150,7 @@ test('all green: released without anyone’s approval, the note says “paid in 
   assert.match(page, />Ready</);
   assert.equal((await release(supervisor, paidUp.checkin)).status, 302);
   // A supervisor can clear it out too, when no guard is on duty.
-  assert.match((await supervisor.get(`/check-in/${paidUp.checkin}`)).text, /Cleared out at the gate/);
+  assert.match((await supervisor.get(`/check-in/${paidUp.checkin}`)).text, /Clear out at the gate/);
   assert.equal((await post(supervisor, `/check-in/${paidUp.checkin}/clear`, { back: 'checkin' })).headers.location, `/check-in/${paidUp.checkin}`);
   assert.equal((await db('checkins').where({ id: paidUp.checkin }).first()).status, 'checked_out');
   const r = await db('vehicle_releases').where({ checkin_id: paidUp.checkin }).first();

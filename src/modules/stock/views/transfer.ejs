@@ -62,14 +62,14 @@
           <span><%= t.gate_out_at ? `${fmt.dateTime(t.gate_out_at)}${t.gate_out_name ? `, ${t.gate_out_name}` : ''}` : (t.status === 'cancelled' ? 'Didn’t leave' : 'Waiting for the gate') %></span>
           <% if (stage === 'at_sending_gate' && gateHere === t.from_site_id) { %>
             <form method="post" action="/gate/transfers/<%= t.id %>/out" class="mt-2"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="transfer">
-              <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-box-arrow-right"></i>Left the gate</button></form>
+              <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-box-arrow-right"></i>Let out</button></form>
           <% } %></li>
         <li class="<%= t.gate_in_at ? 'done' : (stage === 'on_the_road' ? 'now' : '') %>"><strong>Arrived at the <%= t.to_name %> gate</strong>
           <span><%= t.gate_in_at ? `${fmt.dateTime(t.gate_in_at)}${t.gate_in_name ? `, ${t.gate_in_name}` : ''}` : (stage === 'on_the_road' ? 'On the road' : '—') %></span>
           <% if (t.gate_in_note) { %><span><%= t.gate_in_note %></span><% } %>
           <% if (stage === 'on_the_road' && gateHere === t.to_site_id) { %>
             <form method="post" action="/gate/transfers/<%= t.id %>/in" class="mt-2"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="transfer">
-              <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-box-arrow-in-left"></i>Arrived at the gate</button></form>
+              <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-box-arrow-in-left"></i>Log arrival</button></form>
           <% } %></li>
         <li class="<%= received ? 'done' : (stage === 'arrived' ? 'now' : '') %>"><strong>Received into stock</strong>
           <span><%= received ? `${fmt.dateTime(t.received_at)}${t.received_name ? `, ${t.received_name}` : ''}` : (stage === 'arrived' ? 'Waiting for stores' : '—') %></span></li>

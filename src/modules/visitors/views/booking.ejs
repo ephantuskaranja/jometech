@@ -32,7 +32,7 @@
 
         <% if (booking.status === 'expected' && (canSignIn || canBook)) { %>
           <div class="d-flex gap-2 flex-wrap mt-3 align-items-start" x-data="{ cancelling: false }">
-            <% if (canSignIn) { %><a class="btn btn-primary" href="/visitors/new?booking=<%= booking.id %>"><i class="bi bi-box-arrow-in-right"></i>Arrived: sign in</a><% } %>
+            <% if (canSignIn) { %><a class="btn btn-primary" href="/visitors/new?booking=<%= booking.id %>"><i class="bi bi-box-arrow-in-right"></i>Sign in</a><% } %>
             <% if (canBook) { %>
               <a class="btn btn-outline-secondary" href="/visitors/expected/<%= booking.id %>/edit" x-show="!cancelling"><i class="bi bi-pencil"></i>Change</a>
               <button class="btn btn-outline-danger" type="button" x-show="!cancelling" @click="cancelling = true; $nextTick(() => $refs.why.focus())"><i class="bi bi-x-circle"></i>Cancel booking</button>

@@ -180,7 +180,7 @@ export function incomingForPhone(siteId, phone) {
 }
 
 /**
- * What "Arrived" signs them in with, straight from the pass (no form): the same details, the pass
+ * What "Sign in" signs them in with, straight from the pass (no form): the same details, the pass
  * number in "Gate pass no.", and the ID number from the visit they left.
  */
 export async function signInValues(p) {

@@ -40,14 +40,14 @@
       <% if (t.leaving) { %>
         <form method="post" action="/gate/transfers/<%= t.id %>/out">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Left the gate</button>
+          <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Let out</button>
         </form>
       <% } else { %>
         <form method="post" action="/gate/transfers/<%= t.id %>/in" class="d-grid gap-2">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <label class="form-label mb-0 small" for="in-note-<%= t.id %>">Brought by / vehicle (optional)</label>
           <input class="form-control" id="in-note-<%= t.id %>" name="note" maxlength="255" placeholder="e.g. Kamau, KCB 123A">
-          <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-in-left"></i>Arrived at the gate</button>
+          <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-in-left"></i>Log arrival</button>
         </form>
       <% } %>
     </div>
@@ -88,7 +88,7 @@
           </div>
           <%- include('partials/field', { name: 'note', label: 'Note', value: values.note, error: errors.note, placeholder: 'Optional, e.g. two sheets bent', attrs: 'maxlength="255"' }) %>
           <div class="d-flex gap-2">
-            <button class="btn btn-primary btn-lg flex-grow-1" type="submit"><i class="bi bi-box-arrow-in-left"></i>Logged in at the gate</button>
+            <button class="btn btn-primary btn-lg flex-grow-1" type="submit"><i class="bi bi-box-arrow-in-left"></i>Log arrival</button>
             <a class="btn btn-link" href="/goods-received/gate">Close</a>
           </div>
         </form>

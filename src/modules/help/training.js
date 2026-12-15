@@ -63,10 +63,10 @@ export const SHEETS = {
       { title: 'A vehicle leaves', where: 'Vehicles → At the gate', steps: [
         'Find it under **Released to customers**.',
         'Check the reg and the person collecting against the screen.',
-        'Tap **Cleared out**.'] },
+        'Tap **Clear out**.'] },
       { title: 'Stock or materials pass the gate', where: 'Goods received → At the gate', steps: [
         'Find the load on the list and count it.',
-        'Going to the other site: **Left the gate**. Coming in: **Arrived at the gate**.',
+        'Going to the other site: **Let out**. Coming in: **Log arrival**.',
         'Materials going out for a job: **Let out**.'] },
     ],
     remember: ['Not under Released to customers? It has not been released. Keep it in and call the supervisor.', 'Choose the right site when you log in.'],
@@ -87,7 +87,7 @@ export const SHEETS = {
         'Tap **Send** on their row.',
         'Choose the site, who they will see, and how many people.',
         'Save. Use **Print pass** if they should carry one.',
-        'The other site’s gate taps **Arrived**.'] },
+        'The other site’s gate taps **Sign in**.'] },
     ],
     remember: ['Tap Receive only when the person is in front of you.', 'Choose the right site when you log in.'],
   },

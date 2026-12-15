@@ -1,7 +1,7 @@
 <%#
   The gate: customers' vehicles arriving (logged in here, then checked in by the workshop), and
   vehicles the workshop has released, waiting to drive out. The guard compares the vehicle and
-  the person with what is shown here, then taps "Cleared out": only then is the vehicle checked out.
+  the person with what is shown here, then taps "Clear out": only then is the vehicle checked out.
   Also vehicles moving between sites: cleared out here for the other site, or logged in here from it
   (then an admin, manager or supervisor confirms it was received).
 %>
@@ -61,7 +61,7 @@
           </dl>
           <form method="post" action="/movements/<%= m.id %>/gate-out">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Cleared out to <%= m.to_site_name %></button>
+            <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Clear out to <%= m.to_site_name %></button>
           </form>
         </div>
       </section>
@@ -86,7 +86,7 @@
           <form method="post" action="/movements/<%= m.id %>/gate-in" class="d-grid gap-2">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <%- include('partials/field', { name: 'gate_in_note', id: `gate-in-note-${m.id}`, label: 'Note (optional)', placeholder: 'e.g. Arrived with a flat tyre' }) %>
-            <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-in-down"></i>Logged in at the gate</button>
+            <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-in-down"></i>Log arrival</button>
           </form>
         </div>
       </section>
@@ -126,7 +126,7 @@
           </dl>
           <form method="post" action="/check-in/<%= v.id %>/clear">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Cleared out</button>
+            <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Clear out</button>
           </form>
         </div>
       </section>

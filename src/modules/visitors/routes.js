@@ -89,7 +89,7 @@ router.get('/visitors', canAny('visitors.view', 'visitors.gate', 'visitors.recei
     onSiteCount: tab === 'now' && !only ? list.length : (await visitors.onSite(req.site.id)).length,
     expectedCount: (await bookings.counts(req.site.id)).today,
     incomingCount: (await passes.counts(req.site.id)).incoming,
-    // People sent here from another site: listed above the register with a one-tap Arrived, so they
+    // People sent here from another site: listed above the register with a one-tap Sign in, so they
     // are signed in from their pass rather than typed in again as walk-ins.
     incoming: tab === 'now' && !only ? await passes.list(req.site.id, 'incoming') : [],
     passStages: passes.STAGES, passStage: passes.stage,

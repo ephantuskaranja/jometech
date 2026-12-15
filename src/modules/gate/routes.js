@@ -6,7 +6,7 @@ import * as deliveries from './deliveries.js';
 import * as issues from '../issues/service.js';
 
 // The gate: goods going out and coming in (step 26). Guards (goods.gate) at their site:
-//   transfers to another site leave → "Left the gate"; transfers from another site arrive → "Arrived at the gate".
+//   transfers to another site leave → "Let out"; transfers from another site arrive → "Log arrival".
 //   a supplier's truck arrives → logged against its open purchase order (or as no order);
 //   materials issued to a job that leave the site → "Let out".
 // Stores can't receive a transfer, or goods from a supplier, until the arrival is logged here.

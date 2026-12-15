@@ -25,7 +25,7 @@
             <div class="d-flex flex-column align-items-end gap-1">
               <form method="post" action="/visitors/passes/<%= p.id %>/arrive">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="<%= typeof back === 'string' ? back : '' %>">
-                <button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-right"></i>Arrived</button>
+                <button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-right"></i>Sign in</button>
               </form>
               <a class="small" href="/visitors/new?pass=<%= p.id %>">Check details first</a>
             </div>

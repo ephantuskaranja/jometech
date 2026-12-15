@@ -116,7 +116,7 @@
               <form method="post" action="/check-in/<%= checkin.id %>/clear" class="mt-3">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input type="hidden" name="back" value="checkin">
-                <button class="btn btn-primary w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Cleared out at the gate</button>
+                <button class="btn btn-primary w-100" type="submit"><i class="bi bi-box-arrow-right"></i>Clear out at the gate</button>
               </form>
             <% } %>
           </div>
@@ -152,14 +152,14 @@
           <% if (canGateOut) { %>
             <form method="post" action="/movements/<%= move.id %>/gate-out" class="border-top pt-3">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="checkin">
-              <button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-right"></i>Cleared out at the gate</button>
+              <button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-right"></i>Clear out at the gate</button>
             </form>
           <% } %>
           <% if (canGateIn) { %>
             <form method="post" action="/movements/<%= move.id %>/gate-in" class="d-grid gap-2 border-top pt-3">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="checkin">
               <%- include('partials/field', { name: 'gate_in_note', label: 'Gate note (optional)', placeholder: 'e.g. Arrived with a flat tyre' }) %>
-              <div><button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-down"></i>Logged in at the <%= move.to_site_name %> gate</button></div>
+              <div><button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-down"></i>Log arrival</button></div>
             </form>
           <% } %>
           <% if (move.stage === 'at_receiving_gate' && !canReceive) { %>
@@ -172,7 +172,7 @@
                 <%- include('partials/field', { name: 'odometer_in', label: 'Odometer on arrival', type: 'number', value: rv.odometer_in, error: re.odometer_in, inputmode: 'numeric', hint: 'Optional, km' }) %>
                 <%- include('partials/field', { name: 'receive_notes', label: 'Notes', value: rv.receive_notes, error: re.receive_notes, hint: 'Optional, e.g. arrived with a flat tyre' }) %>
               </div>
-              <div><button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-down"></i>Received at <%= move.to_site_name %></button></div>
+              <div><button class="btn btn-primary" type="submit"><i class="bi bi-box-arrow-in-down"></i>Receive at <%= move.to_site_name %></button></div>
             </form>
           <% } %>
           <% if (canCancelMove) { %>

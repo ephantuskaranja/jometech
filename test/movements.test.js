@@ -100,7 +100,7 @@ test('it passes both gates before Site B can receive it', async () => {
   assert.equal((await openMove(id)).gate_in_at, null);
   // Only the sending site's gate clears it out
   assert.equal((await post(siteB, `/movements/${move.id}/gate-out`)).status, 403);
-  assert.match((await hq.get('/check-in/gate')).text, /Cleared out to Site B/);
+  assert.match((await hq.get('/check-in/gate')).text, /Clear out to Site B/);
   assert.equal((await post(hq, `/movements/${move.id}/gate-out`)).status, 302);
   assert.ok((await openMove(id)).gate_out_at);
   // Once it has left the gate it can't be cancelled
@@ -108,7 +108,7 @@ test('it passes both gates before Site B can receive it', async () => {
   assert.equal((await openMove(id)).status, 'in_transit');
   // Site B's gate logs it in; HQ's gate can't
   assert.equal((await post(hq, `/movements/${move.id}/gate-in`)).status, 403);
-  assert.match((await siteB.get('/check-in/gate')).text, /Logged in at the gate/);
+  assert.match((await siteB.get('/check-in/gate')).text, /<\/i>Log arrival<\/button>/);
   assert.equal((await post(siteB, `/movements/${move.id}/gate-in`, { gate_in_note: 'Arrived fine' })).status, 302);
   const logged = await openMove(id);
   assert.ok(logged.gate_in_at);
