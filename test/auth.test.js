@@ -123,6 +123,30 @@ test('closing the browser logs out: the login cookie has no date, so the browser
   }
 });
 
+test('a new login ends the older one, and the older device is told why', async () => {
+  const old = await loginAs(app, techPhone);
+  const csrf = csrfFrom((await old.get('/').expect(200)).text);
+  const other = await loginAs(app, adminPhone);
+  const latest = await loginAs(app, techPhone);
+
+  // Pressing a button on the old device: to the login page, not "This form has expired".
+  await old.post('/account/theme').type('form').send({ _csrf: csrf, theme: 'dark' }).expect(302).expect('Location', '/login');
+  await old.post('/account/theme').set('x-csrf-token', csrf).set('Accept', 'application/json').send({ theme: 'dark' }).expect(401);
+  await old.get('/').expect(302).expect('Location', /^\/login/);
+  const page = (await old.get('/login').expect(200)).text;
+  assert.match(page, /your account logged in on another device \(\d/);
+  assert.equal((await sessionsOf(techPhone)).length, 1);
+
+  await latest.get('/').expect(200);
+  await other.get('/').expect(200); // other people stay logged in
+  assert.doesNotMatch((await request(app).get('/login')).text, /another device/);
+
+  // The old device can log in again, and that ends the other.
+  await old.post('/login').type('form').send({ _csrf: csrfFrom(page), identifier: techPhone, password: PASSWORD }).expect(302);
+  await old.get('/').expect(200);
+  await latest.get('/').expect(302);
+});
+
 test('idle too long logs out; using the app restarts the clock', async () => {
   await sessionsOf(techPhone).then((rows) => db('sessions').whereIn('session_id', rows.map((r) => r.session_id)).delete());
   const { agent } = await tryLogin(techPhone, PASSWORD);
@@ -147,6 +171,17 @@ test('a login from before the change gets the undated cookie on its next page', 
   const res = await agent.get('/').expect(200);
   assert.match(sessionCookie(res), /^jt\.sid=/);
   assert.doesNotMatch(sessionCookie(res), /Expires|Max-Age/i);
+});
+
+test('many people logging in from one address are not blocked; wrong passwords are', async () => {
+  const from = (password, n) => {
+    const agent = request.agent(app);
+    return agent.get('/login').then((page) => agent.post('/login').type('form').send({ _csrf: csrfFrom(page.text), identifier: n === undefined ? techPhone : `07110000${10 + n}`, password }));
+  };
+  for (let i = 0; i < 22; i += 1) assert.equal((await from(PASSWORD)).status, 302, `login ${i + 1}`);
+  let blocked = false;
+  for (let i = 0; i < 21 && !blocked; i += 1) blocked = (await from('wrong-guess', i)).status === 429;
+  assert.ok(blocked, 'guessing is stopped within 20 wrong tries');
 });
 
 // public/js/session.js does the rest in the browser (a closed app whose cookie the browser kept).

@@ -96,8 +96,7 @@ test('someone given user management who isn’t an admin can’t make admins or 
 
 test('a password reset or a switched-off account logs the person out everywhere', async () => {
   const phone = await makeUser(86, ['technician']);
-  const phoneDevice = await loginAs(app, phone);
-  const tablet = await loginAs(app, phone);
+  const [phoneDevice, tablet] = await twoDevices(phone);
   const id = (await db('users').where({ phone: '+254700000086' }).first('id')).id;
   await phoneDevice.get('/').expect(200);
 
@@ -114,10 +113,20 @@ test('a password reset or a switched-off account logs the person out everywhere'
   assert.match((await laptop.get('/')).headers.location ?? '', /^\/login/);
 });
 
+/** Two devices logged in at once: no longer possible by logging in, but a stolen session would look like this. */
+async function twoDevices(phone) {
+  const first = await loginAs(app, phone);
+  const user = await db('users').where({ phone: `+254${phone.slice(1)}` }).first('id');
+  const row = await db('sessions').whereRaw("JSON_EXTRACT(`data`, '$.userId') = ?", [user.id]).first();
+  const second = await loginAs(app, phone);
+  await db('sessions').where({ session_id: row.session_id }).update({ data: row.data });
+  await first.get('/').expect(200);
+  return [first, second];
+}
+
 test('changing your own password logs out your other devices, not this one', async () => {
   const phone = await makeUser(87, ['technician']);
-  const here = await loginAs(app, phone);
-  const there = await loginAs(app, phone);
+  const [there, here] = await twoDevices(phone);
   const csrf = csrfFrom((await here.get('/account/password')).text);
   await here.post('/account/password').type('form').send({ _csrf: csrf, current: PASSWORD, password: 'a-new-password-1', confirm: 'a-new-password-1' }).expect(302);
   await here.get('/').expect(200);

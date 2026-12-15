@@ -9,7 +9,11 @@
       </div>
     <% } %>
 
-    <% if (closed && !errors._form) { %>
+    <% if (replacedAt && !errors._form) { %>
+      <div class="alert alert-warning d-flex gap-2" role="status">
+        <i class="bi bi-phone"></i><span>You were logged out because your account logged in on another device (<%= fmt.dateTime(replacedAt) %>). Only one device at a time can use an account. Wasn’t it you? Log in and change your password.</span>
+      </div>
+    <% } else if (closed && !errors._form) { %>
       <div class="alert alert-info d-flex gap-2" role="status">
         <i class="bi bi-info-circle"></i><span>You were logged out because the app was closed for more than 10 seconds.</span>
       </div>

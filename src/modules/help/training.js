@@ -35,7 +35,7 @@ export const ALONGSIDE = [
 ];
 
 export const BASICS = [
-  'Log in with your phone number and password. The first time, choose your own password.',
+  'Log in with your phone number and password, on one device at a time. Never share your password.',
   'The menu shows only what your role can do. Tabs across the top open the related lists.',
   'Save before you leave a page. Closing the app for more than 10 seconds, or 2 hours without using it, logs you out.',
   'Made a mistake? Say so early. Records are cancelled with a reason, not deleted.',

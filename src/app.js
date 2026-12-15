@@ -11,7 +11,7 @@ import { navFor, isActive } from './core/nav.js';
 import { VIEW_CUSTOMERS, purchasingTabsFor, reportTabsFor, staffTabsFor, stockTabsFor, SETTINGS_TABS } from './core/access.js';
 import { formatPhone } from './core/phone.js';
 import { fmt } from './core/format.js';
-import { sessionMiddleware, csrfProtection, generateCsrfToken } from './core/session.js';
+import { sessionMiddleware, csrfProtection, generateCsrfToken, replacedLogin } from './core/session.js';
 import { attachUser, requireLogin } from './core/auth.js';
 import { router as authRoutes } from './modules/auth/routes.js';
 import { router as accountRoutes } from './modules/account/routes.js';
@@ -168,6 +168,7 @@ export function createApp() {
     delete req.session.flash;
     next();
   });
+  app.use(replacedLogin);
   app.use(csrfProtection); // checks POST/PUT/PATCH/DELETE; GET pages pass through
 
   // ---- Routes ----

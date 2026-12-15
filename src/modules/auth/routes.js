@@ -6,6 +6,7 @@ import { audit } from '../../core/audit.js';
 import { burnPasswordCheck, loadUser, safeNextUrl, verifyPassword } from '../../core/auth.js';
 import { normalizePhone } from '../../core/phone.js';
 import { check } from '../../core/validate.js';
+import { replaceSessionsOf } from '../../core/session.js';
 import { config } from '../../config.js';
 
 export const router = Router();
@@ -20,13 +21,15 @@ const loginSchema = z.object({
   next: z.string().optional(),
 });
 
-const render = (res, status, { values = {}, errors = {}, closed = false } = {}) =>
-  res.status(status).render('auth/views/login', { layout: 'layout-auth', title: 'Log in', values, errors, closed });
+const render = (res, status, { values = {}, errors = {}, closed = false, replacedAt = null } = {}) =>
+  res.status(status).render('auth/views/login', { layout: 'layout-auth', title: 'Log in', values, errors, closed, replacedAt });
 
-// Slows down password guessing from one device: 20 tries per 15 minutes.
+// Slows down password guessing: 20 wrong tries per 15 minutes from one address. Logins that work don't
+// count: a whole site shares one internet address, and people log in again after closing the app.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  skipSuccessfulRequests: true,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: (req, res) => render(res, 429, {
@@ -37,7 +40,7 @@ const loginLimiter = rateLimit({
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
-  render(res, 200, { values: { identifier: '', next: req.query.next ?? '' }, closed: req.query.closed === '1' }); // closed: sent by public/js/session.js
+  render(res, 200, { values: { identifier: '', next: req.query.next ?? '' }, closed: req.query.closed === '1', replacedAt: req.session.replacedAt }); // closed: sent by public/js/session.js
 });
 
 router.post('/login', loginLimiter, async (req, res) => {
@@ -87,6 +90,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 
   // New session id on login, so a session id planted before login is useless.
   await new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
+  await replaceSessionsOf(user.id, req.sessionID); // one login per person: the older device is logged out
   req.session.userId = user.id;
   req.session.siteId = user.default_site_id;
   if (account.siteAtLogin) {

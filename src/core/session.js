@@ -55,6 +55,23 @@ export const csrfProtection = csrf.csrfSynchronisedProtection;
 export const generateCsrfToken = csrf.generateToken;
 
 /**
+ * One login per person: a new login ends the older ones. They are emptied rather than deleted, and note
+ * when, so the older device's next click can say why it is back at the login page.
+ * @param {string} keepSessionId the login just made
+ */
+export async function replaceSessionsOf(userId, keepSessionId) {
+  return db('sessions').whereRaw("JSON_EXTRACT(`data`, '$.userId') = ?", [userId]).whereNot('session_id', keepSessionId)
+    .update({ data: db.raw("JSON_OBJECT('cookie', JSON_EXTRACT(`data`, '$.cookie'), 'replacedAt', ?)", [Date.now()]) });
+}
+
+/** On a device whose login was replaced, a form or button goes to the login page, which says why (not "form expired"). */
+export function replacedLogin(req, res, next) {
+  if (req.user || !req.session?.replacedAt || ['GET', 'HEAD'].includes(req.method) || req.path === '/login') return next();
+  if (req.accepts(['html', 'json']) === 'json') return res.status(401).json({ error: 'You were logged out: this account logged in on another device.' });
+  res.redirect('/login');
+}
+
+/**
  * Logs someone out everywhere (their sessions are deleted), except `keepSessionId` (the device
  * they are using now). Used after a password change or reset, so a stolen session stops working.
  */
