@@ -1,6 +1,6 @@
 <%#
   The vehicle gate pass for a move between sites (MOV), laid out like the Customer Gate Pass
-  (visitors/views/pass-print.ejs): the top half of an A4 page. It carries the Truck and Chassis lines
+  (visitors/views/pass-print.ejs): one A4 page, landscape. It carries the Truck and Chassis lines
   of the client's paper form. Gate times not yet done stay blank, to write in at the gate.
   The company stamp carries the signature of whoever sent the vehicle. None on a cancelled move.
 %>
@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/vendor/fonts/figtree/400.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/vendor/fonts/figtree/600.css?v=<%= assetVersion %>">
   <link rel="stylesheet" href="/css/print-note.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/print-landscape.css?v=<%= assetVersion %>">
   <script defer src="/js/print-note.js?v=<%= assetVersion %>"></script>
 </head>
 <body>

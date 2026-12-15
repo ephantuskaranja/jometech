@@ -111,6 +111,7 @@ test('the pass prints like the paper one, with the approver and the times', asyn
   const v = await db('visitors').where({ phone: '+254700000601', site_id: hq.id }).first();
   const pass = await passOf(v.id);
   const res = await receptionHQ.get(`/visitors/passes/${pass.id}/print`).expect(200);
+  assert.match(res.text, /css\/print-landscape\.css/, 'gate passes print landscape');
   assert.match(res.text, /Customer Gate Pass/);
   assert.match(res.text, new RegExp(pass.number));
   assert.match(res.text, /Approved by:<\/span> Test reception/);

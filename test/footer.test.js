@@ -22,11 +22,13 @@ test('the login page carries the copyright line', async () => {
   assert.match(res.text, /<footer class="jt-footer jt-footer-auth">/);
   assert.ok(res.text.includes(COPYRIGHT), 'copyright text');
   assert.ok(res.text.includes('All rights reserved.'));
+  assert.ok(res.text.includes('0724 401 515'), 'support number');
 });
 
 test('signed-in pages carry the copyright line under the content', async () => {
   const res = await manager.get('/').expect(200);
   assert.ok(res.text.includes(COPYRIGHT), 'copyright text');
+  assert.ok(res.text.includes('0724 401 515'), 'support number');
   // after the page content, inside the main column
   assert.ok(res.text.indexOf('<footer class="jt-footer">') > res.text.indexOf('</main>'));
 });

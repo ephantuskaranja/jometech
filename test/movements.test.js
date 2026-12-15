@@ -74,6 +74,7 @@ test('the move prints as a vehicle gate pass, at either site; the gate sees how 
   const move = await openMove(id);
   assert.match((await hq.get(`/check-in/${id}`)).text, new RegExp(`/movements/${move.id}/print`));
   const res = await hq.get(`/movements/${move.id}/print`).expect(200);
+  assert.match(res.text, /css\/print-landscape\.css/, 'gate passes print landscape');
   assert.match(res.text, /Vehicle Gate Pass/);
   assert.match(res.text, new RegExp(move.number));
   assert.match(res.text, /KZX 401A/);

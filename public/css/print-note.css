@@ -134,7 +134,7 @@ footer { display: flex; justify-content: space-between; margin-top: 16px; paddin
 .jc-sign-line { height: 11mm; border-bottom: 1px solid #111827; }
 .job-card footer { margin-top: 8px; }
 
-/* ---------- Customer gate pass (visitors/views/pass-print.ejs): the top half of an A4 page, like the paper one ---------- */
+/* ---------- Customer gate pass (visitors and movements, views/pass-print.ejs): landscape, sizes in print-landscape.css ---------- */
 .gp-sheet { position: relative; min-height: 0; }
 .gp-sheet.is-cancelled::after { content: "CANCELLED"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 72pt Archivo, Arial, sans-serif; color: rgb(180 35 24 / .14); transform: rotate(-20deg); pointer-events: none; }
 .gp-company { font: 700 20pt/1.1 Archivo, Arial, sans-serif; color: #1d3fbf; text-transform: uppercase; text-align: center; }

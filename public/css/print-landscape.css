@@ -1,0 +1,25 @@
+/* Gate passes print landscape, filling the A4 sheet (client request, 2026-12-15). On top of print-note.css,
+   and a file of its own: @page is for the whole document, and every other printout stays portrait. */
+@page { size: A4 landscape; margin: 7mm 12mm; }
+
+@media print, screen and (min-width: 305mm) {
+  .gp-sheet { font-size: 13.5pt; }
+  .gp-company { font-size: 28pt; }
+  .gp-head { margin: 4mm 0 5mm; }
+  .gp-logo { height: 24mm; }
+  .gp-sheet h1 { font-size: 20pt; }
+  .gp-no { font-size: 15pt; }
+  .gp-stamp .jt-stamp { width: 62mm; margin: 0; }
+  .gp-stamp .jt-stamp-date { font-size: 10.3pt; }
+  .gp-stamp .jt-stamp-sig { height: 12.6mm; max-width: 30mm; }
+  .gp-sheet .label { font-size: 10.5pt; }
+  .gp-grid td { height: 12mm; padding: 5px 10px; }
+  .gp-note { font-size: 11.5pt; margin-top: 4mm; }
+  .gp-sheet footer { margin-top: 4mm; }
+  .gp-sheet .small { font-size: 9.5pt; }
+}
+@media print { .gp-sheet { break-inside: avoid; padding: 2mm 0 0; } }
+@media screen and (min-width: 305mm) {
+  .gp-sheet { width: 297mm; min-height: 210mm; }
+  .toolbar { max-width: 297mm; }
+}
