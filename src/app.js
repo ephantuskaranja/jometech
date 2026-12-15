@@ -25,6 +25,7 @@ import { router as vehicleRoutes } from './modules/vehicles/routes.js';
 import { router as searchRoutes } from './modules/search/routes.js';
 import { router as checkinRoutes } from './modules/checkins/routes.js';
 import { router as movementRoutes } from './modules/movements/routes.js';
+import { router as tripRoutes } from './modules/trips/routes.js';
 import { router as visitorRoutes } from './modules/visitors/routes.js';
 import { router as bookingRoutes } from './modules/visitors/booking-routes.js';
 import { router as passRoutes } from './modules/visitors/pass-routes.js';
@@ -183,6 +184,7 @@ export function createApp() {
   app.use(searchRoutes);
   app.use(checkinRoutes);
   app.use(movementRoutes);
+  app.use(tripRoutes);
   app.use(bookingRoutes);      // before visitorRoutes: /visitors/expected isn't a visitor
   app.use(passRoutes);         // before visitorRoutes: /visitors/passes isn't a visitor
   app.use(visitorRoutes);

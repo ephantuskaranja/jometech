@@ -539,7 +539,7 @@ button.jt-site-pill:hover { background: var(--bs-tertiary-bg); }
 .jt-meta > span { display: inline-flex; align-items: center; gap: .375rem; }
 .jt-meta .bi { color: var(--bs-tertiary-color); }
 .jt-tabs { --bs-nav-tabs-border-color: var(--bs-border-color); --bs-nav-tabs-link-active-bg: transparent; --bs-nav-tabs-link-active-border-color: transparent; --bs-nav-link-color: var(--bs-tertiary-color); --bs-nav-link-hover-color: var(--bs-body-color); gap: .25rem; flex-wrap: nowrap; overflow-x: auto; padding: 0 1.125rem; }
-.jt-tabs .nav-link { border: 0; border-bottom: 2px solid transparent; font-weight: 600; white-space: nowrap; padding: .8rem .75rem; }
+.jt-tabs .nav-link { border: 0; margin-bottom: 0; border-bottom: 2px solid transparent; font-weight: 600; white-space: nowrap; padding: .8rem .75rem; }
 .jt-tabs .nav-link.active { color: var(--bs-body-color); border-bottom-color: var(--bs-primary); }
 /* Purchasing's tabs: each says what it is for. */
 .jt-tabs-hinted .nav-link { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
@@ -963,3 +963,9 @@ details.jt-report-section > summary:hover h3 { text-decoration: underline; }
 .jt-pager-size .form-select { width: auto; padding-top: .2rem; padding-bottom: .2rem; }
 .jt-pager .pagination { --bs-pagination-active-bg: var(--bs-primary); --bs-pagination-active-border-color: var(--bs-primary); --bs-pagination-color: var(--bs-primary); --bs-pagination-active-color: var(--jt-on-primary); }
 .jt-pager .page-link { min-width: 2.25rem; min-height: 2.25rem; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Trips (trips/views): the places of a trip, and its form rows */
+.jt-trip-stop + .jt-trip-stop { margin-top: .35rem; }
+.jt-trip-fields { grid-template-columns: 1fr 1fr; }
+.jt-trip-note { grid-column: 1 / -1; }
+@media (min-width: 768px) { .jt-trip-fields { grid-template-columns: 1fr 1fr 2fr; } .jt-trip-note { grid-column: auto; } }

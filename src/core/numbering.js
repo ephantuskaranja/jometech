@@ -49,6 +49,7 @@ export const NUMBER_FORMATS = {
   booking:   { prefix: 'BKG', yearly: true },   // a visitor expected at a site
   visitor_pass: { prefix: 'CGP', yearly: true }, // a customer gate pass: a visitor sent from one site to the other
   qc:        { prefix: 'QC', yearly: true },    // a quality inspection of a job
+  trip:      { prefix: 'TRP', yearly: true },   // our own vehicle out on errands (client request 2026-12-15)
 };
 
 const PAD = 4; // 0001; grows to 10000 by itself if a year is that busy

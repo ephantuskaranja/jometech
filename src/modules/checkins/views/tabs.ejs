@@ -1,8 +1,8 @@
 <%#
   The Vehicles page's tabs: a vehicle's whole stay, and the register, in one place. At the gate (arriving, leaving,
   moving between sites: the gate's tab, and the only one the gate sees) · In the workshop · Checked out · Movements ·
-  All vehicles (every customer vehicle, /vehicles).
-  Locals: tab ('gate' | 'in' | 'out' | 'moves' | 'all'), inCount (optional), hasOtherSites, canManage, canGate,
+  All vehicles (every customer vehicle, /vehicles) · Trips (where our own vehicles went, /trips; trips.manage).
+  Locals: tab ('gate' | 'in' | 'out' | 'moves' | 'all' | 'trips'), inCount (optional), hasOtherSites, canManage, canGate,
   canAll (optional, defaults to canManage).
 %>
 <% const tabLink = (key, href, label, badge = null) => { const on = tab === key; %>
@@ -13,4 +13,5 @@
   <% if (canManage) { tabLink('in', '/check-in', 'In the workshop', locals.inCount); tabLink('out', '/check-in?show=out', 'Checked out'); } %>
   <% if (canManage && hasOtherSites) { tabLink('moves', '/check-in?show=moves', 'Movements'); } %>
   <% if (locals.canAll ?? canManage) { tabLink('all', '/vehicles', 'All vehicles'); } %>
+  <% if (user.can('trips.manage')) { tabLink('trips', '/trips', 'Trips'); } %>
 </nav>

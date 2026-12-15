@@ -10,10 +10,10 @@ export const nav = [
     label: 'Workshop',
     items: [
       { label: 'Dashboard', href: '/', icon: 'grid-1x2', ready: true },
-      // Vehicles (was Check-in + Vehicles): the gate, the workshop, checked out, movements and the register of all
-      // vehicles as tabs of one page. Those who check vehicles in (or the gate) land on /check-in; sales on All vehicles.
-      { label: 'Vehicles', href: '/check-in', hrefFor: (user) => (user.can('checkin.manage') || user.can('checkin.gate') ? '/check-in' : '/vehicles'),
-        icon: 'truck', permission: ['checkin.manage', 'checkin.gate', ...MENU_CUSTOMERS], match: ['/check-in', '/vehicles', '/movements'], ready: true },
+      // Vehicles (was Check-in + Vehicles): the gate, the workshop, checked out, movements, the register of all
+      // vehicles and Trips (our own vehicles) as tabs of one page. Those who check vehicles in (or the gate) land on /check-in; sales on All vehicles.
+      { label: 'Vehicles', href: '/check-in', hrefFor: (user) => (user.can('checkin.manage') || user.can('checkin.gate') ? '/check-in' : MENU_CUSTOMERS.some((p) => user.can(p)) ? '/vehicles' : '/trips'),
+        icon: 'truck', permission: ['checkin.manage', 'checkin.gate', 'trips.manage', ...MENU_CUSTOMERS], match: ['/check-in', '/vehicles', '/movements', '/trips'], ready: true },
       // Quality checks are a tab of Jobs (/qc), for those who do them.
       { label: 'Jobs', href: '/jobs', icon: 'wrench-adjustable', permission: ['jobs.view', 'jobs.progress', 'jobs.manage', 'qc.manage'], match: ['/qc'], ready: true },
       // Expected visitors and gate passes are tabs of Visitors (fewer menu items). Sales only book: Visitors opens Expected for them.

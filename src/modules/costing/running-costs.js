@@ -10,6 +10,7 @@ export const CATEGORIES = [
   { key: 'water', label: 'Water' },
   { key: 'internet', label: 'Internet & phone' },
   { key: 'fuel', label: 'Fuel & transport' },
+  { key: 'vehicles', label: 'Vehicle maintenance' }, // our own vehicles: service, tyres, insurance (2026-12-15)
   { key: 'equipment', label: 'Equipment & repairs' },
   { key: 'other', label: 'Other' },
 ];

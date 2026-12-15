@@ -1,0 +1,77 @@
+<%# Record a trip of one of our vehicles, or correct one: the vehicle, the day, the driver, and each place it went to. %>
+<%
+  const driver = String(values.driver_name ?? '').replace(/^name:/, '').trim();
+  const drivers = driver && !staff.includes(driver) ? [driver, ...staff] : staff;
+%>
+<%- include('partials/page-header', {
+  crumb: ['Workshop', { label: 'Vehicles', href: '/check-in' }, { label: 'Trips', href: '/trips' }, trip ? trip.number : 'New'],
+  heading: trip ? `Trip ${trip.number}` : 'Record a trip',
+  sub: trip ? `Recorded by ${trip.recorded_by_name ?? 'someone no longer here'}, ${fmt.dateTime(trip.created_at)}. Change what is wrong and save.` : 'One of our own vehicles: who drove, every place it went to, and why.',
+}) %>
+
+<form method="post" action="<%= trip ? `/trips/${trip.id}` : '/trips' %>" novalidate x-data="tripForm(<%= JSON.stringify({ rows, site: defaultSite }) %>)">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <section class="card mb-4">
+    <div class="card-body jt-fields">
+      <%- include('partials/field', { name: 'vehicle_id', label: 'Vehicle', type: 'select', value: values.vehicle_id, error: errors.vehicle_id, required: true, blank: 'Choose the vehicle',
+            options: vehicles.map((v) => ({ value: String(v.id), label: `${v.name} · ${v.reg_no}` })) }) %>
+      <%- include('partials/field', { name: 'trip_on', label: 'Day', type: 'date', value: values.trip_on, error: errors.trip_on, required: true, attrs: `max="${today}"` }) %>
+      <%- include('partials/field', { name: 'driver_name', label: 'Driver', type: 'select', searchable: true, value: driver, error: errors.driver_name, required: true,
+            blank: 'Who drove', options: drivers, hint: 'Pick from the staff list, or type a name that isn’t on it.', attrs: 'data-tom-free="1" data-tom-free-note="not on the staff list"' }) %>
+    </div>
+  </section>
+
+  <section class="card mb-4">
+    <div class="card-header"><h2 class="h6 mb-0">Where it went</h2></div>
+    <div class="card-body d-grid gap-3">
+      <% if (errors.stops) { %><div class="jt-error-text" role="alert"><%= errors.stops %></div><% } %>
+      <template x-for="(row, i) in rows" :key="row.key">
+        <div class="jt-po-line">
+          <div>
+            <label class="form-label" :for="`stop-place-${row.key}`" x-text="rows.length > 1 ? `Place ${i + 1}` : 'Place'"></label>
+            <input class="form-control" type="text" :id="`stop-place-${row.key}`" name="stop_place" x-model="row.place" maxlength="150" list="trip-places" autocomplete="off" placeholder="e.g. the supplier, the bank, a hardware shop">
+          </div>
+          <button type="button" class="btn jt-icon-btn" x-show="rows.length > 1" @click="removeRow(i)" :aria-label="`Remove place ${i + 1}`"><i class="bi bi-x-lg"></i></button>
+          <div class="jt-po-fields jt-trip-fields">
+            <div><label class="form-label" :for="`stop-reason-${row.key}`">Reason</label>
+              <select class="form-select" :id="`stop-reason-${row.key}`" name="stop_reason" x-model="row.reason">
+                <% reasons.forEach((r) => { %><option value="<%= r.value %>"><%= r.label %></option><% }) %>
+              </select></div>
+            <div><label class="form-label" :for="`stop-site-${row.key}`">For site</label>
+              <select class="form-select" :id="`stop-site-${row.key}`" name="stop_site" x-model="row.site_id">
+                <% sites.forEach((s) => { %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+              </select></div>
+            <div class="jt-trip-note"><label class="form-label" :for="`stop-note-${row.key}`" x-text="row.reason === 'other' ? 'Details (needed)' : 'Details (optional)'"></label>
+              <input class="form-control" type="text" :id="`stop-note-${row.key}`" name="stop_note" x-model="row.note" maxlength="255" autocomplete="off" placeholder="e.g. welding rods for the tipper"></div>
+          </div>
+        </div>
+      </template>
+      <datalist id="trip-places"><% places.forEach((p) => { %><option value="<%= p %>"></option><% }) %></datalist>
+      <div><button type="button" class="btn btn-outline-secondary btn-sm" @click="addRow()"><i class="bi bi-plus-lg"></i>Add another place</button></div>
+    </div>
+  </section>
+
+  <div class="jt-savebar">
+    <span class="jt-savebar-note"><i class="bi bi-signpost-split"></i><%= trip ? 'Nothing changes until you save.' : 'Fuel and service costs go under Running costs, not here.' %></span>
+    <div class="jt-savebar-actions">
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="/trips<%= trip ? `?month=${trip.trip_on.slice(0, 7)}` : '' %>">Cancel</a>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= trip ? 'Save changes' : 'Save trip' %></button>
+    </div>
+  </div>
+</form>
+
+<% if (trip) { %>
+  <section class="card mt-4">
+    <div class="card-header"><h2 class="h6 mb-0">History</h2></div>
+    <div class="card-body d-grid gap-3">
+      <%- include('partials/history', { entries, labels: { vehicle: 'Vehicle', trip_on: 'Day', driver_name: 'Driver', stops: 'Where it went' } }) %>
+      <% if (canDelete) { %>
+        <form method="post" action="/trips/<%= trip.id %>/delete" x-data @submit="if (!confirm(<%= JSON.stringify(`Delete ${trip.number}? Use this only for a trip recorded by mistake.`) %>)) $event.preventDefault()">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-outline-danger btn-sm" type="submit">Delete this trip</button>
+        </form>
+      <% } %>
+    </div>
+  </section>
+<% } %>

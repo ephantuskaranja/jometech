@@ -1,0 +1,29 @@
+<%# Trips → Our vehicles: the pickup and any other vehicle Jome-Tech owns. Managers and up. %>
+<%- include('partials/page-header', {
+  crumb: ['Workshop', { label: 'Vehicles', href: '/check-in' }, { label: 'Trips', href: '/trips' }, 'Our vehicles'],
+  heading: 'Our vehicles',
+  sub: 'The vehicles Jome-Tech owns, for recording trips. Customers’ vehicles are under All vehicles.',
+  actions: [{ label: 'Add a vehicle', href: '/trips/vehicles/new', icon: 'plus-lg', primary: true }],
+}) %>
+<section class="card">
+  <% if (!list.length) { %>
+    <%- include('partials/empty', { icon: 'truck-front', heading: 'No vehicles yet', text: 'Add the pickup, then record its trips.', action: { label: 'Add a vehicle', href: '/trips/vehicles/new' } }) %>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table jt-table mb-0">
+        <thead><tr><th>Vehicle</th><th>Number plate</th><th class="text-end">Trips</th><th>Last trip</th></tr></thead>
+        <tbody>
+          <% list.forEach((v) => { %>
+            <tr>
+              <td><a class="jt-row-link" href="/trips/vehicles/<%= v.id %>"><%= v.name %></a>
+                <% if (!v.is_active) { %><%- include('partials/pill', { text: 'Not in use', tone: 'neutral' }) %><% } %></td>
+              <td><%- include('partials/plate', { reg: v.reg_no }) %></td>
+              <td class="text-end jt-num"><%= v.trips %></td>
+              <td class="text-nowrap"><%= v.last_trip_on ? fmt.date(v.last_trip_on) : '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>

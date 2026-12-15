@@ -1,0 +1,98 @@
+<%# Vehicles → Trips: one month of where our own vehicles went, who drove and why. Newest first. %>
+<%
+  const query = (changes = {}) => { // this page's address with some filters changed
+    const q = { month, vehicle: filter.vehicleId, driver: filter.driver, reason: filter.reason, site: filter.siteId, ...changes };
+    return `/trips?${new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString()}`;
+  };
+  const filtered = Boolean(filter.vehicleId || filter.driver || filter.reason || filter.siteId);
+  const hasVehicle = vehicles.some((v) => v.is_active);
+  const perSite = totals.sites.map(([name, n]) => `${name} ${n}`).join(' · ');
+  const rest = totals.stops - (totals.reasons.get('supplies') ?? 0) - (totals.reasons.get('errand') ?? 0);
+%>
+<%- include('partials/page-header', {
+  crumb: ['Workshop', { label: 'Vehicles', href: '/check-in' }, 'Trips'],
+  heading: 'Trips',
+  sub: 'Where our own vehicles went, who drove and why. Customers’ vehicles moving between sites are under Movements.',
+  sort: 'Newest first',
+  actions: [...(canManageVehicles ? [{ label: 'Our vehicles', href: '/trips/vehicles', icon: 'truck-front' }] : []),
+    ...(hasVehicle ? [{ label: 'Record a trip', href: '/trips/new', icon: 'plus-lg', primary: true }] : [])],
+}) %>
+<%- include('checkins/views/tabs', { ...tabs, standalone: true }) %>
+
+<div class="d-flex align-items-center gap-2 mb-4 flex-wrap">
+  <a class="btn btn-outline-secondary btn-sm" href="<%= query({ month: prev, driver: '' }) %>" aria-label="Previous month"><i class="bi bi-chevron-left"></i></a>
+  <h2 class="h5 mb-0 px-2"><%= label %></h2>
+  <% if (month < thisMonth) { %><a class="btn btn-outline-secondary btn-sm" href="<%= query({ month: next, driver: '' }) %>" aria-label="Next month"><i class="bi bi-chevron-right"></i></a>
+    <a class="btn btn-link btn-sm" href="<%= query({ month: thisMonth, driver: '' }) %>">This month</a><% } %>
+</div>
+
+<%- include('partials/kpis', { items: [
+  { label: 'Trips', value: totals.trips, foot: filtered ? 'matching the filters' : `in ${label}`, icon: 'signpost-split' },
+  { label: 'Places visited', value: totals.stops, foot: perSite || 'for each site', icon: 'geo-alt' },
+  { label: 'For supplies', value: totals.reasons.get('supplies') ?? 0, foot: 'places', icon: 'box-seam' },
+  { label: 'Errands and other', value: (totals.reasons.get('errand') ?? 0) + rest, foot: 'places', icon: 'card-checklist' },
+] }) %>
+
+<section class="card">
+  <form class="jt-toolbar" method="get" action="/trips">
+    <input type="hidden" name="month" value="<%= month %>">
+    <% if (vehicles.length > 1) { %>
+      <div style="min-width: 10rem">
+        <select class="form-select" name="vehicle" aria-label="Vehicle" x-data @change="$el.form.submit()">
+          <option value="">All vehicles</option>
+          <% vehicles.forEach((v) => { %><option value="<%= v.id %>"<%= filter.vehicleId === v.id ? ' selected' : '' %>><%= v.name %> · <%= v.reg_no %></option><% }) %>
+        </select>
+      </div>
+    <% } %>
+    <div style="min-width: 10rem">
+      <select class="form-select" name="driver" aria-label="Driver" x-data @change="$el.form.submit()">
+        <option value="">All drivers</option>
+        <% drivers.forEach((d) => { %><option value="<%= d %>"<%= filter.driver === d ? ' selected' : '' %>><%= d %></option><% }) %>
+      </select>
+    </div>
+    <div style="min-width: 10rem">
+      <select class="form-select" name="reason" aria-label="Reason" x-data @change="$el.form.submit()">
+        <option value="">All reasons</option>
+        <% reasons.forEach((r) => { %><option value="<%= r.value %>"<%= filter.reason === r.value ? ' selected' : '' %>><%= r.label %></option><% }) %>
+      </select>
+    </div>
+    <% if (sites.length > 1) { %>
+      <div style="min-width: 9rem">
+        <select class="form-select" name="site" aria-label="For site" x-data @change="$el.form.submit()">
+          <option value="">For any site</option>
+          <% sites.forEach((s) => { %><option value="<%= s.id %>"<%= filter.siteId === s.id ? ' selected' : '' %>>For <%= s.name %></option><% }) %>
+        </select>
+      </div>
+    <% } %>
+    <span class="jt-count"><%= list.length %> <%= list.length === 1 ? 'trip' : 'trips' %><%= list.length === 500 ? ' (first 500: filter to narrow)' : '' %></span>
+  </form>
+
+  <% if (!list.length) { %>
+    <%- include('partials/empty', !vehicles.length
+      ? { icon: 'truck-front', heading: 'Add the pickup first', text: canManageVehicles ? 'Put each of our own vehicles on the list once; then its trips can be recorded.' : 'Ask a manager to put it on the list (Our vehicles); then its trips can be recorded.', action: canManageVehicles ? { label: 'Add a vehicle', href: '/trips/vehicles/new' } : null }
+      : filtered ? { icon: 'search', heading: 'No trips match', text: 'Try another month, or take a filter off.' }
+      : { icon: 'signpost-split', heading: `No trips recorded in ${label}`, text: 'Record each trip on the day: the driver, the places and what for.', action: hasVehicle ? { label: 'Record a trip', href: '/trips/new' } : null }) %>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table jt-table mb-0">
+        <thead><tr><th>Trip</th><th>Vehicle</th><th>Driver</th><th>Where and why</th><th class="d-none d-xl-table-cell">Recorded by</th></tr></thead>
+        <tbody>
+          <% list.forEach((t) => { %>
+            <tr>
+              <td class="text-nowrap"><a class="jt-row-link" href="/trips/<%= t.id %>"><%= fmt.date(t.trip_on) %></a><span class="jt-sub font-monospace"><%= t.number %></span></td>
+              <td class="text-nowrap"><%= t.vehicle_name %><span class="jt-sub"><%= t.reg_no %></span></td>
+              <td><%= t.driver_name %></td>
+              <td>
+                <% t.stops.forEach((s) => { %>
+                  <div class="jt-trip-stop"><span class="fw-semibold"><%= s.place %></span>
+                    <span class="small text-body-secondary"><%= reasonLabel(s.reason) %> · for <%= s.site_name %><% if (s.note) { %> · <%= s.note %><% } %></span></div>
+                <% }) %>
+              </td>
+              <td class="d-none d-xl-table-cell text-body-secondary"><%= t.recorded_by_name ?? '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>

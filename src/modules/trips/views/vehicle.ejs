@@ -1,0 +1,37 @@
+<%# Add one of our vehicles, or change it. One that was sold is marked not in use: its trips stay. %>
+<%- include('partials/page-header', {
+  crumb: ['Workshop', { label: 'Trips', href: '/trips' }, { label: 'Our vehicles', href: '/trips/vehicles' }, vehicle ? vehicle.name : 'New'],
+  heading: vehicle ? vehicle.name : 'Add a vehicle',
+  sub: 'A vehicle Jome-Tech owns, such as the pickup.',
+}) %>
+<form method="post" action="<%= vehicle ? `/trips/vehicles/${vehicle.id}` : '/trips/vehicles' %>" novalidate>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <section class="card mb-4">
+    <div class="card-body d-grid gap-3">
+      <div class="jt-fields">
+        <%- include('partials/field', { name: 'name', label: 'Name', value: values.name, error: errors.name, required: true, placeholder: 'e.g. Pickup', attrs: 'maxlength="60"' }) %>
+        <%- include('partials/field', { name: 'reg_no', label: 'Number plate', value: values.reg_no, error: errors.reg_no, required: true, placeholder: 'e.g. KDA 123A', autocomplete: 'off', attrs: 'maxlength="20"' }) %>
+      </div>
+      <% if (vehicle) { %>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="f-is_active" name="is_active" value="1"<%= values.is_active === '1' ? ' checked' : '' %>>
+          <label class="form-check-label" for="f-is_active">In use</label>
+          <div class="form-text">Untick it if it was sold or is off the road. No new trips can be recorded; the past ones stay.</div>
+        </div>
+      <% } %>
+    </div>
+  </section>
+  <div class="jt-savebar">
+    <span class="jt-savebar-note"><i class="bi bi-truck-front"></i>Its fuel and service costs go under Running costs.</span>
+    <div class="jt-savebar-actions">
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="/trips/vehicles">Cancel</a>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= vehicle ? 'Save changes' : 'Add vehicle' %></button>
+    </div>
+  </div>
+</form>
+<% if (vehicle) { %>
+  <section class="card mt-4">
+    <div class="card-header"><h2 class="h6 mb-0">History</h2></div>
+    <div class="card-body"><%- include('partials/history', { entries, labels: { name: 'Name', reg_no: 'Number plate', is_active: 'In use' } }) %></div>
+  </section>
+<% } %>

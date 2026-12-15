@@ -979,6 +979,17 @@ document.addEventListener('alpine:init', () => {
   });
 
   // Stock count: "Found something not on the sheet?" (an item, with its size for a plate).
+  // A trip of one of our vehicles (trips/views/form.ejs): a row per place it went to.
+  Alpine.data('tripForm', ({ rows = [], site = '' } = {}) => {
+    let next = 0;
+    const row = (r = {}) => ({ key: next++, place: '', reason: 'supplies', note: '', ...r, site_id: r.site_id || site });
+    return {
+      rows: (rows.length ? rows : [{}]).map(row),
+      addRow() { this.rows.push(row({ site_id: this.rows.at(-1)?.site_id || site })); this.$nextTick(() => document.getElementById(`stop-place-${this.rows.at(-1).key}`)?.focus()); },
+      removeRow(i) { this.rows.splice(i, 1); },
+    };
+  });
+
   Alpine.data('countAddLine', ({ items = [] } = {}) => ({
     items, item_id: '',
     get item() { return this.items.find((i) => String(i.id) === String(this.item_id)) ?? null; },

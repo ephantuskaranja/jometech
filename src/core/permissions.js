@@ -10,6 +10,7 @@ export const PERMISSIONS = [
   // module, key, description
   ['Workshop', 'checkin.manage', 'Check vehicles in and out'],
   ['Workshop', 'checkin.gate', 'Log vehicles in at the gate, and clear released vehicles out'],
+  ['Workshop', 'trips.manage', 'Record where the company’s own vehicles went (Vehicles → Trips)'],
   ['Workshop', 'jobs.view', 'See jobs and their details'],
   ['Workshop', 'jobs.manage', 'Create jobs, move stages, assign work'],
   ['Workshop', 'jobs.progress', 'Update own tasks and add photos'],
@@ -56,7 +57,7 @@ export const ROLES = [
   {
     key: 'supervisor', name: 'Supervisor',
     description: 'Jobs, check-in, attendance and quality checks at their sites',
-    permissions: ['checkin.manage', 'checkin.gate', 'goods.gate', 'jobs.view', 'jobs.manage', 'jobs.progress', 'jobs.allow_materials', 'qc.manage', 'attendance.manage', 'reports.view', 'visitors.view', 'visitors.book', 'purchasing.request', 'purchasing.draft'],
+    permissions: ['checkin.manage', 'checkin.gate', 'goods.gate', 'jobs.view', 'jobs.manage', 'jobs.progress', 'jobs.allow_materials', 'qc.manage', 'attendance.manage', 'reports.view', 'visitors.view', 'visitors.book', 'purchasing.request', 'purchasing.draft', 'trips.manage'],
   },
   {
     key: 'sales', name: 'Sales',

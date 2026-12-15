@@ -41,7 +41,7 @@
                   <% if (errors[`amount_${c.key}`]) { %><div class="invalid-feedback"><%= errors[`amount_${c.key}`] %></div><% } %>
                 </td>
                 <td>
-                  <input class="form-control form-control-sm<%= errors[`note_${c.key}`] ? ' is-invalid' : '' %>" name="note_<%= c.key %>" value="<%= val(c, 'note') %>" maxlength="150" aria-label="Note for <%= c.label %>" placeholder="<%= c.key === 'other' ? 'What was it? (needed)' : 'Optional, e.g. KPLC token' %>">
+                  <input class="form-control form-control-sm<%= errors[`note_${c.key}`] ? ' is-invalid' : '' %>" name="note_<%= c.key %>" value="<%= val(c, 'note') %>" maxlength="150" aria-label="Note for <%= c.label %>" placeholder="<%= { other: 'What was it? (needed)', fuel: 'Optional, e.g. pickup fuel, M-Pesa', vehicles: 'Optional, e.g. pickup service, tyres' }[c.key] ?? 'Optional, e.g. KPLC token' %>">
                   <% if (errors[`note_${c.key}`]) { %><div class="invalid-feedback"><%= errors[`note_${c.key}`] %></div><% } %>
                 </td>
               </tr>

@@ -68,7 +68,7 @@
     <div class="card-body d-grid gap-3">
       <div class="jt-fields">
         <%- include('partials/field', { name: 'transport_cost', label: 'Transport for this delivery', type: 'money', value: values.transport_cost, error: errors.transport_cost,
-              hint: 'Optional. Shared across the items by value, and added to their stock cost.', attrs: 'x-model="transport"' }) %>
+              hint: 'Only what you paid for a hired vehicle or the supplier’s delivery; leave it empty if our pickup collected them (its fuel is in Running costs). Shared across the items by value.', attrs: 'x-model="transport"' }) %>
         <dl class="jt-totals mb-0">
           <div><dt>Goods</dt><dd class="jt-num" x-text="`KES ${money(goodsTotal)}`"></dd></div>
           <div><dt>Transport</dt><dd class="jt-num" x-text="money(transportNum)"></dd></div>
