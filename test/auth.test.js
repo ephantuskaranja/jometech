@@ -155,7 +155,7 @@ test('the login page says when it was closing the app that logged out', async ()
   assert.match(login.text, /session\.js\?v=\w+" data-mode="login"/);
   assert.doesNotMatch(login.text, /because the app was closed/);
   const closed = await request(app).get('/login?closed=1&next=%2Finventory').expect(200);
-  assert.match(closed.text, /You were logged out because the app was closed/);
+  assert.match(closed.text, /You were logged out because the app was closed for more than 10 seconds/);
   assert.match(closed.text, /name="next" value="\/inventory"/);
 });
 

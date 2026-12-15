@@ -16,7 +16,7 @@
   const OUT = 'jt-logged-out';
   const TRIED = 'jt-close-tried';
   const LOCK = 'jt-open';
-  const GAP_MS = 10_000; // moving between pages, or a reload, is shorter than this
+  const GAP_MS = 10_000; // moving between pages, or a reload, is shorter than this (the login page says "10 seconds" too)
   if (!mode || !navigator.locks) return; // plain http or an old browser: only the idle limit applies
 
   let store;
