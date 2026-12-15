@@ -4,6 +4,8 @@ import ExcelJS from 'exceljs';
 import { can } from '../../core/auth.js';
 import { check, httpError, optionalAmount, optionalText } from '../../core/validate.js';
 import { db } from '../../core/db.js';
+import { history } from '../../core/audit.js';
+import { fmt } from '../../core/format.js';
 import { isDay, localDay } from '../../core/dates.js';
 import { listSites } from '../sites/service.js';
 import * as costing from './service.js';
@@ -14,7 +16,7 @@ import { guide } from './pricing.js';
 import { getSetting, setSetting } from '../../core/settings.js';
 
 // System → Closed days: the days the workshop didn't work (Christmas …). Left out of a job's work days.
-// Running costs: entered once a month per site, shared across that month's jobs by work days.
+// Running costs: entered per site as they are paid; a month's total is shared across its jobs by work days.
 export const router = Router();
 router.use('/admin/closed-days', can('system.settings'));
 
@@ -57,25 +59,28 @@ router.post('/admin/closed-days/:id/delete', async (req, res) => {
   res.redirect('/admin/closed-days');
 });
 
-// ---------- running costs: once a month per site (managers and admins) ----------
+// ---------- running costs: as many entries a month as there were payments (managers and admins) ----------
 
 const seeCosts = can('costing.view');
 
-const runningSchema = z.object(Object.fromEntries(running.CATEGORIES.flatMap((c) => [
-  [`amount_${c.key}`, optionalAmount()],
-  [`note_${c.key}`, optionalText(150)],
-])));
+const runningSchema = z.object({
+  spent_on: z.string().trim().refine(isDay, 'Choose the day').refine((d) => !isDay(d) || d <= localDay(), 'That day hasn’t come yet'),
+  category: z.string().refine((k) => running.CATEGORIES.some((c) => c.key === k), 'Choose the cost'),
+  amount: optionalAmount().refine((n) => n > 0, 'Enter the amount'),
+  note: optionalText(150),
+}).refine((d) => d.category !== 'other' || d.note, { path: ['note'], message: 'Say what it was' });
 
-async function renderRunning(req, res, month, { status = 200, values = null, errors = {} } = {}) {
+async function renderRunning(req, res, month) {
   if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
-  const [saved, share] = await Promise.all([running.forMonth(req.site.id, month), makeShares().period('month', req.site.id, month)]);
+  const [saved, share, entries] = await Promise.all([running.forMonth(req.site.id, month), makeShares().period('month', req.site.id, month),
+    history('running_costs', req.site.id)]);
   const jobIds = [...share.jobs.keys()];
   const jobs = jobIds.length ? await db('jobs as j').join('customers as c', 'c.id', 'j.customer_id').whereIn('j.id', jobIds)
     .select('j.id', 'j.number', 'j.status', 'c.name as customer_name') : [];
-  res.status(status).render('costing/views/running-costs', {
+  res.render('costing/views/running-costs', {
     title: `Running costs · ${running.monthLabel(month)}`, month, label: running.monthLabel(month),
     prev: running.shiftMonth(month, -1), next: running.shiftMonth(month, 1), thisMonth: localDay().slice(0, 7),
-    saved, values, errors, share, site: req.site, places: await placesPerSite(`${month}-01`, running.monthEnd(month)),
+    saved, share, entries, site: req.site, places: await placesPerSite(`${month}-01`, running.monthEnd(month)),
     jobs: jobs.map((j) => ({ ...j, days: share.jobs.get(j.id) })).sort((a, b) => b.days - a.days),
   });
 }
@@ -85,17 +90,57 @@ router.get('/costing/running-costs', seeCosts, async (req, res) => {
   await renderRunning(req, res, month);
 });
 
-router.post('/costing/running-costs', seeCosts, async (req, res) => {
-  const month = running.requireMonth(String(req.body.month ?? ''));
-  if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
-  const { data, errors: invalid } = check(runningSchema, req.body);
-  const errors = { ...invalid };
-  if (data?.amount_other && !data.note_other) errors.note_other = 'Say what the other cost was';
-  if (Object.keys(errors).length) return renderRunning(req, res, month, { status: 422, values: req.body, errors });
-  const amounts = Object.fromEntries(running.CATEGORIES.map((c) => [c.key, { amount: data[`amount_${c.key}`], note: data[`note_${c.key}`] }]));
-  await running.saveMonth(req.site.id, month, amounts, req);
-  req.session.flash = { type: 'success', text: `Running costs for ${running.monthLabel(month)} at ${req.site.name} saved. Jobs that month carry their share by work days.` };
+async function loadEntry(req) {
+  const id = Number(req.params.id);
+  const entry = Number.isInteger(id) && id > 0 ? await running.getEntry(id) : null;
+  if (!entry || !req.user.sites.some((s) => s.id === entry.site_id)) throw httpError(404, 'That cost doesn’t exist.');
+  return entry;
+}
+
+async function renderEntry(req, res, { status = 200, entry = null, values, errors = {}, twice = null }) {
+  res.status(status).render('costing/views/running-cost', {
+    title: entry ? 'Running cost' : 'Add a cost', entry, values, errors, twice, categories: running.CATEGORIES, today: localDay(),
+    siteName: entry?.site_name ?? req.site.name, backMonth: entry?.month ?? (isDay(values.spent_on) ? values.spent_on.slice(0, 7) : localDay().slice(0, 7)),
+    entries: entry ? await history('running_cost', entry.id) : [],
+  });
+}
+
+async function saveEntry(req, res, entry) {
+  if (!entry && !req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
+  const values = { spent_on: '', category: '', amount: '', note: '', ...req.body };
+  const { data, errors } = check(runningSchema, req.body);
+  if (errors) return renderEntry(req, res, { status: 422, entry, values, errors });
+  const siteId = entry?.site_id ?? req.site.id;
+  // Looks like one already entered: ask once. `again` holds what the question was about, so changing it asks afresh.
+  const key = [data.spent_on, data.category, data.amount].join('|');
+  const same = entry && key === [entry.spent_on, entry.category, entry.amount].join('|'); // only the note changed
+  const why = same || req.body.again === key ? null : await running.maybeTwice(siteId, data, entry?.id);
+  if (why) return renderEntry(req, res, { status: 422, entry, values, twice: { why, key } });
+  await running.saveEntry(entry?.id ?? null, siteId, data, req);
+  const month = data.spent_on.slice(0, 7);
+  req.session.flash = { type: 'success', text: `${running.categoryLabel(data.category)}, KES ${fmt.money(data.amount)}: ${entry ? 'saved' : 'added'}. It counts in ${running.monthLabel(month)} at ${entry?.site_name ?? req.site.name}.` };
   res.redirect(`/costing/running-costs?month=${month}`);
+}
+
+// Today is filled in; from a past month's page (or the dashboard's reminder), that month's last day.
+router.get('/costing/running-costs/new', seeCosts, async (req, res) => {
+  if (!req.site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
+  const today = localDay();
+  const month = running.isMonth(String(req.query.month ?? '')) ? String(req.query.month) : today.slice(0, 7);
+  await renderEntry(req, res, { values: { spent_on: month < today.slice(0, 7) ? running.monthEnd(month) : today, category: '', amount: '', note: '' } });
+});
+router.post('/costing/running-costs', seeCosts, (req, res) => saveEntry(req, res, null));
+
+router.get('/costing/running-costs/:id', seeCosts, async (req, res) => {
+  const entry = await loadEntry(req);
+  await renderEntry(req, res, { entry, values: { ...entry, amount: fmt.money(entry.amount), note: entry.note ?? '' } });
+});
+router.post('/costing/running-costs/:id', seeCosts, async (req, res) => saveEntry(req, res, await loadEntry(req)));
+router.post('/costing/running-costs/:id/delete', seeCosts, async (req, res) => {
+  const entry = await loadEntry(req);
+  await running.deleteEntry(entry.id, req);
+  req.session.flash = { type: 'success', text: `${running.categoryLabel(entry.category)}, KES ${fmt.money(entry.amount)}: deleted.` };
+  res.redirect(`/costing/running-costs?month=${entry.month}`);
 });
 
 // ---------- Reports → Job costing ----------

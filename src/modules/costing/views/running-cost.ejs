@@ -1,0 +1,46 @@
+<%# One running cost: the day it was paid, what it was and how much. Adding one, or correcting it. %>
+<%- include('partials/page-header', {
+  crumb: ['Reports', { label: 'Job costing', href: '/reports/job-costing' }, { label: 'Running costs', href: `/costing/running-costs?month=${backMonth}` }, entry ? 'Correct' : 'New'],
+  heading: entry ? 'Running cost' : 'Add a cost',
+  sub: entry ? `${siteName}. Entered by ${entry.entered_by_name ?? 'someone no longer here'}, ${fmt.dateTime(entry.created_at)}. Change what is wrong and save.`
+    : `For ${siteName}. Another site’s? Choose it at the top right first.`,
+}) %>
+
+<form method="post" action="/costing/running-costs<%= entry ? `/${entry.id}` : '' %>" novalidate x-data="{ category: <%= JSON.stringify(values.category) %> }">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <% if (twice) { %>
+    <input type="hidden" name="again" value="<%= twice.key %>">
+    <div class="jt-warn-box mb-4" role="alert"><i class="bi bi-exclamation-triangle"></i><span><strong><%= twice.why %></strong> Is this another one? Then save it. If it is the same, press Cancel.</span></div>
+  <% } %>
+  <section class="card mb-4">
+    <div class="card-body jt-fields">
+      <%- include('partials/field', { name: 'spent_on', label: 'Day', type: 'date', value: values.spent_on, error: errors.spent_on, required: true, attrs: `max="${today}"`, hint: 'The day decides the month it counts in.' }) %>
+      <%- include('partials/field', { name: 'category', label: 'Cost', type: 'select', value: values.category, error: errors.category, required: true, blank: 'Choose the cost',
+            options: categories.map((c) => ({ value: c.key, label: c.label })), attrs: 'x-model="category"' }) %>
+      <%- include('partials/field', { name: 'amount', label: 'Amount', type: 'money', value: values.amount, error: errors.amount, required: true }) %>
+      <%- include('partials/field', { name: 'note', label: 'Note', value: values.note, error: errors.note, autocomplete: 'off',
+            attrs: `maxlength="150" :placeholder="({ other: 'What was it? (needed)', fuel: 'e.g. pickup fuel, M-Pesa code', vehicles: 'e.g. pickup service, tyres', equipment: 'e.g. welder repair', electricity: 'e.g. KPLC token' })[category] ?? 'Optional'"` }) %>
+    </div>
+  </section>
+
+  <div class="jt-savebar">
+    <span class="jt-savebar-note"><i class="bi bi-lightning-charge"></i><%= entry ? 'Nothing changes until you save.' : 'Wages come from the weekly payroll, not from here.' %></span>
+    <div class="jt-savebar-actions">
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="/costing/running-costs?month=<%= backMonth %>">Cancel</a>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i><%= twice ? 'Yes, save it' : entry ? 'Save changes' : 'Add cost' %></button>
+    </div>
+  </div>
+</form>
+
+<% if (entry) { %>
+  <section class="card mt-4">
+    <div class="card-header"><h2 class="h6 mb-0">History</h2></div>
+    <div class="card-body d-grid gap-3">
+      <%- include('partials/history', { entries, labels: { spent_on: 'Day', category: 'Cost', amount: 'Amount', note: 'Note' } }) %>
+      <form method="post" action="/costing/running-costs/<%= entry.id %>/delete" x-data @submit="if (!confirm('Delete this cost? Use this only for one entered by mistake.')) $event.preventDefault()">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-outline-danger btn-sm" type="submit">Delete this cost</button>
+      </form>
+    </div>
+  </section>
+<% } %>

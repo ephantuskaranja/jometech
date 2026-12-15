@@ -151,5 +151,5 @@ test('Trips is a tab of Vehicles for those who record them; the gate has neither
   assert.match((await manager.get('/vehicles')).text, /href="\/trips"[^>]*>Trips/);
   assert.equal((await gate.get('/trips')).status, 403);
   assert.doesNotMatch((await gate.get('/check-in/gate')).text, /href="\/trips"/);
-  assert.match((await manager.get('/costing/running-costs')).text, /Vehicle maintenance/);
+  assert.match((await manager.get('/costing/running-costs/new')).text, /Vehicle maintenance/);
 });

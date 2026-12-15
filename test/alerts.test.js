@@ -81,7 +81,15 @@ test('low stock, last work day’s attendance and last month’s running costs',
 
   const month = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
   assert.match((await groupOf('running', person('costing.view'))).rows[0].href, new RegExp(`month=${month}`));
-  await db('running_costs').insert({ site_id: site.id, month, category: 'rent', amount: 1000 });
+  const cost = (m, category) => db('running_costs').insert({ site_id: site.id, month: m, spent_on: `${m}-03`, category, amount: 1000 });
+  await cost(month, 'fuel');
+  assert.equal(await groupOf('running', person('costing.view')), undefined);
+  // One entry doesn't mean all the bills are in: regular ones entered the month before are named; repairs aren't expected.
+  const earlier = addDays(`${month}-01`, -1).slice(0, 7);
+  for (const c of ['rent', 'fuel', 'equipment']) await cost(earlier, c);
+  const bills = (await groupOf('running', person('costing.view'))).rows[0];
+  assert.match(bills.sub, /^Missing: Rent\./);
+  await cost(month, 'rent');
   assert.equal(await groupOf('running', person('costing.view')), undefined);
 });
 

@@ -1,15 +1,14 @@
 <%#
-  Running costs: one month at the site chosen at the top, entered by managers and admins.
+  Running costs: one month at the site chosen at the top: every entry, newest first, and the total of each cost.
   The month's total is shared across the site's jobs by their work days that month.
 %>
-<%
-  const val = (c, field) => (values ? values[`${field}_${c.key}`] ?? '' : field === 'amount' ? (c.amount === null ? '' : fmt.money(c.amount)) : c.note);
-  const total = saved.total;
-%>
+<% const addUrl = `/costing/running-costs/new${month === thisMonth ? '' : `?month=${month}`}`; %>
 <%- include('partials/page-header', {
   crumb: ['Reports', { label: 'Job costing', href: '/reports/job-costing' }, 'Running costs'],
   heading: 'Running costs',
-  sub: `${site.name}. Enter the month’s bills once; each job that month carries a share by the days it was worked on.`,
+  sub: `${site.name}. Add each bill or expense as it is paid; each job that month carries a share by the days it was worked on.`,
+  sort: 'Newest first',
+  actions: [{ label: 'Add a cost', href: addUrl, icon: 'plus-lg', primary: true }],
 }) %>
 <%- include('partials/report-tabs', { tab: 'job-costing' }) %>
 
@@ -22,49 +21,63 @@
 
 <div class="row g-4">
   <div class="col-lg-7">
-    <form method="post" action="/costing/running-costs" novalidate class="card">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <input type="hidden" name="month" value="<%= month %>">
+    <section class="card">
       <div class="card-header d-flex align-items-center gap-2">
-        <h2 class="h6 mb-0 me-auto">Bills for <%= label %></h2>
-        <% if (saved.entered) { %><span class="small jt-num fw-semibold">KES <%= fmt.money(total) %></span><% } %>
+        <h2 class="h6 mb-0 me-auto">Entered for <%= label %></h2>
+        <% if (saved.entered) { %><span class="small jt-num fw-semibold">KES <%= fmt.money(saved.total) %></span><% } %>
       </div>
-      <div class="table-responsive">
-        <table class="table jt-table mb-0 jt-running">
-          <thead><tr><th>Cost</th><th style="width: 11rem">Amount (KES)</th><th>Note</th></tr></thead>
-          <tbody>
-            <% saved.lines.forEach((c) => { %>
-              <tr>
-                <td class="fw-semibold"><label for="amt-<%= c.key %>"><%= c.label %></label></td>
-                <td>
-                  <input class="form-control form-control-sm jt-num<%= errors[`amount_${c.key}`] ? ' is-invalid' : '' %>" id="amt-<%= c.key %>" name="amount_<%= c.key %>" value="<%= val(c, 'amount') %>" inputmode="decimal" data-number="decimal" autocomplete="off" placeholder="0.00">
-                  <% if (errors[`amount_${c.key}`]) { %><div class="invalid-feedback"><%= errors[`amount_${c.key}`] %></div><% } %>
-                </td>
-                <td>
-                  <input class="form-control form-control-sm<%= errors[`note_${c.key}`] ? ' is-invalid' : '' %>" name="note_<%= c.key %>" value="<%= val(c, 'note') %>" maxlength="150" aria-label="Note for <%= c.label %>" placeholder="<%= { other: 'What was it? (needed)', fuel: 'Optional, e.g. pickup fuel, M-Pesa', vehicles: 'Optional, e.g. pickup service, tyres' }[c.key] ?? 'Optional, e.g. KPLC token' %>">
-                  <% if (errors[`note_${c.key}`]) { %><div class="invalid-feedback"><%= errors[`note_${c.key}`] %></div><% } %>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-      <div class="card-body border-top d-flex align-items-center gap-3 flex-wrap">
-        <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i>Save <%= label %></button>
-        <span class="small text-body-secondary">Leave a cost empty if there was none. Wages come from the approved weekly payroll, not from here.</span>
-      </div>
-      <% if (places.length) { const all = places.reduce((n, p) => n + p.n, 0); %>
-        <%# Fuel is one bill for a pickup that works for every site: how many places it visited for each is the guide. %>
-        <div class="card-body border-top small">
-          <div class="fw-semibold"><i class="bi bi-signpost-split"></i> Places our vehicles visited in <%= label %></div>
-          <div><%= places.map((p) => `${p.name} ${p.n} (${Math.round((p.n / all) * 100)}%)`).join(' · ') %></div>
-          <div class="text-body-secondary">A guide for dividing the fuel and vehicle bills between the sites.<% if (user.can('trips.manage')) { %> <a href="/trips?month=<%= month %>">See the trips</a><% } %></div>
+      <% if (!saved.entered) { %>
+        <%- include('partials/empty', { icon: 'lightning-charge', heading: `Nothing entered for ${label}`, text: 'Fuel, rent, power, repairs: add each one on the day it is paid. Wages come from the approved weekly payroll, not from here.', action: { label: 'Add a cost', href: addUrl } }) %>
+      <% } else { %>
+        <div class="table-responsive">
+          <table class="table jt-table mb-0">
+            <thead><tr><th>Day</th><th>Cost</th><th class="text-end">Amount (KES)</th><th class="d-none d-md-table-cell">Entered by</th></tr></thead>
+            <tbody>
+              <% saved.entries.forEach((e) => { %>
+                <tr>
+                  <td class="text-nowrap"><a class="jt-row-link" href="/costing/running-costs/<%= e.id %>"><%= fmt.date(e.spent_on) %></a></td>
+                  <td><span class="fw-semibold"><%= e.label %></span><% if (e.note) { %><span class="jt-sub"><%= e.note %></span><% } %></td>
+                  <td class="text-end jt-num"><%= fmt.money(e.amount) %></td>
+                  <td class="d-none d-md-table-cell text-body-secondary"><%= e.entered_by_name ?? '—' %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
         </div>
       <% } %>
-    </form>
+    </section>
+    <% if (entries.length) { %>
+      <section class="card mt-4">
+        <div class="card-header"><h2 class="h6 mb-0">Deleted entries at <%= site.name %></h2></div>
+        <div class="card-body"><%- include('partials/history', { entries }) %></div>
+      </section>
+    <% } %>
   </div>
 
-  <div class="col-lg-5">
+  <div class="col-lg-5 d-grid gap-4 align-content-start">
+    <% if (saved.entered || places.length) { const all = places.reduce((n, p) => n + p.n, 0); %>
+      <section class="card">
+        <div class="card-header"><h2 class="h6 mb-0">Total of each cost</h2></div>
+        <% if (saved.entered) { %>
+          <div class="card-body">
+            <dl class="jt-costing mb-0">
+              <% saved.totals.forEach((t) => { %>
+                <div><dt><%= t.label %></dt><dd class="jt-num">KES <%= fmt.money(t.amount) %></dd><% if (t.count > 1) { %><dd class="jt-costing-note"><%= t.count %> entries</dd><% } %></div>
+              <% }) %>
+              <div class="jt-costing-total"><dt>Total</dt><dd class="jt-num text-body">KES <%= fmt.money(saved.total) %></dd></div>
+            </dl>
+          </div>
+        <% } %>
+        <% if (places.length) { %>
+          <%# Fuel is bought for a pickup that works for every site: how many places it visited for each is the guide. %>
+          <div class="card-body<%= saved.entered ? ' border-top' : '' %> small">
+            <div class="fw-semibold"><i class="bi bi-signpost-split"></i> Places our vehicles visited in <%= label %></div>
+            <div><%= places.map((p) => `${p.name} ${p.n} (${Math.round((p.n / all) * 100)}%)`).join(' · ') %></div>
+            <div class="text-body-secondary">A guide for dividing the fuel and vehicle bills between the sites.<% if (user.can('trips.manage')) { %> <a href="/trips?month=<%= month %>">See the trips</a><% } %></div>
+          </div>
+        <% } %>
+      </section>
+    <% } %>
     <section class="card">
       <div class="card-header"><h2 class="h6 mb-0">How it’s shared</h2></div>
       <div class="card-body">

@@ -3,7 +3,7 @@ import { PURCHASE_REQUESTS } from '../../core/access.js';
 import { localDay, nextDay } from '../../core/dates.js';
 import { fmt } from '../../core/format.js';
 import { waiting as qcWaiting } from '../qc/service.js';
-import { monthLabel } from '../costing/running-costs.js';
+import { categoryLabel, monthLabel, REGULAR } from '../costing/running-costs.js';
 import { openRequests } from '../purchasing/requests.js';
 import { waitingAt as arrivalsAt, WAIT_WARN_HOURS } from '../checkins/arrivals.js';
 
@@ -106,19 +106,22 @@ const lastWorkDay = (from) => { let d = addDays(from, -1); while (new Date(`${d}
 
 /**
  * One query for the site's checks: does it have staff; is the last work day confirmed (or closed);
- * are last month's running costs entered.
+ * which running costs were entered last month, and which the month before.
  */
 async function siteState(site, today) {
   let d = lastWorkDay(today);
+  const [last, before] = [lastMonth(today), lastMonth(`${lastMonth(today)}-01`)];
   const ask = (day) => db.raw(`SELECT
       EXISTS(SELECT 1 FROM employees WHERE site_id = ? AND is_active = 1) AS staff,
       EXISTS(SELECT 1 FROM attendance_confirmations WHERE site_id = ? AND day = ?) AS confirmed,
       EXISTS(SELECT 1 FROM closed_days WHERE day = ? AND (site_id IS NULL OR site_id = ?)) AS closed,
-      EXISTS(SELECT 1 FROM running_costs WHERE site_id = ? AND month = ?) AS running`, [site.id, site.id, day, day, site.id, site.id, lastMonth(today)]);
+      (SELECT GROUP_CONCAT(DISTINCT category) FROM running_costs WHERE site_id = ? AND month = ?) AS costs,
+      (SELECT GROUP_CONCAT(DISTINCT category) FROM running_costs WHERE site_id = ? AND month = ?) AS costs_before`,
+  [site.id, site.id, day, day, site.id, site.id, last, site.id, before]);
   let [[s]] = await ask(d);
   // That day was closed (rare): look at the work day before it.
   for (let i = 0; Number(s.closed) && i < 10; i++) { d = lastWorkDay(d); [[s]] = await ask(d); }
-  return { day: d, staff: Number(s.staff) > 0, confirmed: Number(s.confirmed) > 0, running: Number(s.running) > 0 };
+  return { day: d, staff: Number(s.staff) > 0, confirmed: Number(s.confirmed) > 0, costs: s.costs?.split(',') ?? [], costsBefore: s.costs_before?.split(',') ?? [] };
 }
 
 /** The last work day before today (Monday to Saturday, not a closed day) not yet confirmed at this site. */
@@ -130,12 +133,16 @@ function attendanceNotConfirmed(site, state) {
   }], '/attendance');
 }
 
-/** Last month's running costs not entered at this site (job costing would leave them out). */
+/**
+ * Last month's running costs not entered at this site (job costing would leave them out): none at all, or a
+ * regular bill that was entered the month before. Costs come in one by one, so one entry doesn't mean all are in.
+ */
 function runningCostsMissing(site, today, state) {
-  if (state.running) return null;
+  const missing = REGULAR.filter((key) => state.costsBefore.includes(key) && !state.costs.includes(key)).map(categoryLabel);
+  if (state.costs.length && !missing.length) return null;
   const month = lastMonth(today);
   return group('running', 'warn', 'lightning-charge', 'Running costs not entered', [{
-    text: `${monthLabel(month)} at ${site.name}`, sub: 'Electricity, rent and other bills: job costing leaves them out until entered', href: `/costing/running-costs?month=${month}`,
+    text: `${monthLabel(month)} at ${site.name}`, sub: state.costs.length ? `Missing: ${missing.join(', ')}. Entered the month before` : 'Electricity, rent and other bills: job costing leaves them out until entered', href: `/costing/running-costs?month=${month}`,
   }], '/costing/running-costs');
 }
 

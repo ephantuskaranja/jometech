@@ -39,7 +39,7 @@ after(async () => {
     await db('user_sites').where({ site_id: site.id }).delete();
     await db('sites').where({ id: site.id }).delete();
   }
-  await db('audit_log').where({ entity: 'running_costs' }).whereIn('user_id', ids).delete();
+  await db('audit_log').whereIn('entity', ['running_costs', 'running_cost']).whereIn('user_id', ids).delete();
   await db('settings').where({ key: 'costing.target_margin' }).delete();
   await db('audit_log').where({ entity: 'setting' }).whereIn('user_id', ids).delete();
   await cleanup();
@@ -132,15 +132,22 @@ test('wages (approved weekly payroll) and running costs (monthly) are shared acr
   const csrf = csrfFrom((await manager.get('/')).text);
   await manager.post('/account/site').type('form').send({ _csrf: csrf, site_id: siteId });
   assert.equal((await supervisor.get('/costing/running-costs')).status, 403);
-  let res = await post(manager, '/costing/running-costs', { month: '2026-09', amount_electricity: '6,000', amount_rent: '5000', amount_other: '1000' });
+  const cost = (spent_on, category, amount, note = '', more = {}) => post(manager, '/costing/running-costs', { spent_on, category, amount, note, ...more });
+  let res = await cost('2026-09-10', 'other', '1000');
   assert.equal(res.status, 422);
-  assert.match(res.text, /Say what the other cost was/);
-  res = await post(manager, '/costing/running-costs', { month: '2026-09', amount_electricity: '6,000', note_electricity: 'KPLC', amount_rent: '5000', amount_other: '', amount_water: 'abc' });
-  assert.equal(res.status, 422);
-  res = await post(manager, '/costing/running-costs', { month: '2026-09', amount_electricity: '6,000', note_electricity: 'KPLC', amount_rent: '5000' });
-  assert.equal(res.status, 302);
+  assert.match(res.text, /Say what it was/);
+  assert.equal((await cost('2026-09-10', 'water', 'abc')).status, 422);
+  assert.equal((await cost('2026-09-10', 'water', '0')).status, 422);
+  assert.equal((await cost('2126-09-10', 'fuel', '500')).status, 422, 'not a day to come');
+  // Power bought twice in the month, and the rent: three entries, 11,000 together.
+  for (const c of [['2026-09-05', 'electricity', '2,000', 'KPLC token'], ['2026-09-20', 'electricity', '4,000', 'KPLC token'], ['2026-09-01', 'rent', '5000']]) {
+    res = await cost(...c);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.location, '/costing/running-costs?month=2026-09');
+  }
   const page = (await manager.get('/costing/running-costs?month=2026-09')).text;
   assert.match(page, /Test Costing Site/);
+  assert.match(page, /KES 6,000\.00<\/dd><dd class="jt-costing-note">2 entries/, 'the total of each cost');
   assert.match(page, /Work days on jobs<\/dt><dd class="jt-num">11/);
   assert.match(page, /Per job-day<\/dt><dd class="jt-num">KES 1,000\.00/, '11,000 over 6 + 3 + 2 job-days');
 
@@ -182,6 +189,40 @@ test('wages (approved weekly payroll) and running costs (monthly) are shared acr
   assert.equal(xlsx.status, 200);
   assert.match(xlsx.headers['content-disposition'], /job-costing-2026-09-TSTCST\.xlsx/);
   assert.equal((await sales.get('/reports/job-costing')).status, 403);
+});
+
+test('running costs: a likely double is asked about; an entry is corrected or deleted, and the history keeps it', async () => {
+  const site = await db('sites').where({ code: 'TSTCST' }).first('id');
+  const add = (fields) => post(manager, '/costing/running-costs', { note: '', ...fields });
+  const count = async () => Number((await db('running_costs').where({ site_id: site.id }).count({ n: '*' }).first()).n);
+  const before = await count();
+
+  // A second rent in the month, and the same fuel twice on a day: asked once, then saved.
+  for (const [fields, why] of [[{ spent_on: '2026-09-28', category: 'rent', amount: '4500' }, /Rent is already entered for September 2026: KES 5,000\.00 on 1 Sept?/],
+    [{ spent_on: '2026-09-05', category: 'electricity', amount: '2000' }, /Electricity of KES 2,000\.00 is already entered for 5 Sept?/]]) {
+    const asked = await add(fields);
+    assert.equal(asked.status, 422);
+    assert.match(asked.text, why);
+    const again = /name="again" value="([^"]+)"/.exec(asked.text)[1];
+    assert.equal((await add({ ...fields, amount: '7777', category: 'rent', again })).status, 422, 'changed since: asks afresh');
+    assert.equal((await add({ ...fields, again })).status, 302);
+  }
+  assert.equal(await count(), before + 2);
+
+  // Correct one: a day in another month moves it there.
+  const rent = await db('running_costs').where({ site_id: site.id, category: 'rent', amount: 4500 }).first();
+  assert.equal((await supervisor.get(`/costing/running-costs/${rent.id}`)).status, 403);
+  assert.equal((await post(manager, `/costing/running-costs/${rent.id}`, { spent_on: '2026-08-31', category: 'rent', amount: '4,600', note: 'August' })).status, 302);
+  const moved = await db('running_costs').where({ id: rent.id }).first();
+  assert.deepEqual([moved.month, moved.spent_on, Number(moved.amount)], ['2026-08', '2026-08-31', 4600]);
+  assert.match((await manager.get(`/costing/running-costs/${rent.id}`)).text, /4,500\.00<\/span> <i class="bi bi-arrow-right"><\/i> 4,600\.00/);
+  assert.match((await manager.get('/costing/running-costs/new?month=2026-08')).text, /value="2026-08-31"/, 'from a past month: its last day');
+
+  const double = await db('running_costs').where({ site_id: site.id, category: 'electricity', amount: 2000 }).orderBy('id', 'desc').first();
+  for (const id of [rent.id, double.id]) assert.equal((await post(manager, `/costing/running-costs/${id}/delete`)).status, 302);
+  assert.equal(await count(), before, 'September is as it was');
+  assert.equal((await manager.get(`/costing/running-costs/${rent.id}`)).status, 404);
+  assert.match((await manager.get('/costing/running-costs')).text, /2026-08-31 · Rent · KES 4,600\.00 · August/, 'what was deleted can still be read');
 });
 
 test('pricing advice: what similar past jobs cost, and the price for the admins’ target margin', async () => {

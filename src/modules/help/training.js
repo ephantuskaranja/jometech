@@ -231,7 +231,7 @@ export const SHEETS = {
         'Add advances and allowances.',
         'The supervisor checks the days. Then approve, pay and close.'] },
       { title: 'Costs and reports', where: 'Reports', steps: [
-        'Once a month, enter fuel, rent and power under **Running costs**.',
+        'Enter fuel, rent, power and repairs as they are paid: **Running costs**, then **Add a cost**.',
         'Open **Summary** for the period, and **Job costing** for profit per job.',
         'Print a report, or download it as Excel.'] },
     ],
