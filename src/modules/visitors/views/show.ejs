@@ -58,7 +58,7 @@
           <div class="d-flex gap-2 flex-wrap mt-3">
             <% if (canReceive && visitor.status === 'arrived') { %>
               <form method="post" action="/visitors/<%= visitor.id %>/receive"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="visitor">
-                <button class="btn btn-primary" type="submit"><i class="bi bi-check2-circle"></i>Received</button></form>
+                <button class="btn btn-primary" type="submit"><i class="bi bi-check2-circle"></i>Receive</button></form>
             <% } %>
             <% if (canClear && visitor.status === 'received') { %>
               <form method="post" action="/visitors/<%= visitor.id %>/clear"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="visitor">

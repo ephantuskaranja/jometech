@@ -1,6 +1,6 @@
 <%#
   Visitor register for the current site. "On site now" is the working view for
-  Gate (Clear out, once reception has received the visitor) and Reception (Received);
+  Gate (Clear out, once reception has received the visitor) and Reception (Receive);
   "Registered" shows a day, or a search. A table on wide screens, cards on phones.
 %>
 <%
@@ -61,7 +61,7 @@
           <% if (canSendThis) { %><a class="btn btn-send btn-sm" href="/visitors/<%= v.id %>/send"><i class="bi bi-arrow-left-right"></i>Send</a><% } %>
           <% if (canReceive && v.status === 'arrived') { %>
             <form method="post" action="/visitors/<%= v.id %>/receive"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-check2-circle"></i>Received</button></form>
+              <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-check2-circle"></i>Receive</button></form>
           <% } %>
           <% if (canClear && v.status === 'received') { %>
             <form method="post" action="/visitors/<%= v.id %>/clear"><input type="hidden" name="_csrf" value="<%= csrfToken %>">

@@ -128,10 +128,12 @@ test('with nobody at reception, the guard can clear a visitor out with a reason,
   assert.match(entry.summary, /without reception confirming: Reception closed after 5pm/);
 });
 
-test('Received and Clear out are on the list, and each can be undone straight after by whoever tapped it', async () => {
+test('Receive and Clear out are on the list, and each can be undone straight after by whoever tapped it', async () => {
   await post(gate, '/visitors', visitor({ name: 'Undo Wekesa', phone: '0700 000 545' }));
   const v = await db('visitors').where({ phone: '+254700000545' }).first();
-  assert.match((await reception.get('/visitors')).text, new RegExp(`action="/visitors/${v.id}/receive"`), 'Received on the list');
+  const atReception = (await reception.get('/visitors')).text;
+  assert.match(atReception, new RegExp(`action="/visitors/${v.id}/receive"`), 'Receive on the list');
+  assert.match(atReception, /<\/i>Receive<\/button>/, 'the button says what it does');
 
   // Received by mistake: undo puts them back to waiting.
   let res = await post(reception, `/visitors/${v.id}/receive`);

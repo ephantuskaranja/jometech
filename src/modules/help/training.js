@@ -29,7 +29,7 @@ export const SUPPLY = [
 
 /** Work that goes on beside the jobs. */
 export const ALONGSIDE = [
-  { title: 'Visitors', text: 'Gate signs them in, Reception taps Received, Gate clears them out.' },
+  { title: 'Visitors', text: 'Gate signs them in, Reception taps Receive, Gate clears them out.' },
   { title: 'Attendance and pay', text: 'Supervisor confirms the days, Manager approves and pays.' },
   { title: 'Our own vehicles', text: 'Supervisor records each trip.' },
 ];
@@ -50,7 +50,7 @@ export const SHEETS = {
       { title: 'A visitor comes', where: 'Visitors', steps: [
         'Tap **Sign a visitor in**. Booked ahead? Pick them from **Expected today**.',
         'Type the name, phone, who they are seeing and why.',
-        'Send them to reception, who tap **Received**.',
+        'Send them to reception, who tap **Receive**.',
         'When they leave, tap **Clear out**.'] },
       { title: 'A customer’s vehicle arrives', where: 'Vehicles → At the gate', steps: [
         'Tap **Log a vehicle in**.',
@@ -77,7 +77,7 @@ export const SHEETS = {
     flows: [
       { title: 'A visitor reaches you', where: 'Visitors', steps: [
         'Find them on the list: the gate has signed them in.',
-        'Tap **Received**.',
+        'Tap **Receive**.',
         'Came without passing the gate? Tap **Sign a visitor in** yourself.'] },
       { title: 'Someone is expected', where: 'Visitors → Expected today', steps: [
         'Tap **Book a visitor**.',
@@ -89,7 +89,7 @@ export const SHEETS = {
         'Save. Use **Print pass** if they should carry one.',
         'The other site’s gate taps **Arrived**.'] },
     ],
-    remember: ['Tap Received only when the person is in front of you.', 'Choose the right site when you log in.'],
+    remember: ['Tap Receive only when the person is in front of you.', 'Choose the right site when you log in.'],
   },
   sales: {
     purpose: 'You take a customer from the first call to an accepted price and a job.',
