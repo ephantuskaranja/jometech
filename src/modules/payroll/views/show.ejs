@@ -117,7 +117,7 @@
                   <div class="d-flex flex-wrap align-items-center gap-3">
                     <% if (editable) { %><button type="button" class="btn btn-link btn-sm p-0" x-show="!adding" @click="adding = true"><i class="bi bi-plus-lg"></i>Advance or allowance</button><% } %>
                     <% if (ready) { %>
-                      <a class="btn btn-link btn-sm p-0" href="/payroll/<%= p.id %>/slips/<%= s.id %>.pdf"><i class="bi bi-file-earmark-pdf"></i>PDF</a>
+                      <a class="btn btn-link btn-sm p-0" href="/payroll/<%= p.id %>/slips/<%= s.id %>.pdf" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i>PDF</a>
                       <a class="btn btn-link btn-sm p-0" href="/payroll/<%= p.id %>/slips/<%= s.id %>.xlsx"><i class="bi bi-file-earmark-spreadsheet"></i>Excel</a>
                       <button type="button" class="btn btn-link btn-sm p-0" x-data="shareSlip(<%= JSON.stringify({ url: `/payroll/${p.id}/slips/${s.id}.pdf`, name: `Payslip ${s.name}.pdf`, phone: s.mpesa_phone || s.phone || '' }) %>)" @click="send()"><i class="bi bi-whatsapp"></i><span x-text="note || 'Send on WhatsApp'">Send on WhatsApp</span></button>
                     <% } %>

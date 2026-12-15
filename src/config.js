@@ -15,6 +15,8 @@ export const config = {
   logLevel: process.env.LOG_LEVEL ?? 'info',
   // Signs the login cookie. Must be long and random on the server.
   sessionSecret: process.env.SESSION_SECRET ?? (env === 'production' ? undefined : 'dev-only-not-secret'),
+  // Logged out after this many hours without using the app (closing the browser logs out straight away).
+  sessionIdleHours: Number(process.env.SESSION_IDLE_HOURS) > 0 ? Number(process.env.SESSION_IDLE_HOURS) : 2,
   // Uploaded and generated files (signatures, photos, backups). Not public: served
   // only through routes that check who is logged in. Include it in backups.
   storageDir: process.env.STORAGE_DIR || fileURLToPath(new URL('../storage', import.meta.url)),

@@ -6,7 +6,7 @@ import { db } from './db.js';
 
 const MySQLStore = MySQLStoreFactory(session);
 
-const TWELVE_HOURS = 12 * 60 * 60 * 1000;
+const IDLE_MS = config.sessionIdleHours * 60 * 60 * 1000;
 
 // Sessions live in the `sessions` table (created by a migration), so people
 // stay logged in when the server restarts.
@@ -19,23 +19,32 @@ export const sessionStore = new MySQLStore({
   createDatabaseTable: false,
   clearExpired: true,
   checkExpirationInterval: 15 * 60 * 1000,
-  expiration: TWELVE_HOURS,
+  expiration: IDLE_MS, // each request restarts this clock: idle this long → logged out (SESSION_IDLE_HOURS)
 });
 
-export const sessionMiddleware = session({
+const expressSession = session({
   name: 'jt.sid',
   secret: config.sessionSecret,
   store: sessionStore,
   resave: false,
   saveUninitialized: false,
-  rolling: true, // each request restarts the 12-hour clock: idle for 12 h → logged out
+  rolling: true, // send the cookie with every answer, so older logins get the undated one (below)
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.isProd, // https only on the server (behind Caddy)
-    maxAge: TWELVE_HOURS,
+    secure: config.isProd, // https only on the server (behind nginx)
+    // No maxAge: the browser drops the cookie when it is closed. The idle limit is kept in the sessions table.
   },
 });
+
+export function sessionMiddleware(req, res, next) {
+  expressSession(req, res, (err) => {
+    if (err) return next(err);
+    // Logins from before 2026-12-15 carry a 12-hour cookie: send it again without a date, so they end on closing too.
+    if (req.session?.cookie.originalMaxAge) req.session.cookie.maxAge = null;
+    next();
+  });
+}
 
 // CSRF protection: every POST must carry the token from its own page, either
 // as a hidden _csrf form field or an x-csrf-token header (fetch calls).

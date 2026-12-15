@@ -1,8 +1,10 @@
 import { test, before, after } from 'node:test';
+import { readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
+import { config } from '../src/config.js';
 import { makeUser, loginAs, csrfFrom, cleanup, PASSWORD } from './helpers.js';
 
 const app = createApp();
@@ -100,6 +102,72 @@ test('theme choice is saved to the account', async () => {
 test('log out ends the session', async () => {
   const agent = await loginAs(app, adminPhone);
   const page = await agent.get('/');
-  await agent.post('/logout').type('form').send({ _csrf: csrfFrom(page.text) }).expect(302);
+  assert.match(page.text, /\/js\/session\.js\?v=\w+" data-mode="app" data-csrf="[^"]+"/); // logs out when the app was closed
+  await agent.post('/logout').set('x-csrf-token', csrfFrom(page.text)).expect(302); // as that script does
   await agent.get('/').expect(302);
+});
+
+// ---------- how long a login lasts (2026-12-15) ----------
+
+const sessionCookie = (res) => (res.headers['set-cookie'] ?? []).find((c) => c.startsWith('jt.sid=')) ?? '';
+const sessionsOf = async (phone) => {
+  const user = await db('users').where('phone', 'like', `%${phone.slice(1)}`).first('id');
+  return db('sessions').whereRaw("JSON_EXTRACT(`data`, '$.userId') = ?", [user.id]);
+};
+
+test('closing the browser logs out: the login cookie has no date, so the browser drops it', async () => {
+  const { agent, res } = await tryLogin(techPhone, PASSWORD);
+  for (const r of [res, await agent.get('/').expect(200)]) {
+    assert.match(sessionCookie(r), /^jt\.sid=/);
+    assert.doesNotMatch(sessionCookie(r), /Expires|Max-Age/i);
+  }
+});
+
+test('idle too long logs out; using the app restarts the clock', async () => {
+  await sessionsOf(techPhone).then((rows) => db('sessions').whereIn('session_id', rows.map((r) => r.session_id)).delete());
+  const { agent } = await tryLogin(techPhone, PASSWORD);
+  const now = () => Math.round(Date.now() / 1000);
+  const [{ session_id: id }] = await sessionsOf(techPhone);
+  await db('sessions').where({ session_id: id }).update({ expires: now() + 60 });
+  await agent.get('/').expect(200);
+  const left = Number((await db('sessions').where({ session_id: id }).first('expires')).expires) - now();
+  assert.ok(Math.abs(left - config.sessionIdleHours * 3600) < 30, `a click gives the full idle time again (${left} s)`);
+  await db('sessions').where({ session_id: id }).update({ expires: now() - 5 });
+  await agent.get('/').expect(302).expect('Location', /^\/login/);
+});
+
+test('a login from before the change gets the undated cookie on its next page', async () => {
+  await sessionsOf(techPhone).then((rows) => db('sessions').whereIn('session_id', rows.map((r) => r.session_id)).delete());
+  const { agent } = await tryLogin(techPhone, PASSWORD);
+  const [row] = await sessionsOf(techPhone);
+  const data = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+  const ms = 12 * 60 * 60 * 1000;
+  Object.assign(data.cookie, { originalMaxAge: ms, expires: new Date(Date.now() + ms).toISOString() });
+  await db('sessions').where({ session_id: row.session_id }).update({ data: JSON.stringify(data) });
+  const res = await agent.get('/').expect(200);
+  assert.match(sessionCookie(res), /^jt\.sid=/);
+  assert.doesNotMatch(sessionCookie(res), /Expires|Max-Age/i);
+});
+
+// public/js/session.js does the rest in the browser (a closed app whose cookie the browser kept).
+test('the login page says when it was closing the app that logged out', async () => {
+  const login = await request(app).get('/login').expect(200);
+  assert.match(login.text, /session\.js\?v=\w+" data-mode="login"/);
+  assert.doesNotMatch(login.text, /because the app was closed/);
+  const closed = await request(app).get('/login?closed=1&next=%2Finventory').expect(200);
+  assert.match(closed.text, /You were logged out because the app was closed/);
+  assert.match(closed.text, /name="next" value="\/inventory"/);
+});
+
+test('every standalone print page has the close check too', async () => {
+  const root = new URL('../src/modules/', import.meta.url);
+  const pages = (await readdir(root, { recursive: true })).filter((f) => f.endsWith('.ejs'));
+  let found = 0;
+  for (const f of pages) {
+    const html = await readFile(new URL(f.replaceAll('\\', '/'), root), 'utf8');
+    if (!html.includes('<head>')) continue;
+    found += 1;
+    assert.match(html, /partials\/session-script/, f);
+  }
+  assert.ok(found >= 9);
 });

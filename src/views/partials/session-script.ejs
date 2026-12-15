@@ -1,0 +1,2 @@
+<%# Logs out when the app was closed since the last page (public/js/session.js). In every page's <head>, before the CSS. %>
+  <script src="/js/session.js?v=<%= assetVersion %>" data-mode="<%= user ? 'app' : (path === '/login' ? 'login' : '') %>" data-csrf="<%= csrfToken %>"></script>

@@ -30,7 +30,7 @@ npm test                 # runs every *.test.js in test/ (needs the database)
 - **Roles → permissions**: the permission keys and the six built-in roles (Admin, Manager, Supervisor, Sales, Storekeeper, Technician) are in `src/core/permissions.js`. Admins can do everything.
 - Protect a route with `can('permission.key')` from `src/core/auth.js`. The sidebar hides items the user can't use (`permission` in `src/core/nav.js`).
 - **Sites**: Admins and Managers see every site; everyone else sees the sites they're assigned to. `req.site` is the current site, chosen in the top bar.
-- Security: argon2 password hashes, sessions stored in MySQL (12 hours idle timeout), CSRF token on every form, 5 wrong passwords lock an account for 15 minutes, 20 login attempts per 15 minutes per device.
+- Security: argon2 password hashes, sessions stored in MySQL (2 hours idle timeout, `SESSION_IDLE_HOURS`; closing the app logs out, `public/js/session.js`), CSRF token on every form, 5 wrong passwords lock an account for 15 minutes, 20 login attempts per 15 minutes per device.
 - Every form needs `<input type="hidden" name="_csrf" value="<%= csrfToken %>">`. `fetch` calls send the `x-csrf-token` header from `<meta name="csrf-token">`.
 
 ## Database

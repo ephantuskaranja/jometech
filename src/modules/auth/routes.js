@@ -20,8 +20,8 @@ const loginSchema = z.object({
   next: z.string().optional(),
 });
 
-const render = (res, status, { values = {}, errors = {} } = {}) =>
-  res.status(status).render('auth/views/login', { layout: 'layout-auth', title: 'Log in', values, errors });
+const render = (res, status, { values = {}, errors = {}, closed = false } = {}) =>
+  res.status(status).render('auth/views/login', { layout: 'layout-auth', title: 'Log in', values, errors, closed });
 
 // Slows down password guessing from one device: 20 tries per 15 minutes.
 const loginLimiter = rateLimit({
@@ -37,7 +37,7 @@ const loginLimiter = rateLimit({
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
-  render(res, 200, { values: { identifier: '', next: req.query.next ?? '' } });
+  render(res, 200, { values: { identifier: '', next: req.query.next ?? '' }, closed: req.query.closed === '1' }); // closed: sent by public/js/session.js
 });
 
 router.post('/login', loginLimiter, async (req, res) => {

@@ -9,6 +9,12 @@
       </div>
     <% } %>
 
+    <% if (closed && !errors._form) { %>
+      <div class="alert alert-info d-flex gap-2" role="status">
+        <i class="bi bi-info-circle"></i><span>You were logged out because the app was closed.</span>
+      </div>
+    <% } %>
+
     <form method="post" action="/login" novalidate x-data="{ show: false, busy: false }" @submit="busy = true">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="next" value="<%= values.next ?? '' %>">
