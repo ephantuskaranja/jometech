@@ -103,6 +103,7 @@ test('log out ends the session', async () => {
   const agent = await loginAs(app, adminPhone);
   const page = await agent.get('/');
   assert.match(page.text, /\/js\/session\.js\?v=\w+" data-mode="app" data-csrf="[^"]+"/); // logs out when the app was closed
+  assert.match(page.text, /action="\/logout"[\s\S]*?:disabled="busy"[\s\S]*?Logging out…/); // spinner, and locked once tapped
   await agent.post('/logout').set('x-csrf-token', csrfFrom(page.text)).expect(302); // as that script does
   await agent.get('/').expect(302);
 });

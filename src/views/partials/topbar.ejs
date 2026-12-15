@@ -89,10 +89,7 @@
         <%# Shown by public/js/app.js only when this browser can install the app (not once it is installed). %>
         <li hidden data-install-app><button class="dropdown-item" type="button" data-install-app-button><i class="bi bi-phone"></i>Install the app</button></li>
         <li>
-          <form method="post" action="/logout">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button class="dropdown-item" type="submit"><i class="bi bi-box-arrow-right"></i>Log out</button>
-          </form>
+          <%- include('logout-form', { buttonClass: 'dropdown-item', icon: 'box-arrow-right' }) %>
         </li>
       </ul>
     </div>

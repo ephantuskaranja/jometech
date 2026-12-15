@@ -1,0 +1,16 @@
+<%#
+  Log out, with a spinner like the login button. Once tapped it is locked, so it is sent only once.
+  formClass, buttonClass, icon, label
+  .stop: a click inside the account menu would close it and hide the spinner.
+  pageshow: coming back with the Back button must not leave it locked.
+%>
+<form method="post" action="/logout" class="<%= locals.formClass ?? '' %>" x-data="{ busy: false }" @click.stop
+      @submit="busy ? $event.preventDefault() : busy = true" @pageshow.window="busy = false">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <button class="<%= buttonClass %>" type="submit" :disabled="busy" :aria-busy="busy">
+    <% if (locals.icon) { %><i class="bi bi-<%= icon %>" x-show="!busy"></i><% } %>
+    <span class="spinner-border spinner-border-sm" aria-hidden="true" x-show="busy" x-cloak></span>
+    <span x-show="!busy"><%= locals.label ?? 'Log out' %></span>
+    <span x-show="busy" x-cloak>Logging out…</span>
+  </button>
+</form>

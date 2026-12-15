@@ -12,9 +12,6 @@
         </form>
       <% }) %>
     </div>
-    <form method="post" action="/logout" class="mt-4 text-center">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button class="btn btn-link btn-sm" type="submit">Not you? Log out</button>
-    </form>
+    <%- include('partials/logout-form', { formClass: 'mt-4 text-center', buttonClass: 'btn btn-link btn-sm', label: 'Not you? Log out' }) %>
   </div>
 </div>
