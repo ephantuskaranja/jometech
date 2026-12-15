@@ -75,7 +75,7 @@
     <div x-show="mode === 'existing'"><div class="card-body d-grid gap-3">
       <%- include('partials/field', { name: 'vehicle_id', label: 'Reg, chassis or tag number', type: 'select', url: '/api/check-in/vehicles',
             options: vehicle ? [{ value: vehicle.id, label: vehicle.label }] : [], value: values.vehicle_id, error: errors.vehicle_id,
-            blank: 'Type the reg (e.g. KDA123A), chassis or owner', hint: 'Not found? Choose “New vehicle” above.',
+            blank: 'Choose, or type the reg, chassis or owner', hint: 'Not found? Choose “New vehicle” above.',
             attrs: '@change="vehicleChanged($el.value)"' }) %>
       <% if (existingId) { %><div class="jt-warn-box"><i class="bi bi-exclamation-triangle"></i><span><a href="/check-in/<%= existingId %>">Open its current check-in</a></span></div><% } %>
 
@@ -122,7 +122,7 @@
 
       <div class="jt-fields">
         <%- include('partials/field', { name: 'customer_id', label: 'Owner', type: 'select', url: '/api/customers', options: ownerOption, value: values.customer_id,
-              error: errors.customer_id, required: true, blank: 'Type a name, phone or CUS number', class: 'jt-full',
+              error: errors.customer_id, required: true, blank: 'Choose, or type a name or phone', class: 'jt-full',
               hint: 'Not found? Type the name and choose “Add new customer”.', attrs: 'data-tom-create="customer"' }) %>
         <%- include('partials/field', { name: 'make', label: 'Make', value: values.make, error: errors.make, placeholder: 'e.g. Isuzu' }) %>
         <%- include('partials/field', { name: 'model', label: 'Model', value: values.model, error: errors.model, placeholder: 'e.g. FVZ' }) %>
@@ -136,7 +136,7 @@
     <div class="card-body">
       <%- include('partials/field', { name: 'contact_id', label: 'Contact person', type: 'select', url: '/api/check-in/contacts',
             options: contact ? [contact] : [], value: values.contact_id, error: errors.contact_id,
-            blank: 'Type a name, phone or company', auto: contact && vehicle && vehicle.contact && vehicle.contact.value === contact.value ? 'usual' : false,
+            blank: 'Choose, or type a name, phone or company', auto: contact && vehicle && vehicle.contact && vehicle.contact.value === contact.value ? 'usual' : false,
             hint: 'A saved contact (the owner’s staff, a dealer’s salesman), or type anyone’s name and choose “Use …”.',
             attrs: `x-ref="contact" data-tom-free="1" @change="freeName = $el.value.startsWith('name:')"` }) %>
       <div x-show="freeName" x-cloak class="mt-3" style="max-width: 22rem">

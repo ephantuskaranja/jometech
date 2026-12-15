@@ -34,7 +34,7 @@
           <a class="d-block small mt-1" href="/jobs/new">A customer’s job instead</a></span></div>
       <% } else { %>
         <%- include('partials/field', { name: 'customer_id', label: 'Customer', type: 'select', url: '/api/customers', required: true,
-              options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Type a name, phone or CUS number',
+              options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Choose, or type a name or phone',
               hint: 'Not found? Type the name and choose “Add new customer”.',
               attrs: 'data-tom-create="customer" @change="customerChanged($el.value)"' }) %>
         <%# Sheet row 58: a trailer, tanker or body built for stock, before anyone buys it. %>

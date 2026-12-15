@@ -41,7 +41,7 @@
     <div class="card-header"><h2 class="h6 mb-0">Owner</h2></div>
     <div class="card-body jt-fields">
       <%- include('partials/field', { name: 'customer_id', label: 'Customer', type: 'select', url: '/api/customers', options: customerOption, value: values.customer_id,
-            error: errors.customer_id, required: true, blank: 'Type a name, phone or CUS number', auto: customer && !editing ? 'from customer' : false,
+            error: errors.customer_id, required: true, blank: 'Choose, or type a name or phone', auto: customer && !editing ? 'from customer' : false,
             hint: 'Not found? Type the name and choose “Add new customer”.', attrs: 'data-tom-create="customer" @change="customerChanged($el.value)"' }) %>
 
       <div class="jt-field">

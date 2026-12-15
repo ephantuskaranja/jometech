@@ -1,0 +1,86 @@
+/* Training sheets (help/views/training.ejs), on top of print-note.css: A4, readable in black and white too. */
+.tr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 210mm; margin: 0 auto 14px; padding: 10px 16px; background: #fff; border-radius: 8px; }
+.tr-pick-label { font-weight: 600; }
+.tr-pick label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; min-height: 28px; }
+.tr-pick a { color: #1d3fbf; font-weight: 600; }
+
+.tr-sheet { font-size: 9.5pt; line-height: 1.32; }
+.tr-sheet + .tr-sheet { break-before: page; }
+.tr-head { display: flex; align-items: center; gap: 14px; padding-bottom: 8px; border-bottom: 2px solid #1d3fbf; margin-bottom: 10px; }
+.tr-head img { height: 15mm; }
+.tr-head h1 { font-size: 18pt; line-height: 1.1; text-transform: none; letter-spacing: 0; text-decoration: none; color: #1d3fbf; }
+.tr-head p { margin: 3px 0 0; font-size: 10.5pt; }
+
+/* ---------- The whole flow ---------- */
+.tr-flow { display: grid; grid-template-columns: 27mm 9mm minmax(0, 1fr) 17mm 50mm; grid-auto-rows: minmax(18.5mm, auto); }
+.tr-who { grid-column: 1; align-self: start; margin-top: 1mm; padding-right: 2mm; text-align: right; font-weight: 600; color: #1d3fbf; }
+.tr-num { grid-column: 2; position: relative; display: flex; justify-content: center; }
+.tr-num::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 2px solid #1d3fbf; }
+.tr-num.is-last::before { display: none; }
+/* the arrow head, just above the next number */
+.tr-num::after { content: ""; position: absolute; bottom: 0; left: 50%; margin-left: -1.4mm; border: 1.6mm solid transparent; border-top: 2.2mm solid #1d3fbf; border-bottom: 0; }
+.tr-num.is-last::after { display: none; }
+.tr-num span { position: relative; display: flex; align-items: center; justify-content: center; width: 7mm; height: 7mm; border-radius: 50%; background: #1d3fbf; color: #fff; font-weight: 600; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.tr-step { grid-column: 3; padding: 0 2mm 2mm 2mm; }
+.tr-step strong { font-size: 11pt; }
+.tr-step small, .tr-supply small, .tr-where { color: #475467; font-size: 8.5pt; }
+
+.tr-loop { grid-column: 4; position: relative; margin: 3.5mm 2mm 12mm 0; border: 2px dashed #b42318; border-left: 0; border-radius: 0 3mm 3mm 0; display: flex; align-items: center; justify-content: center; }
+.tr-loop::before { content: ""; position: absolute; top: -1.8mm; left: -2mm; border: 1.6mm solid transparent; border-right: 2.4mm solid #b42318; border-left: 0; }
+.tr-loop span { padding: 0 1mm; text-align: center; color: #b42318; font-weight: 600; font-size: 8pt; line-height: 1.2; }
+
+.tr-supply { grid-column: 5; position: relative; align-self: end; margin-bottom: 5mm; padding: 1.5mm 2mm; border: 1px solid #475467; border-radius: 2mm; line-height: 1.2; }
+.tr-supply.is-last { align-self: start; margin: 0; }
+.tr-supply strong, .tr-supply small { display: block; }
+.tr-supply em, .tr-along em { display: block; font-style: normal; font-weight: 600; color: #1d3fbf; margin-bottom: 1mm; }
+.tr-supply:not(.is-last)::after { content: ""; position: absolute; bottom: -4mm; left: 50%; margin-left: -1.6mm; border: 1.6mm solid transparent; border-top: 2.4mm solid #475467; border-bottom: 0; }
+.tr-feeds { grid-column: 4; align-self: start; position: relative; margin-top: 4.5mm; margin-left: 2mm; border-top: 2px solid #475467; }
+.tr-feeds::before { content: ""; position: absolute; top: -1.9mm; left: -1mm; border: 1.6mm solid transparent; border-right: 2.4mm solid #475467; border-left: 0; }
+.tr-along { grid-column: 5; align-self: start; padding: 2mm 2.5mm; border: 1px solid #d0d5dd; border-radius: 2mm; background: #f5f7fb; }
+.tr-along p { margin: 0 0 1.5mm; }
+.tr-foot { margin: 3mm 0 0; padding-top: 2mm; border-top: 1px solid #d0d5dd; }
+
+/* ---------- A role's page ---------- */
+.tr-strip { display: grid; grid-template-columns: repeat(11, 1fr); margin: 0; padding: 0; list-style: none; text-align: center; font-size: 7.5pt; color: #475467; }
+.tr-strip li { position: relative; }
+.tr-strip li + li::before { content: ""; position: absolute; top: 3mm; left: -50%; width: 100%; border-top: 1px solid #98a2b3; }
+.tr-strip span { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 6mm; height: 6mm; margin: 0 auto 1px; border: 1px solid #98a2b3; border-radius: 50%; background: #fff; }
+.tr-strip .is-mine { color: #111827; font-weight: 600; }
+.tr-strip .is-mine span { background: #1d3fbf; border-color: #1d3fbf; color: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.tr-strip-note { margin: 2px 0 0; font-size: 8pt; color: #475467; text-align: center; }
+
+.tr-basics { columns: 2; column-gap: 6mm; margin: 8px 0; padding: 6px 8px 6px 20px; border: 1px solid #d0d5dd; border-radius: 2mm; font-size: 8.5pt; }
+.tr-basics li { break-inside: avoid; }
+
+.tr-walks { columns: 2; column-gap: 7mm; }
+.tr-walk { break-inside: avoid; padding-bottom: 12px; }
+.tr-walk h2 { margin: 0; text-align: left; text-transform: none; letter-spacing: 0; font-size: 11pt; }
+.tr-walk .tr-where { margin-bottom: 4px; }
+.tr-walk ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.tr-walk li { position: relative; counter-increment: step; padding: 1px 0 6px 8mm; }
+.tr-walk li::before { content: counter(step); position: absolute; left: 0; top: 0; z-index: 1; display: flex; align-items: center; justify-content: center; width: 5.2mm; height: 5.2mm; border: 1.5px solid #1d3fbf; border-radius: 50%; background: #fff; color: #1d3fbf; font-weight: 600; font-size: 8pt; }
+.tr-walk li:not(:last-child)::after { content: ""; position: absolute; left: 2.5mm; top: 5mm; bottom: 0; border-left: 1.5px solid #1d3fbf; }
+.tr-tried { display: flex; align-items: center; gap: 5px; padding-left: 8mm; font-size: 8pt; color: #475467; }
+.tr-tried i { width: 3.4mm; height: 3.4mm; border: 1px solid #111827; }
+
+.tr-remember { break-inside: avoid; margin-top: 4px; padding: 6px 10px; border: 1.5px solid #1d3fbf; border-radius: 2mm; }
+.tr-remember ul { margin: 2px 0 0; padding-left: 18px; }
+.tr-sign { break-inside: avoid; display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 8mm; margin-top: 11mm; font-size: 8.5pt; color: #475467; }
+.tr-sign span { border-top: 1px solid #111827; padding-top: 2px; }
+
+@media print { .tr-pick { display: none; } }
+
+/* Phones: one column; materials and daily work follow the main flow instead of sitting beside it. */
+@media screen and (max-width: 700px) {
+  .tr-flow { grid-template-columns: 8mm minmax(0, 1fr); grid-auto-rows: auto; }
+  .tr-flow > * { grid-row: auto !important; }
+  .tr-who { grid-column: 2; order: 0; text-align: left; margin: 0; padding: 0 2mm; }
+  .tr-num { grid-column: 1; }
+  .tr-step { grid-column: 2; padding-bottom: 4mm; }
+  .tr-num::before, .tr-num::after, .tr-loop, .tr-feeds { display: none; }
+  .tr-supply, .tr-along { grid-column: 1 / -1; align-self: stretch; }
+  .tr-supply.is-last { margin-bottom: 5mm; }
+  .tr-walks, .tr-basics { columns: 1; }
+  .tr-strip { grid-template-columns: repeat(6, 1fr); gap: 4px 0; }
+  .tr-strip li + li::before { display: none; }
+}

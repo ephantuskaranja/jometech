@@ -19,7 +19,7 @@
   <section class="card mb-4">
     <div class="card-body d-grid gap-3">
       <%- include('partials/field', { name: 'supplier_id', label: 'Supplier', type: 'select', url: '/api/suppliers', required: true,
-            options: supplierOption, value: values.supplier_id, error: errors.supplier_id, blank: 'Type the supplier’s name',
+            options: supplierOption, value: values.supplier_id, error: errors.supplier_id, blank: 'Choose, or type the supplier’s name',
             hint: canAddSuppliers ? 'Not found? Type the name and choose “Add new supplier”.' : 'Your usual supplier for these. Stores can change it.', attrs: canAddSuppliers ? 'data-tom-create="supplier"' : '' }) %>
       <div class="jt-fields">
         <%# The delivery date picker starts at the order date (the server checks it too). %>

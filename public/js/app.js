@@ -238,14 +238,16 @@ async function shrinkPhoto(file, size = 1600) {
 }
 
 // Searchable dropdowns: any <select data-tom-select> becomes a Tom Select.
-// With data-tom-url="/api/…" it asks the server as you type; the endpoint
-// answers ?q=… with JSON: [{ "value": "12", "label": "Mwangi Transporters" }, …]
+// With data-tom-url="/api/…" the first names load on click, to scroll and choose from, and typing
+// searches the server. The endpoint answers ?q=… (empty: the start of the list) with at most
+// TOM_PAGE rows of JSON: [{ "value": "12", "label": "Mwangi Transporters" }, …]
+const TOM_PAGE = 50;
 function initSearchableSelects(root = document) {
   if (!window.TomSelect) return;
   root.querySelectorAll('select[data-tom-select]:not(.tomselected)').forEach((el) => {
     const url = el.dataset.tomUrl;
     const options = {
-      maxOptions: 50,
+      maxOptions: TOM_PAGE,
       // The empty first <option> stays in the form (so nothing chosen sends ""), but Tom Select
       // shows its text as a placeholder that clears when you type, not as a chosen item.
       placeholder: el.dataset.placeholder,
@@ -276,17 +278,37 @@ function initSearchableSelects(root = document) {
       options.render.no_results = () => '<div class="no-results">Not found. Keep typing the full name to use it.</div>';
     }
     if (url) {
+      const found = new Map(); // what was typed → the values the server answered
+      let note; // "Showing the first 50", under a list that has more
       Object.assign(options, {
         valueField: 'value',
         labelField: 'label',
         searchField: ['label'],
-        // data-tom-preload: a short list (e.g. banks) that opens in full on click, before any typing.
-        ...('tomPreload' in el.dataset ? { preload: 'focus', shouldLoad: () => true } : { shouldLoad: (query) => query.length >= 2 }),
+        preload: 'focus',
+        shouldLoad: () => true,
         load(query, callback) {
           fetch(`${url}?q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } })
-            .then((res) => res.json())
-            .then(callback)
+            .then((res) => (res.ok ? res.json() : Promise.reject(new Error(res.status))))
+            .then((rows) => {
+              found.set(query.trim(), new Set(rows.map((r) => String(r.value))));
+              note.hidden = rows.length < TOM_PAGE;
+              callback(rows);
+            })
             .catch(() => callback());
+        },
+        // The server also matches what the label doesn't show (a phone number, a reg typed without
+        // its space), so its answers stay in the list even when the label alone wouldn't match.
+        score(query) {
+          const byLabel = this.getScoreFunction(query);
+          const answered = found.get(query.trim());
+          return (item) => byLabel(item) || (answered?.has(String(item.value)) ? 0.01 : 0);
+        },
+        onInitialize() {
+          note = document.createElement('div');
+          note.className = 'jt-pick-more';
+          note.textContent = `Showing the first ${TOM_PAGE}. Type to find the others.`;
+          note.hidden = true;
+          this.dropdown.append(note);
         },
       });
     }
@@ -716,7 +738,7 @@ document.addEventListener('alpine:init', () => {
       amount: (r) => Math.round(num(r.quantity === '' ? 1 : r.quantity) * num(r.unit_price) * 100) / 100,
       get total() { return Math.round(this.rows.reduce((sum, r) => sum + this.amount(r), 0) * 100) / 100; },
       get vat() { return Math.round((this.total * vatRate / (100 + vatRate)) * 100) / 100; },
-      money: (n) => n.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      money: (n) => (n ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       addRow() {
         this.rows.push(row());
         this.$nextTick(() => this.$root.querySelector('.jt-lines-row:last-child textarea')?.focus());
@@ -968,7 +990,7 @@ document.addEventListener('alpine:init', () => {
         return Math.round(this.stockQty(r) * cost * (r.dir === 'off' ? -1 : 1) * 100) / 100;
       },
       get total() { return this.rows.reduce((sum, r) => sum + this.value(r), 0); },
-      money: (n) => n.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      money: (n) => (n ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       qty: (n) => Number(n).toLocaleString('en-KE', { maximumFractionDigits: 3 }),
       addRow() { this.rows.push(row()); },
       removeRow(i) {
@@ -1113,7 +1135,7 @@ document.addEventListener('alpine:init', () => {
         return Math.round(billed * num(r.price) * 100) / 100;
       },
       get total() { return this.rows.reduce((sum, r) => sum + this.amount(r), 0); },
-      money: (n) => n.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      money: (n) => (n ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       useLast(r) { r.price = String(this.lastPrice(r)); },
       addRow() { this.rows.push(row()); },
       removeRow(i) {
@@ -1183,7 +1205,7 @@ document.addEventListener('alpine:init', () => {
       get goodsTotal() { return this.rows.reduce((sum, r) => sum + this.goods(r), 0); },
       get transportNum() { return num(this.transport); },
       share(r) { return this.goodsTotal ? Math.round((this.transportNum * this.goods(r) / this.goodsTotal) * 100) / 100 : 0; },
-      money: (n) => n.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      money: (n) => (n ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       clearAll() { this.rows.forEach((r) => { r.quantity = ''; }); },
     };
   });
@@ -1253,7 +1275,7 @@ document.addEventListener('alpine:init', () => {
         return s ? Math.round(num(r.quantity) * (s.area ?? 1) * s.avg_cost * 100) / 100 : 0;
       },
       get total() { return this.rows.reduce((sum, r) => sum + this.cost(r), 0); },
-      money: (n) => n.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      money: (n) => (n ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
       addRow() { this.rows.push(row()); },
       removeRow(i) {
         this.rows.splice(i, 1);

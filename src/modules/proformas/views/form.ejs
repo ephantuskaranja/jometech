@@ -19,7 +19,7 @@
           <div class="jt-info-box"><i class="bi bi-files"></i><span>Copied from proforma <a href="/proformas/<%= copiedFrom.id %>"><%= copiedFrom.number %></a> (<%= copiedFrom.customer_name %>). Change the customer and prices as needed.</span></div>
         <% } %>
         <%- include('partials/field', { name: 'copy', label: copiedFrom ? 'Copy a different proforma' : 'Start from another proforma (optional)', type: 'select', url: '/api/proformas',
-              blank: 'Type a number (e.g. 489), customer or body type', hint: 'Its lines and notes are copied in. Nothing changes on the one you copy.',
+              blank: 'Choose, or type a number, customer or body type', hint: 'Its lines and notes are copied in. Nothing changes on the one you copy.',
               attrs: '@change="copyFrom($el)"' }) %>
       </div>
     </section>
@@ -67,7 +67,7 @@
         <div class="jt-fields">
           <div x-show="mode === 'existing'">
             <%- include('partials/field', { name: 'customer_id', label: 'Customer', type: 'select', url: '/api/customers', required: true,
-                  options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Type a name, phone or CUS number',
+                  options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Choose, or type a name or phone',
                   hint: 'Not found? Choose New customer above.',
                   attrs: 'x-ref="customer" @change="customerChanged($el.value)"' }) %>
           </div>

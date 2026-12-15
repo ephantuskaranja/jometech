@@ -24,7 +24,7 @@
         <%- include('partials/field', { name: 'financier_id', label: 'Bank financing the vehicle (optional)', type: 'select', url: '/api/banks',
               options: financierOption, value: values.financier_id, error: errors.financier_id, blank: 'Choose or type the bank, e.g. Co-operative Bank',
               hint: 'The invoice is then addressed to the customer and the bank, with the bank’s address, and shows what the bank has to pay. Not in the list? Type the name and choose “Add new bank”.',
-              attrs: 'data-tom-create="customer" data-tom-create-as="bank" data-tom-preload' }) %>
+              attrs: 'data-tom-create="customer" data-tom-create-as="bank"' }) %>
       </div>
     </div>
   </section>

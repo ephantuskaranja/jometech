@@ -114,7 +114,7 @@
       <div class="jt-fields">
         <%- include('partials/field', { id: 'k-plain', name: 'unit', label: 'Plain select', type: 'select', options: ['pcs', 'length', 'sheet', 'kg', 'litre'], value: 'length' }) %>
         <%- include('partials/field', { id: 'k-search', name: 'supplier', label: 'Searchable', type: 'select', searchable: true, blank: 'Type to search suppliers', options: suppliers }) %>
-        <%- include('partials/field', { id: 'k-remote', name: 'supplier2', label: 'Searches the server as you type', type: 'select', url: '/dev/ui/suppliers', blank: 'Type 2 letters, e.g. st', hint: 'For long lists: customers, vehicles, items.' }) %>
+        <%- include('partials/field', { id: 'k-remote', name: 'supplier2', label: 'Searches the server as you type', type: 'select', url: '/dev/ui/suppliers', blank: 'Choose, or type to search', hint: 'For long lists: customers, vehicles, items.' }) %>
         <%- include('partials/field', { id: 'k-multi', name: 'suppliers', label: 'Several values', type: 'select', searchable: true, multiple: true, options: suppliers, value: ['Mabati Steel Mills'] }) %>
       </div>
 <pre class="small mb-0 bg-body-tertiary p-3 rounded"><code>&lt;%- include('partials/field', { name: 'supplier_id', label: 'Supplier', type: 'select',

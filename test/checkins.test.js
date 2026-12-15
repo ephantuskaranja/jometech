@@ -129,6 +129,14 @@ test('contacts of any company can be found for “brought in by”', async () =>
   assert.ok(res.body.some((c) => c.value === salesman.id && /Rift Motors/.test(c.label)));
 });
 
+test('the vehicle and contact pickers open with a list before anything is typed', async () => {
+  for (const url of ['/api/check-in/vehicles', '/api/check-in/contacts']) {
+    const { body } = await supervisor.get(url).expect(200);
+    assert.ok(body.length >= 1 && body.length <= 50, url);
+    assert.ok(body.every((o) => o.value && o.label), url);
+  }
+});
+
 test('usual Kenyan plates pass; others only warn', () => {
   for (const reg of ['KDA 123A', 'ZF 1234', 'GKB 123A']) assert.ok(regLooksUsual(reg), reg);
   for (const reg of ['KDA 12A', 'UAX 123B', 'CD 12K']) assert.ok(!regLooksUsual(reg), reg);

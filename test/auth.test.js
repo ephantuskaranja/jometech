@@ -73,7 +73,7 @@ test('menu shows only what the role may use', async () => {
   assert.ok(menu(adminPage).includes('Staff'), 'Attendance, Payroll and Employees are tabs of Staff');
   assert.ok(menu(adminPage).includes('Users'));
   assert.ok(!menu(adminPage).includes('Data'), 'backups and import (Data) are the System Administrator’s');
-  assert.deepEqual(menu(techPage), ['Dashboard', 'Jobs', 'User guide']);
+  assert.deepEqual(menu(techPage), ['Dashboard', 'Jobs', 'User guide', 'Training sheets']);
 });
 
 test('a new account must change its password first', async () => {

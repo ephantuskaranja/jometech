@@ -22,7 +22,7 @@
       </div>
       <div x-show="mode === 'existing'"<%- callerMode === 'existing' ? '' : ' x-cloak' %>>
         <%- include('partials/field', { name: 'customer_id', label: 'Customer', type: 'select', url: '/api/customers', required: true,
-              options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Type a name, phone or CUS number',
+              options: customerOption, value: values.customer_id, error: errors.customer_id, blank: 'Choose, or type a name or phone',
               hint: 'Their name and phone fill in below. Change them if someone else called for the customer.',
               attrs: 'x-ref="customer" @change="customerChanged($el.value)"' }) %>
       </div>

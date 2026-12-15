@@ -287,7 +287,7 @@ export function forEnquiry(enquiryId) {
 /** "Copy from another proforma": find one by number, customer or what it was for. */
 export async function lookupProformas(q) {
   const rows = await listProformas({ tab: 'all', q });
-  return rows.slice(0, 20).map((p) => ({
+  return rows.slice(0, 50).map((p) => ({
     value: p.id,
     label: `${p.number} · ${p.customer_name} · ${String(p.first_line ?? '').split('\n')[0].slice(0, 60)} · KES ${Number(p.total).toLocaleString('en-KE')}`,
   }));

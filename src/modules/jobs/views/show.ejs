@@ -480,7 +480,7 @@
                   <form method="post" action="/jobs/<%= job.id %>/assign-customer" class="d-grid gap-2" x-show="open" x-cloak>
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <%- include('partials/field', { name: 'customer_id', id: 'assign-customer', label: 'Who is buying it?', type: 'select', url: '/api/customers', required: true,
-                          blank: 'Type a name, phone or CUS number', hint: job.vehicle_id ? 'Not found? Type the name and choose “Add new customer”. The vehicle becomes theirs too.' : 'Not found? Type the name and choose “Add new customer”.',
+                          blank: 'Choose, or type a name or phone', hint: job.vehicle_id ? 'Not found? Type the name and choose “Add new customer”. The vehicle becomes theirs too.' : 'Not found? Type the name and choose “Add new customer”.',
                           attrs: job.vehicle_id ? 'data-tom-create="customer"' : 'data-tom-create="customer" @change="trucksFor($el.value)"' }) %>
                     <% if (!job.vehicle_id) { %>
                       <%# A body: fitted to one of the buyer's trucks checked in here, or collected loose. %>

@@ -1,0 +1,115 @@
+<%#
+  Training sheets, A4: the whole flow on one page, then one walk-through per role.
+  The words are in ../training.js. Standalone (no app layout) so it prints cleanly.
+%>
+<%
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); // ** ** = the app's own words
+%>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %></title>
+  <%- include('../../../views/partials/session-script') %>
+  <link rel="icon" href="/img/brand/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/fonts/archivo/700.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/vendor/fonts/figtree/400.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/vendor/fonts/figtree/600.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/print-note.css?v=<%= assetVersion %>">
+  <link rel="stylesheet" href="/css/training.css?v=<%= assetVersion %>">
+  <script defer src="/js/print-note.js?v=<%= assetVersion %>"></script>
+</head>
+<body>
+  <div class="toolbar">
+    <a href="/">&larr; Back to the app</a>
+    <button type="button" data-print>Print or save as PDF</button>
+  </div>
+  <form class="tr-pick" method="get" action="/help/training" data-autosubmit>
+    <input type="hidden" name="show" value="1">
+    <span class="tr-pick-label">Pages to print</span>
+    <label><input type="checkbox" name="flow" value="1"<%= withFlow ? ' checked' : '' %>> The whole flow</label>
+    <% Object.keys(sheets).forEach((key) => { %>
+      <label><input type="checkbox" name="role" value="<%= key %>"<%= chosen.includes(key) ? ' checked' : '' %>> <%= names[key] %></label>
+    <% }) %>
+    <a href="/help/training?show=1&flow=1&<%= Object.keys(sheets).map((key) => `role=${key}`).join('&') %>">All of them</a>
+    <noscript><button type="submit">Show</button></noscript>
+  </form>
+
+  <% if (!withFlow && !chosen.length) { %>
+    <main class="sheet tr-sheet"><p>Tick at least one page above.</p></main>
+  <% } %>
+
+  <% if (withFlow) { %>
+    <section class="sheet tr-sheet">
+      <header class="tr-head">
+        <img src="/img/brand/logo.svg?v=<%= assetVersion %>" alt="Jome-Tech">
+        <div><h1>A job, from start to end</h1><p>How one vehicle goes through the workshop, and who does each part.</p></div>
+      </header>
+
+      <div class="tr-flow">
+        <% flow.forEach((s, i) => { const n = i + 1; %>
+          <div class="tr-who" style="grid-row: <%= n %>"><%= s.roles.map((r) => names[r]).join(' + ') %></div>
+          <div class="tr-num<%= n === flow.length ? ' is-last' : '' %>" style="grid-row: <%= n %>"><span><%= n %></span></div>
+          <div class="tr-step" style="grid-row: <%= n %>"><strong><%= s.title %></strong><div><%= s.does %></div><small><%= s.where %></small></div>
+        <% }) %>
+
+        <%# Steps that can send the work back %>
+        <div class="tr-loop" style="grid-row: <%= loop.to %> / <%= Math.max(...loop.from) + 1 %>"><span>Not right? Back to the work</span></div>
+
+        <%# Materials: one box beside each of the first steps, the last one feeding "Issue materials" %>
+        <% supply.forEach((s, i) => { %>
+          <div class="tr-supply<%= i === supply.length - 1 ? ' is-last' : '' %>" style="grid-row: <%= i + 1 %>">
+            <% if (i === 0) { %><em>When stock is short</em><% } %>
+            <strong><%= s.title %></strong><small><%= s.roles.map((r) => names[r]).join(' + ') %></small>
+          </div>
+        <% }) %>
+        <div class="tr-feeds" style="grid-row: <%= supply.length %>"></div>
+
+        <div class="tr-along" style="grid-row: <%= supply.length + 2 %> / <%= flow.length + 1 %>">
+          <em>Every day, beside the jobs</em>
+          <% alongside.forEach((a) => { %><p><strong><%= a.title %></strong><br><%= a.text %></p><% }) %>
+        </div>
+      </div>
+
+      <p class="tr-foot">A vehicle leaves only when its jobs are completed, checked, invoiced and paid, unless a manager allows it.
+        The price can also come after the job is opened; stores still wait for the customer to accept it, unless a supervisor allows materials early.</p>
+    </section>
+  <% } %>
+
+  <% chosen.forEach((key) => { const sheet = sheets[key]; %>
+    <section class="sheet tr-sheet">
+      <header class="tr-head">
+        <img src="/img/brand/logo.svg?v=<%= assetVersion %>" alt="Jome-Tech">
+        <div><h1><%= names[key] %></h1><p><%= sheet.purpose %></p></div>
+      </header>
+
+      <% if (sheet.steps.length) { %>
+        <ol class="tr-strip" aria-label="Your part in the whole flow">
+          <% flow.forEach((s, i) => { const mine = sheet.steps.includes(i + 1); %>
+            <li<%= mine ? ' class=is-mine' : '' %>><span><%= i + 1 %></span><%= s.short %></li>
+          <% }) %>
+        </ol>
+        <p class="tr-strip-note">Your part of a job is filled in.</p>
+      <% } %>
+
+      <ul class="tr-basics"><% basics.forEach((b) => { %><li><%= b %></li><% }) %></ul>
+
+      <div class="tr-walks">
+        <% sheet.flows.forEach((f, i) => { %>
+          <section class="tr-walk">
+            <h2><%= i + 1 %>. <%= f.title %></h2>
+            <div class="tr-where"><%= f.where %></div>
+            <ol><% f.steps.forEach((step) => { %><li><span><%- rich(step) %></span></li><% }) %></ol>
+            <div class="tr-tried"><i></i> Tried it myself</div>
+          </section>
+        <% }) %>
+      </div>
+
+      <div class="tr-remember"><strong>Remember</strong><ul><% sheet.remember.forEach((r) => { %><li><%= r %></li><% }) %></ul></div>
+      <div class="tr-sign"><span>Name</span><span>Trained by</span><span>Date</span></div>
+    </section>
+  <% }) %>
+</body>
+</html>

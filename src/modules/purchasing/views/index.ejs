@@ -1,6 +1,6 @@
 <%# Purchase orders. "Not sent yet" (the default) is everything still being prepared or approved. "At the gate" lists deliveries, not orders. %>
 <%
-  const tabs = [['open', 'Not sent yet'], ['sent', 'Waiting for goods'], ['gate', 'At the gate'], ['all', 'All']];
+  const tabs = [['open', 'Not sent yet'], ['sent', 'Sent, Waiting for goods'], ['gate', 'At the gate'], ['all', 'All']];
   const empty = {
     open: { icon: 'cart', heading: 'Nothing being prepared', text: 'New orders stay here until they go to the supplier.' },
     sent: { icon: 'send', heading: 'Nothing on its way', text: 'Orders move here once they have gone to the supplier.' },

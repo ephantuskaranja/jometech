@@ -66,6 +66,14 @@ test('an existing phone number is pointed out', async () => {
   assert.equal(res.body.matches[0].name, 'John Kariuki');
 });
 
+test('the customer picker opens with a list, and still finds a phone number typed', async () => {
+  const john = await customerByPhone('+254700000101');
+  const all = (await sales.get('/api/customers').expect(200)).body;
+  assert.ok(all.length >= 1 && all.length <= 50, 'the start of the list, never all of a long one');
+  const typed = (await sales.get('/api/customers?q=0700000101').expect(200)).body;
+  assert.deepEqual(typed.map((c) => c.value), [john.id]);
+});
+
 test('contacts can be added, changed and removed, and history records it', async () => {
   const c = await customerByPhone('+254700000102');
   await submit(sales, `/customers/${c.id}?tab=contacts`, `/customers/${c.id}/contacts`, { name: 'Grace Wambui', role: 'Accounts', phone: '0700000104' });

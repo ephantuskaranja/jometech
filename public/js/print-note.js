@@ -2,6 +2,9 @@
 // the "Print or save as PDF" button.
 document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
 
+// Training sheets: ticking a role shows its page straight away.
+document.querySelector('form[data-autosubmit]')?.addEventListener('change', (e) => e.currentTarget.submit());
+
 // Empty lines (rows kept for writing in by hand) are left off the page unless asked for, so a
 // printout has only what is filled in. The choice is remembered on this device.
 (() => {

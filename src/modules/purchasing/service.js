@@ -23,7 +23,7 @@ export const STATUSES = {
   cancelled: { label: 'Cancelled', tone: 'bad' },
 };
 
-/** List tabs. "open" = not yet sent; "sent" = waiting for goods. */
+/** List tabs. "open" = not yet sent; "sent" = sent to the supplier, waiting for goods. */
 // No "Received" filter (reworks 2026-12-01): the Received tab lists the goods received notes; finished orders are under All.
 export const TABS = ['open', 'sent', 'all'];
 

@@ -323,18 +323,17 @@ export async function itemPresets() {
 export async function lookupVehicles(q) {
   const term = q.trim();
   const key = compact(term);
-  if (term.length < 2) return [];
   const rows = await db('vehicles')
     .join('customers', 'customers.id', 'vehicles.customer_id')
-    .where((w) => {
+    .modify((query) => term && query.where((w) => {
       if (key) {
         w.whereRaw("REPLACE(`vehicles`.`reg_no`, ' ', '') LIKE ?", [`%${key}%`])
           .orWhere('vehicles.chassis_no', 'like', `%${key}%`)
           .orWhereRaw("REPLACE(`vehicles`.`temp_tag`, '-', '') LIKE ?", [`%${key}%`]);
       }
       w.orWhere('customers.name', 'like', `%${term}%`);
-    })
-    .orderBy('vehicles.reg_no').limit(20)
+    }))
+    .orderByRaw('`vehicles`.`reg_no` IS NULL, `vehicles`.`reg_no`, `vehicles`.`id` DESC').limit(50)
     .select('vehicles.id', 'vehicles.reg_no', 'vehicles.chassis_no', 'vehicles.temp_tag', 'vehicles.make', 'vehicles.model', 'customers.name as customer_name');
   return rows.map((v) => ({ value: v.id, label: vehicleOptionLabel(v) }));
 }
@@ -372,15 +371,14 @@ const contactLabel = (c) => [c.name, c.role, c.company].filter(Boolean).join(' Â
 /** "Brought in by" dropdown: contact people of any customer, found by name, phone or company. */
 export async function lookupContacts(q) {
   const term = q.trim();
-  if (term.length < 2) return [];
   const phone = normalizePhone(term);
   const rows = await db('customer_contacts as c')
     .join('customers', 'customers.id', 'c.customer_id')
-    .where((w) => {
+    .modify((query) => term && query.where((w) => {
       w.where('c.name', 'like', `%${term}%`).orWhere('customers.name', 'like', `%${term}%`);
       if (phone) w.orWhere('c.phone', phone);
-    })
-    .orderBy('c.name').limit(20)
+    }))
+    .orderBy('c.name').limit(50)
     .select('c.id', 'c.name', 'c.role', 'customers.name as company');
   return rows.map((c) => ({ value: c.id, label: contactLabel(c) }));
 }

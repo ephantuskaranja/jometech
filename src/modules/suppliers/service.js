@@ -69,6 +69,6 @@ export function listSuppliers({ status = 'active', q = '' } = {}) {
 
 /** The supplier dropdown on a purchase order. */
 export async function lookupSuppliers(q) {
-  const rows = await listSuppliers({ q: String(q).slice(0, 60) }).limit(20);
+  const rows = await listSuppliers({ q: String(q).slice(0, 60) }).limit(50);
   return rows.map((s) => ({ value: s.id, label: `${s.name} (${s.number})` }));
 }

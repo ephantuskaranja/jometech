@@ -121,15 +121,14 @@ export async function findByPhone(phone, exceptId = null) {
 /** For searchable dropdowns: [{ value, label }] */
 export async function lookupCustomers(q) {
   const term = q.trim();
-  if (term.length < 2) return [];
   const phone = normalizePhone(term);
   const rows = await db('customers')
     .where('is_stock', false)
-    .where((w) => {
+    .modify((query) => term && query.where((w) => {
       w.where('name', 'like', `%${term}%`).orWhere('number', 'like', `%${term}%`);
       if (phone) w.orWhere('phone', phone);
-    })
-    .orderBy('name').limit(20).select('id', 'name', 'number', 'category');
+    }))
+    .orderBy('name').limit(50).select('id', 'name', 'number', 'category');
   return rows.map((c) => ({ value: c.id, label: `${c.name} (${c.number})`, category: c.category }));
 }
 
@@ -144,7 +143,7 @@ export async function lookupBanks(q) {
     .where('is_stock', false)
     .where((w) => w.where('category', 'bank').orWhereIn('id', db('invoices').whereNotNull('financier_id').distinct('financier_id')))
     .modify((query) => term && query.where((w) => w.where('name', 'like', `%${term}%`).orWhere('number', 'like', `%${term}%`)))
-    .orderBy('name').limit(100).select('id', 'name', 'number');
+    .orderBy('name').limit(50).select('id', 'name', 'number');
   return rows.map((c) => ({ value: c.id, label: `${c.name} (${c.number})` }));
 }
 
