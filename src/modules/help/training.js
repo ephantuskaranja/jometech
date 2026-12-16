@@ -20,9 +20,9 @@ export const LOOP = { to: 6, from: [7, 8] }; // steps 7 and 8 can send the work 
 
 /** How materials reach the stores: feeds step 5. */
 export const SUPPLY = [
-  { title: 'Draft an order', roles: ['supervisor'] },
-  { title: 'Check it, send for approval', roles: ['storekeeper'] },
-  { title: 'Approve it', roles: ['manager'] },
+  { title: 'Ask for materials', roles: ['supervisor', 'storekeeper'] },
+  { title: 'Choose the supplier, approve', roles: ['manager'] },
+  { title: 'Print and send the order', roles: ['storekeeper'] },
   { title: 'Log the supplier’s truck in', roles: ['gate'] },
   { title: 'Receive the goods into stock', roles: ['storekeeper'] },
 ];
@@ -132,9 +132,9 @@ export const SHEETS = {
         'Open it from the accepted proforma, or tap **New job**.',
         'Set the job type and promised date. Print the **Job card**.',
         'Move it on each time a step is done.'] },
-      { title: 'Get materials', where: 'Purchasing → Orders', steps: [
-        'Tap **Draft an order**. Start from a template if there is one.',
-        'Save. Stores check it and send it on.',
+      { title: 'Get materials', where: 'Purchasing → Requests', steps: [
+        'Tap **Ask for materials**: the items, sizes, how many and for which job. No supplier needed.',
+        'Tap **Send for approval**. A manager chooses the supplier. Follow it on the same list.',
         'Urgent, proforma not accepted yet? Use **Allow materials now** on the job.'] },
       { title: 'Quality check', where: 'Jobs → Quality checks', steps: [
         'Tap **Start quality check** when the job reaches that step.',
@@ -183,10 +183,10 @@ export const SHEETS = {
         'Going off site? Tick **Leaves the site**, so the gate lets it out.',
         'Anything not used comes back as a return on the issue.'] },
       { title: 'Order goods', where: 'Purchasing → Orders', steps: [
-        'Open a supervisor’s draft under **Not sent yet**, or tap **New order**.',
-        'Check the supplier, sizes and prices.',
-        'Tap **Send for approval**. A manager approves it.',
-        'Print it and send it. It moves to **Sent, Waiting for goods**.'] },
+        'Running low? Tap **Ask for materials** under Requests. Know the supplier? Tap **New order**.',
+        'A manager approves. Approved orders wait under **Not sent yet**.',
+        'Print the order, send it, then tap **Mark as sent**.',
+        'It moves to **Sent, Waiting for goods**.'] },
       { title: 'Receive goods', where: 'Purchasing → Orders', steps: [
         'Find the truck under **At the gate**.',
         'Tap **Receive** and count everything.',
@@ -215,8 +215,12 @@ export const SHEETS = {
         'Read **Needs attention**: red is late or short, amber is waiting.',
         'Tap a card to open what needs you.',
         'Switch site at the top right.'] },
-      { title: 'Approve', where: 'Purchasing, Stock', steps: [
-        'Purchase orders: check the items and prices, then approve or send back.',
+      { title: 'Approve a request for materials', where: 'Purchasing → Requests', steps: [
+        'Open it and tap **Choose supplier and approve**.',
+        'Choose one supplier for everything. Tap **Change** only on items bought elsewhere.',
+        'Tap **Review**, check who gets what, then approve. The orders are made for you.'] },
+      { title: 'Approve the rest', where: 'Purchasing, Stock', steps: [
+        'Orders written by stores: check the items and prices, then approve or send back.',
         'Stock adjustments and count differences: approve or reject with a reason.'] },
       { title: 'Invoice a job', where: 'Invoices', steps: [
         'Make the invoice on the job. Its lines come from the proforma and extra work.',

@@ -28,10 +28,9 @@ export const PERMISSIONS = [
   ['Sales', 'invoices.manage', 'Raise invoices and record payments'],
   ['Stores', 'stores.issue', 'Issue and return materials'],
   ['Stores', 'inventory.manage', 'Manage items, stock counts and transfers'],
-  ['Stores', 'purchasing.request', 'Ask stores for materials (purchase requests)'],
-  ['Stores', 'purchasing.draft', 'Write draft purchase orders for stores to check and send'],
-  ['Stores', 'purchasing.manage', 'Raise purchase orders from requests, receive goods'],
-  ['Stores', 'purchasing.approve', 'Approve purchase requests and orders'],
+  ['Stores', 'purchasing.request', 'Ask for materials (purchase requests)'],
+  ['Stores', 'purchasing.manage', 'Raise purchase orders, send them and receive goods'],
+  ['Stores', 'purchasing.approve', 'Approve purchase requests, choosing the suppliers, and orders'],
   ['Stores', 'inventory.approve', 'Approve stock adjustments and counts'],
   ['People', 'attendance.manage', 'Mark attendance'],
   ['People', 'payroll.manage', 'Prepare payroll'],
@@ -57,7 +56,7 @@ export const ROLES = [
   {
     key: 'supervisor', name: 'Supervisor',
     description: 'Jobs, check-in, attendance and quality checks at their sites',
-    permissions: ['checkin.manage', 'checkin.gate', 'goods.gate', 'jobs.view', 'jobs.manage', 'jobs.progress', 'jobs.allow_materials', 'qc.manage', 'attendance.manage', 'reports.view', 'visitors.view', 'visitors.book', 'purchasing.request', 'purchasing.draft', 'trips.manage'],
+    permissions: ['checkin.manage', 'checkin.gate', 'goods.gate', 'jobs.view', 'jobs.manage', 'jobs.progress', 'jobs.allow_materials', 'qc.manage', 'attendance.manage', 'reports.view', 'visitors.view', 'visitors.book', 'purchasing.request', 'trips.manage'],
   },
   {
     key: 'sales', name: 'Sales',

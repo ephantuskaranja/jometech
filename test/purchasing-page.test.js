@@ -1,7 +1,6 @@
 // Purchasing on one page (client meeting 2026-11-29): one menu item, tabs Requests · Orders · Received · Suppliers,
 // each saying what it is for. Each person sees the tabs their work needs; a guard keeps Goods received.
 import { test, before, after } from 'node:test';
-import { PURCHASE_REQUESTS } from '../src/core/access.js';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { makeUser, loginAs, cleanup } from './helpers.js';
@@ -28,11 +27,10 @@ test('one Purchasing item in the menu, in place of Purchase requests, Purchase o
 });
 
 test('Purchasing opens the first tab each person sees; the tabs say what they are for', async () => {
-  assert.equal((await store.get('/purchasing').expect(302)).headers.location, PURCHASE_REQUESTS ? '/purchase-requests' : '/purchase-orders');
+  assert.equal((await store.get('/purchasing').expect(302)).headers.location, '/purchase-requests');
   const page = (await store.get('/purchase-orders').expect(200)).text;
-  assert.deepEqual(tabs(page), [[...(PURCHASE_REQUESTS ? ['Requests'] : []), 'Orders', 'Received', 'Suppliers']]);
-  assert.match(page, /Drafts and orders to suppliers[\s\S]*Taken into stock[\s\S]*Who we buy from/);
-  assert.equal(/What the workshop needs/.test(page), PURCHASE_REQUESTS, 'Requests only while switched on');
+  assert.deepEqual(tabs(page), [['Requests', 'Orders', 'Received', 'Suppliers']]);
+  assert.match(page, /What the workshop needs[\s\S]*Drafts and orders to suppliers[\s\S]*Taken into stock[\s\S]*Who we buy from/);
   assert.match(page, /<h1>Purchasing<\/h1>/);
   assert.match(page, /href="\/purchase-orders\/new"/, 'the tab’s own button in the header');
   assert.deepEqual(activeLink(page), ['/purchasing']);
@@ -54,11 +52,11 @@ test('Purchasing opens the first tab each person sees; the tabs say what they ar
   assert.match(gateScreen, /href="\/purchase-orders\?show=gate"/);
 });
 
-test('a supervisor drafts orders: Purchasing is just Orders (Requests too when switched on)', async () => {
-  const first = PURCHASE_REQUESTS ? '/purchase-requests' : '/purchase-orders';
-  assert.equal((await supervisor.get('/purchasing').expect(302)).headers.location, first);
-  const page = (await supervisor.get(first).expect(200)).text;
-  assert.deepEqual(tabs(page), PURCHASE_REQUESTS ? [['Requests', 'Orders']] : []);
+test('a supervisor asks for materials: Purchasing is just Requests', async () => {
+  assert.equal((await supervisor.get('/purchasing').expect(302)).headers.location, '/purchase-requests');
+  const page = (await supervisor.get('/purchase-requests').expect(200)).text;
+  assert.deepEqual(tabs(page), []);
+  assert.match(page, /Ask for materials/);
 });
 
 test('the gate keeps Goods received (its At the gate tab), not Purchasing', async () => {

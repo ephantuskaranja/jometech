@@ -1154,6 +1154,88 @@ document.addEventListener('alpine:init', () => {
     };
   });
 
+  // Approving a purchase request (purchasing/views/request-approve.ejs): one supplier for every item, changed
+  // only where an item has its own, then a review of what goes to whom before it is sent.
+  Alpine.data('approveRequest', ({ rows = [], main = null, open = [] } = {}) => {
+    const NO_SUPPLIER = 'Choose the supplier';
+    const chosen = (el) => (el.value ? { value: el.value, label: el.tomselect?.options[el.value]?.label ?? el.selectedOptions[0]?.textContent ?? '' } : null);
+    return {
+      rows: rows.map((r) => ({ ...r, changing: false, quantity: groupDigits(r.quantity, true), price: groupDigits(r.price, true) })),
+      main, open, separate: {}, reviewing: false, mainError: '',
+      num: (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0,
+      money: (n) => (n ?? 0).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      about: (r) => [r.size, r.for && `For ${r.for}`].filter(Boolean).join(' · '),
+      supplierOf(r) { return r.own ?? this.main; },
+      setMain(el) {
+        this.main = chosen(el);
+        this.mainError = '';
+        this.rows.forEach((r) => { if (r.problem === NO_SUPPLIER) r.problem = ''; });
+      },
+      // The box for one item's own supplier, made when "Change" is tapped.
+      picker(el) { initSearchableSelects(el); el.querySelector('select')?.tomselect?.focus(); },
+      setOwn(r, el) {
+        const s = chosen(el);
+        if (s) this.choose(r, s);
+      },
+      choose(r, s) {
+        r.own = s.value === this.main?.value ? null : { value: s.value, label: s.label };
+        r.changing = false;
+        if (r.problem === NO_SUPPLIER) r.problem = '';
+      },
+      toggle(r) { r.left = !r.left; this.mainError = ''; },
+      lastText(r) { return r.last ? `Last bought from ${r.last.label}${r.last.price === null ? '' : ` at KES ${this.money(r.last.price)}`}` : ''; },
+      canUseLast(r) { return Boolean(r.last) && (this.supplierOf(r)?.value !== r.last.value || (r.last.price !== null && !r.price)); },
+      useLast(r) {
+        this.choose(r, r.last);
+        if (r.last.price !== null && !r.price) r.price = groupDigits(r.last.price, true);
+      },
+      amount(r) { return Math.round(this.num(r.quantity) * r.each * this.num(r.price) * 100) / 100; },
+      total(list) { return list.reduce((sum, r) => sum + (r.left ? 0 : this.amount(r)), 0); },
+      /** One per supplier: its items, its approved order not sent yet (open), and that order if they are added to it (join). */
+      get groups() {
+        const out = new Map();
+        for (const r of this.rows) {
+          const s = r.left ? null : this.supplierOf(r);
+          if (!s) continue;
+          if (!out.has(s.value)) {
+            const order = this.open.filter((o) => o.supplier === s.value).at(-1) ?? null;
+            out.set(s.value, { id: s.value, label: s.label, rows: [], open: order, join: this.separate[s.value] ? null : order });
+          }
+          out.get(s.value).rows.push(r);
+        }
+        return [...out.values()];
+      },
+      get approveLabel() {
+        const all = this.groups;
+        const made = all.filter((g) => !g.join).length;
+        if (!made) return all.length === 1 ? `Approve and add to ${all[0].join.number}` : `Approve and add to ${all.length} orders`;
+        if (made < all.length) return `Approve for ${all.length} suppliers`;
+        return `Approve and make ${made === 1 ? 'the order' : `${made} orders`}`;
+      },
+      /** The first tap opens the review, if every item has a supplier and a quantity; the second sends it. */
+      review(e) {
+        if (this.reviewing) return;
+        e.preventDefault();
+        const kept = this.rows.filter((r) => !r.left);
+        for (const r of kept) {
+          if (!this.num(r.quantity)) r.problem = 'Check the quantity';
+          else if (r.area && !Number.isInteger(this.num(r.quantity))) r.problem = 'Plates are ordered in whole pieces';
+          else if (!this.supplierOf(r)) r.problem = NO_SUPPLIER;
+          else if (!/switched off/.test(r.problem)) r.problem = '';
+        }
+        if (!kept.length) this.mainError = 'Every item is left out. Decline the request instead, and say why.';
+        else this.mainError = !this.main && kept.some((r) => r.problem === NO_SUPPLIER) ? 'Choose who to buy from' : '';
+        if (this.mainError || kept.some((r) => r.problem)) {
+          const form = this.$root;
+          this.$nextTick(() => [...form.querySelectorAll('.jt-error-text')].find((el) => el.offsetParent)?.scrollIntoView({ block: 'center' }));
+          return;
+        }
+        this.reviewing = true;
+        window.scrollTo({ top: 0 });
+      },
+    };
+  });
+
   // Quick add windows on the purchase order: post the fields, show any errors, hand back what was made.
   const quickAdd = ({ url, fields, focus }) => () => ({
     ...fields(), errors: {}, busy: false, done: null, modal: null,

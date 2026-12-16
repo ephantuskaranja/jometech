@@ -1,0 +1,120 @@
+<%# Approving a purchase request: choose the supplier (one for everything, changed where an item comes from someone else),
+    then review what goes to whom. Approving makes the orders. The sums are only for showing; the server works them out. %>
+<%- include('partials/page-header', {
+  crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Requests', href: '/purchase-requests' }, { label: request.number, href: `/purchase-requests/${request.id}` }, 'Approve'],
+  heading: `Approve ${request.number}`,
+  sub: `Asked by ${request.requested_name ?? 'a removed user'}${request.needed_by ? `, needed by ${fmt.date(`${request.needed_by}T12:00:00Z`)}` : ''}. Choose who to buy from: each supplier gets one order.`,
+}) %>
+
+<% if (error) { %><div class="alert alert-danger"><%= error %></div><% } %>
+
+<form method="post" action="/purchase-requests/<%= request.id %>/approve" novalidate @submit="review($event)"
+      x-data="approveRequest(<%= JSON.stringify({ rows, main, open }) %>)">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <div x-show="!reviewing">
+    <% if (request.notes) { %><div class="alert alert-info small" style="white-space: pre-line"><%= request.notes %></div><% } %>
+    <section class="card mb-4">
+      <div class="card-body">
+        <%- include('partials/field', { name: 'supplier_id', label: 'Supplier', type: 'select', url: '/api/suppliers', required: true,
+              options: main ? [main] : [], value: main?.value ?? '', blank: 'Choose, or type the supplier’s name',
+              hint: `Every item below takes this supplier. Change only the ones bought from someone else.${canAddSuppliers ? ' Not found? Type the name and choose “Add new supplier”.' : ''}`,
+              attrs: `@change="setMain($el)"${canAddSuppliers ? ' data-tom-create="supplier"' : ''}` }) %>
+        <div class="jt-error-text mt-2" x-show="mainError" x-cloak x-text="mainError"></div>
+      </div>
+    </section>
+
+    <section class="card mb-4">
+      <div class="card-header d-flex align-items-center"><h2 class="h6 mb-0 me-auto">Materials</h2>
+        <span class="small text-body-secondary" x-show="total(rows) > 0" x-cloak x-text="`KES ${money(total(rows))} excl. VAT`"></span></div>
+      <div class="card-body d-grid gap-3">
+        <template x-for="row in rows" :key="row.id">
+          <div class="jt-appr" :class="{ 'is-own': row.own && !row.left, 'is-left': row.left }">
+            <input type="hidden" name="line_id" :value="row.id">
+            <input type="hidden" name="line_supplier" :value="supplierOf(row)?.value ?? ''">
+            <input type="hidden" name="line_left" :value="row.left ? 1 : 0">
+            <div class="jt-appr-top">
+              <div><strong x-text="row.name"></strong><span class="jt-sub" x-text="about(row)"></span></div>
+              <button type="button" class="btn btn-link btn-sm p-0 text-nowrap" :class="!row.left && 'jt-link-danger'" @click="toggle(row)" x-text="row.left ? 'Put it back' : 'Leave it out'"></button>
+            </div>
+            <div class="jt-appr-body" x-show="!row.left">
+              <div>
+                <label class="form-label" :for="`q-${row.id}`" x-text="row.area ? 'Pieces' : `Qty (${row.unit})`"></label>
+                <input class="form-control text-end jt-num" :id="`q-${row.id}`" name="line_quantity" inputmode="decimal" data-number="decimal" autocomplete="off" x-model="row.quantity">
+                <span class="form-text" x-show="num(row.quantity) !== num(row.asked)" x-text="`Asked for ${row.asked}`"></span>
+              </div>
+              <div>
+                <label class="form-label" :for="`p-${row.id}`" x-text="row.area ? 'Price per sq ft' : 'Price'"></label>
+                <input class="form-control text-end jt-num" :id="`p-${row.id}`" name="line_price" inputmode="decimal" data-number="decimal" autocomplete="off" placeholder="If known" x-model="row.price">
+              </div>
+              <div class="jt-appr-supplier">
+                <span class="form-label d-block" x-text="row.own ? 'A different supplier' : 'Supplier'"></span>
+                <template x-if="!row.changing">
+                  <div class="d-flex flex-wrap align-items-baseline column-gap-3">
+                    <span :class="{ 'fw-semibold': row.own, 'text-body-secondary': !supplierOf(row) }" x-text="supplierOf(row)?.label || 'Not chosen yet'"></span>
+                    <button type="button" class="btn btn-link btn-sm p-0" @click="row.changing = true" :aria-label="`Change the supplier of ${row.name}`">Change</button>
+                    <button type="button" class="btn btn-link btn-sm p-0" x-show="row.own" @click="row.own = null">Same as the rest</button>
+                  </div>
+                </template>
+                <template x-if="row.changing">
+                  <div class="d-flex gap-2 align-items-start">
+                    <div class="flex-grow-1" x-init="$nextTick(() => picker($el))">
+                      <select class="form-select" data-tom-select data-tom-url="/api/suppliers" data-placeholder="Type the supplier’s name"<%- canAddSuppliers ? ' data-tom-create="supplier"' : '' %> :aria-label="`Supplier of ${row.name}`" @change="setOwn(row, $el)"><option value=""></option></select>
+                    </div>
+                    <button type="button" class="btn btn-link btn-sm" @click="row.changing = false">Back</button>
+                  </div>
+                </template>
+                <div class="small text-body-secondary mt-1" x-show="row.last">
+                  <span x-text="lastText(row)"></span>
+                  <button type="button" class="btn btn-link btn-sm p-0 align-baseline" x-show="canUseLast(row)" @click="useLast(row)">Use it</button>
+                </div>
+              </div>
+            </div>
+            <div class="jt-error-text" x-show="row.problem" x-text="row.problem"></div>
+          </div>
+        </template>
+      </div>
+    </section>
+  </div>
+
+  <div x-show="reviewing" x-cloak>
+    <template x-for="g in groups" :key="g.id">
+      <section class="card mb-4">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+          <h2 class="h6 mb-0 me-auto" x-text="g.label"></h2>
+          <span class="small" x-text="g.join ? `Added to ${g.join.number}` : 'New order'"></span>
+        </div>
+        <div class="table-responsive">
+          <table class="table jt-table mb-0">
+            <thead><tr><th>Item</th><th class="text-end">Qty</th><th class="text-end">Amount (KES)</th></tr></thead>
+            <tbody><template x-for="row in g.rows" :key="row.id"><tr>
+              <td><span x-text="row.name"></span><span class="jt-sub" x-text="about(row)"></span></td>
+              <td class="text-end text-nowrap" x-text="`${row.quantity} ${row.unit}`"></td>
+              <td class="text-end jt-num" x-text="amount(row) ? money(amount(row)) : 'No price yet'"></td>
+            </tr></template></tbody>
+          </table>
+        </div>
+        <template x-if="g.open">
+          <div class="card-body border-top small">
+            <template x-if="g.join"><input type="hidden" name="join" :value="g.join.id"></template>
+            <span x-text="`${g.open.number} for this supplier is approved but not sent yet${g.join ? ', so these are added to it.' : '. These go on an order of their own.'}`"></span>
+            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="separate[g.id] = !separate[g.id]" x-text="g.join ? 'Make a separate order instead' : `Add to ${g.open.number} instead`"></button>
+          </div>
+        </template>
+      </section>
+    </template>
+    <p class="small" x-show="rows.some((r) => r.left)" x-text="`Left out: ${rows.filter((r) => r.left).map((r) => r.name).join(', ')}`"></p>
+  </div>
+
+  <div class="jt-savebar">
+    <span class="jt-savebar-note"><i class="bi bi-cart"></i><span x-text="reviewing ? 'Once approved, stores can print and send.' : 'Next: see what goes to which supplier.'"></span></span>
+    <div class="jt-savebar-actions">
+      <a class="btn btn-outline-secondary jt-btn-quiet" href="/purchase-requests/<%= request.id %>" x-show="!reviewing">Cancel</a>
+      <button class="btn btn-outline-secondary" type="button" x-show="reviewing" x-cloak @click="reviewing = false">Back to change</button>
+      <button class="btn btn-primary" type="submit" x-show="!reviewing"><i class="bi bi-arrow-right"></i>Review</button>
+      <button class="btn btn-success" type="submit" x-show="reviewing" x-cloak><i class="bi bi-check2-circle"></i><span x-text="approveLabel">Approve</span></button>
+    </div>
+  </div>
+</form>
+
+<% if (canAddSuppliers) { %><%- include('purchasing/views/quick-add-supplier') %><% } %>

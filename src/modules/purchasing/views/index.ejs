@@ -13,8 +13,8 @@
   sub: 'Orders: what has been ordered from suppliers, from approval until the goods arrive.',
   sort: 'Newest first',
   actions: [
-    canTemplates && { label: 'Templates', href: '/material-lists', icon: 'list-check' },
-    canDraft && { label: canManage ? 'New order' : 'Draft an order', href: '/purchase-orders/new', icon: 'plus-lg', primary: true },
+    { label: 'Templates', href: '/material-lists', icon: 'list-check' },
+    canManage && { label: 'New order', href: '/purchase-orders/new', icon: 'plus-lg', primary: true },
   ].filter(Boolean),
 }) %>
 <%- include('partials/purchasing-tabs', { tab: 'orders' }) %>

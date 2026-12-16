@@ -437,7 +437,7 @@
         <div class="card-header"><h2 class="h6 mb-0">Materials asked for</h2></div>
         <% if (requests.length) { %>
           <ul class="list-group list-group-flush">
-            <% requests.forEach((r) => { const rs = requestStatuses[r.status]; %>
+            <% requests.forEach((r) => { const rs = requestState(r); %>
               <li class="list-group-item d-flex align-items-center gap-2">
                 <a class="font-monospace small" href="/purchase-requests/<%= r.id %>"><%= r.number %></a>
                 <span class="ms-auto"><%- include('partials/pill', { text: rs.label, tone: rs.tone }) %></span>
@@ -445,7 +445,7 @@
             <% }) %>
           </ul>
         <% } else { %>
-          <div class="card-body small text-body-secondary">Nothing yet. Ask stores for anything this job needs that isn’t in stock.</div>
+          <div class="card-body small text-body-secondary">Nothing yet. Ask for anything this job needs that isn’t in stock.</div>
         <% } %>
         <% if (canAskMaterials) { %>
           <div class="card-body border-top"><a class="btn btn-outline-primary w-100" href="/purchase-requests/new?job=<%= encodeURIComponent(job.number) %>"><i class="bi bi-inbox"></i>Ask for materials</a></div>

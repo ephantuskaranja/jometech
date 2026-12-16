@@ -67,6 +67,14 @@ export function listSuppliers({ status = 'active', q = '' } = {}) {
   return query;
 }
 
+/** These suppliers (ids as sent by a form), as dropdown options. */
+export async function supplierOptions(ids) {
+  const wanted = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!wanted.length) return [];
+  const rows = await db('suppliers').whereIn('id', wanted).where({ is_active: true }).select('id', 'name', 'number');
+  return rows.map((s) => ({ value: String(s.id), label: `${s.name} (${s.number})` }));
+}
+
 /** The supplier dropdown on a purchase order. */
 export async function lookupSuppliers(q) {
   const rows = await listSuppliers({ q: String(q).slice(0, 60) }).limit(50);

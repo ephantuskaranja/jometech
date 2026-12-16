@@ -47,7 +47,6 @@ test('who can do what', async () => {
   await store.get('/suppliers').expect(200);
   await store.get('/purchase-orders/new').expect(200);
   await supervisor.get('/suppliers').expect(403);
-  await supervisor.get('/purchase-orders').expect(200); // drafts, reworks 2026-12-01
   assert.equal((await post(supervisor, '/suppliers', { name: 'Test nope' })).status, 403);
 });
 
@@ -261,24 +260,9 @@ test('a switched-off item or supplier can’t go on a new order', async () => {
   assert.match(res.text, /Choose an active supplier/);
 });
 
-test('a supervisor writes a draft for stores; stores send it on (reworks 2026-12-01)', async () => {
-  const form = (await supervisor.get('/purchase-orders/new').expect(200)).text;
-  assert.doesNotMatch(form, /data-tom-create="supplier"/, 'stores add suppliers, not supervisors');
-  assert.doesNotMatch(form, /id="quick-add-supplier"/);
-  assert.match((await supervisor.get('/purchase-orders').expect(200)).text, /Draft an order/);
-  const res = await post(supervisor, '/purchase-orders', order(line(bolt, { quantity: '4' })));
-  assert.equal(res.status, 302);
-  const id = idOf(res.headers.location);
-  const page = (await supervisor.get(`/purchase-orders/${id}`).expect(200)).text;
-  assert.match(page, /Stores will check it/);
-  assert.match(page, new RegExp(`href="/purchase-orders/${id}/edit"`));
-  assert.doesNotMatch(page, /Send for approval|Cancel this order/);
-  assert.equal((await post(supervisor, `/purchase-orders/${id}`, order(line(bolt, { quantity: '6' })))).status, 302, 'a supervisor changes the draft');
-  for (const step of ['submit', 'approve', 'send']) assert.equal((await post(supervisor, `/purchase-orders/${id}/${step}`)).status, 403, step);
-  assert.equal((await post(supervisor, `/purchase-orders/${id}/cancel`, { reason: 'Not needed' })).status, 403);
-  assert.equal((await post(store, `/purchase-orders/${id}/submit`)).status, 302);
-  assert.equal(await status(id), 'pending');
-  await supervisor.get(`/purchase-orders/${id}/edit`).expect(409);
+test('a supervisor asks for materials instead of writing orders (2026-12-16)', async () => {
+  for (const url of ['/purchase-orders', '/purchase-orders/new']) await supervisor.get(url).expect(403);
+  assert.equal((await post(supervisor, '/purchase-orders', order(line(bolt, { quantity: '4' })))).status, 403);
 });
 
 test('the same item twice on one order is one line; different prices stay apart', async () => {

@@ -636,6 +636,16 @@ button.jt-site-pill:hover { background: var(--bs-tertiary-bg); }
 .jt-po-line { display: grid; grid-template-columns: minmax(0, 1fr) 2.375rem; gap: .5rem; padding: .75rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
 .jt-po-line > .jt-icon-btn { align-self: start; }
 
+/* Approving a request (purchasing/views/request-approve.ejs): an item with a supplier of its own stands out */
+.jt-appr { padding: .75rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
+.jt-appr.is-own { background: var(--bs-primary-bg-subtle); border-color: var(--bs-primary-border-subtle); }
+.jt-appr.is-left { opacity: .7; }
+.jt-appr.is-left strong { text-decoration: line-through; }
+.jt-appr-top { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; }
+.jt-appr-body { display: grid; grid-template-columns: 8rem 9rem minmax(0, 1fr); gap: .75rem 1rem; margin-top: .5rem; }
+.jt-appr-body .form-label { font-size: .8rem; margin-bottom: .25rem; }
+@media (max-width: 767.98px) { .jt-appr-body { grid-template-columns: repeat(2, minmax(0, 1fr)); } .jt-appr-supplier { grid-column: 1 / -1; } }
+
 /* A payslip's actions (payroll/views/show.ejs) wrap on a phone instead of widening the table. */
 @media (max-width: 767.98px) { .jt-slip-actions td > div { max-width: calc(100vw - 5rem); } }
 

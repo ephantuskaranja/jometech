@@ -3,7 +3,7 @@ import { countTabs } from '../../core/count-tabs.js';
 import { audit } from '../../core/audit.js';
 import { nextNumber } from '../../core/numbering.js';
 import { httpError } from '../../core/validate.js';
-import { markOrdered, orderCancelled } from './requests.js';
+import { orderCancelled } from './requests.js';
 
 // Purchase orders.
 //
@@ -52,7 +52,6 @@ export async function createOrder(input, actor) {
     const number = await nextNumber(trx, 'order');
     const [id] = await trx('purchase_orders').insert({ ...details(input), number, site_id: actor.site.id, created_by: actor.user.id });
     await writeLines(trx, id, input.lines);
-    await markOrdered(trx, input.request_ids ?? [], { id, number }, actor);
     await audit(trx, actor, { entity: 'purchase_order', id, action: 'create', summary: `${input.lines.length} line${input.lines.length === 1 ? '' : 's'}` });
     return { id, number };
   });

@@ -1,8 +1,8 @@
-<%# Ask stores for materials, or change a request still waiting for approval. No prices: stores add them on the order. %>
+<%# Ask for materials, or change a request still waiting for approval. No supplier or price: the manager chooses on approval. %>
 <%- include('partials/page-header', {
   crumb: [{ label: 'Purchasing', href: '/purchasing' }, { label: 'Requests', href: '/purchase-requests' }, request ? request.number : 'New'],
   heading: request ? `Edit ${request.number}` : 'Ask for materials',
-  sub: 'What is needed, how many, and what it is for. Stores order it once it is approved.',
+  sub: 'What is needed, how many, and what it is for. The manager chooses the supplier.',
 }) %>
 
 <form method="post" action="<%= request ? `/purchase-requests/${request.id}` : '/purchase-requests' %>" novalidate @submit="unaddedTemplate($event)"
@@ -28,10 +28,10 @@
   </section>
 
   <div class="jt-savebar">
-    <span class="jt-savebar-note"><i class="bi bi-inbox"></i><%= willApprove ? 'You can approve requests, so this one is approved as it is saved.' : 'Goes to a manager for approval.' %></span>
+    <span class="jt-savebar-note"><i class="bi bi-inbox"></i><%= willApprove ? 'Next: choose the supplier and approve.' : 'Goes to a manager for approval.' %></span>
     <div class="jt-savebar-actions">
       <a class="btn btn-outline-secondary jt-btn-quiet" href="<%= request ? `/purchase-requests/${request.id}` : '/purchase-requests' %>">Cancel</a>
-      <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i><%= request ? 'Save changes' : willApprove ? 'Save' : 'Send for approval' %></button>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i><%= request ? 'Save changes' : willApprove ? 'Save and choose supplier' : 'Send for approval' %></button>
     </div>
   </div>
 </form>

@@ -1,5 +1,4 @@
 import { db } from '../../core/db.js';
-import { PURCHASE_REQUESTS } from '../../core/access.js';
 import { localDay, nextDay } from '../../core/dates.js';
 import { fmt } from '../../core/format.js';
 import { waiting as qcWaiting } from '../qc/service.js';
@@ -89,16 +88,22 @@ async function qcToDo(site) {
   })), '/qc');
 }
 
-/** Purchase requests: waiting for approval (approvers), approved but not ordered (stores). One query for both. */
-async function purchaseRequests(user, siteIds, today) {
+/** Purchase requests waiting for a manager to choose the suppliers. */
+async function requestsToApprove(siteIds, today) {
   const rows = await openRequests(siteIds);
-  const row = (r) => ({ text: `${r.number} · ${r.requested_name ?? 'a removed user'}`, sub: r.needed_by ? `Needed by ${day(r.needed_by)}${r.needed_by < today ? ': late' : ''}` : `Asked ${fmt.dateTime(r.created_at)}`, href: `/purchase-requests/${r.id}` });
-  const pending = rows.filter((r) => r.status === 'pending');
-  const approved = rows.filter((r) => r.status === 'approved');
-  return [
-    can(user, 'purchasing.approve') ? group('requests', 'warn', 'inbox', `${plural(pending.length, 'purchase request')} waiting for approval`, pending.map(row), '/purchase-requests?show=pending') : null,
-    can(user, 'purchasing.manage') ? group('to_order', approved.some((r) => r.needed_by && r.needed_by < today) ? 'bad' : 'warn', 'cart-plus', `${plural(approved.length, 'approved request')} to order`, approved.map(row), '/purchase-requests?show=approved') : null,
-  ];
+  const late = (r) => Boolean(r.needed_by) && r.needed_by < today;
+  return group('requests', rows.some(late) ? 'bad' : 'warn', 'inbox', `${plural(rows.length, 'purchase request')} waiting for approval`, rows.map((r) => ({
+    text: `${r.number} · ${r.requested_name ?? 'a removed user'}`, sub: r.needed_by ? `Needed by ${day(r.needed_by)}${late(r) ? ': late' : ''}` : `Asked ${fmt.dateTime(r.created_at)}`, href: `/purchase-requests/${r.id}`,
+  })), '/purchase-requests?show=pending');
+}
+
+/** For stores: approved, so it can go to the supplier. */
+async function ordersToSend(siteIds) {
+  const rows = await db('purchase_orders as o').join('suppliers as s', 's.id', 'o.supplier_id').whereIn('o.site_id', siteIds).where('o.status', 'approved')
+    .orderBy('o.id').select('o.id', 'o.number', 'o.approved_at', 's.name as supplier_name');
+  return group('to_send', 'warn', 'send', `${plural(rows.length, 'approved order')} to send to the supplier`, rows.map((o) => ({
+    text: `${o.number} · ${o.supplier_name}`, sub: `Approved ${fmt.dateTime(o.approved_at)}`, href: `/purchase-orders/${o.id}`,
+  })), '/purchase-orders');
 }
 
 const lastMonth = (today) => addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
@@ -161,7 +166,7 @@ export async function alertsFor(user, site) {
     site && can(user, 'checkin.manage') ? arrivalsWaiting(site) : null,
     can(user, 'payroll.approve') ? payrollToApprove(siteIds) : null,
     can(user, 'inventory.approve') ? adjustmentsToApprove(siteIds) : null,
-    PURCHASE_REQUESTS && can(user, 'purchasing.approve', 'purchasing.manage') ? purchaseRequests(user, siteIds, today) : null,
+    can(user, 'purchasing.approve') ? requestsToApprove(siteIds, today) : can(user, 'purchasing.manage') ? ordersToSend(siteIds) : null,
     can(user, 'inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve') ? lowStock() : null,
     site && can(user, 'attendance.manage') ? attendanceNotConfirmed(site, state) : null,
     site && can(user, 'costing.view') ? runningCostsMissing(site, today, state) : null,

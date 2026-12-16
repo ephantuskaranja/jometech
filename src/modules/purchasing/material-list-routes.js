@@ -6,13 +6,11 @@ import * as orders from './service.js';
 import * as lists from './material-lists.js';
 import { readLines, blankRow, rowsOf } from './lines.js';
 import { listCategories } from '../items/service.js';
-import { DRAFT_ORDERS, PURCHASE_REQUESTS } from '../../core/access.js';
 
-// Templates: what one build takes, to fill a purchase request, or a draft order while requests are switched off
-// (Purchasing → Orders → Templates then).
+// Templates: what one build takes, to fill a purchase request or an order.
 
 export const router = Router();
-const view = canAny('purchasing.request', 'purchasing.manage', 'purchasing.approve', 'purchasing.draft');
+const view = canAny('purchasing.request', 'purchasing.manage', 'purchasing.approve');
 const keep = canAny('purchasing.manage', 'purchasing.approve');
 
 const schema = z.object({
@@ -51,8 +49,7 @@ router.get('/material-lists', view, async (req, res) => {
     title: 'Templates',
     list: await lists.listLists(),
     canKeep: req.user.can('purchasing.manage') || req.user.can('purchasing.approve'),
-    canAsk: PURCHASE_REQUESTS ? req.user.can('purchasing.request') || req.user.can('purchasing.manage') : DRAFT_ORDERS.some((p) => req.user.can(p)),
-    onOrders: !PURCHASE_REQUESTS,
+    canAsk: req.user.can('purchasing.request') || req.user.can('purchasing.manage'),
   });
 });
 
@@ -79,7 +76,7 @@ router.post('/material-lists', keep, async (req, res) => {
     if (err.status !== 409) throw err;
     return renderForm(req, res, { status: 422, values, rows, errors: { name: err.message } });
   }
-  req.session.flash = { type: 'success', text: `Template “${data.name}” saved. ${PURCHASE_REQUESTS ? 'Use it on Ask for materials.' : 'Use it on a new purchase order.'}` };
+  req.session.flash = { type: 'success', text: `Template “${data.name}” saved. Use it on Ask for materials, or on a new order.` };
   res.redirect('/material-lists');
 });
 
