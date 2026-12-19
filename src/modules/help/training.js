@@ -197,7 +197,7 @@ export const SHEETS = {
         'Plates going to be bent? Tap **Send to bending**.',
         'When they return, record **What came back**.'] },
       { title: 'Send stock to the other site', where: 'Stock → Transfers', steps: [
-        'Tap **Send stock**: the items and who carries them.',
+        'Tap **Send stock**: the items, and how they go. **Our vehicle** records its trip for you.',
         'Both gates log the load, out and in.',
         'The other store receives it line by line.'] },
       { title: 'Count the stock', where: 'Stock → Counts', steps: [

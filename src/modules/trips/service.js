@@ -90,6 +90,55 @@ export async function saveTrip(id, input, actor) {
   });
 }
 
+/**
+ * A stop made for something else, e.g. stock sent to the other site in our vehicle (tester's request,
+ * 2026-12-19). It joins that vehicle's trip for the day with the same driver, or starts one, so a single
+ * run isn't recorded twice. Inside the caller's transaction.
+ * @param {{ vehicleId: number, day: string, driverName: string, stop: { place: string, reason: string, site_id: number, note: string } }} input
+ * @returns {Promise<{ id: number, number: string, created: boolean }>} the trip
+ */
+export async function addStop(trx, { vehicleId, day, driverName, stop }, actor) {
+  const trip = await trx('trips').where({ vehicle_id: vehicleId, trip_on: day, driver_name: driverName }).orderBy('id', 'desc').forUpdate().first();
+  if (!trip) {
+    const fields = { vehicle_id: vehicleId, trip_on: day, driver_name: driverName };
+    const number = await nextNumber(trx, 'trip');
+    const [id] = await trx('trips').insert({ ...fields, number, recorded_by: actor.user.id });
+    await trx('trip_stops').insert(stopRows(id, [stop]));
+    await audit(trx, actor, { entity: 'trip', id, action: 'create', summary: `${number}: ${(await described(trx, fields, [stop])).stops}`.slice(0, 1000) });
+    return { id, number, created: true };
+  }
+  const stops = await trx('trip_stops').where({ trip_id: trip.id }).orderBy('position');
+  const old = await described(trx, trip, stops);
+  await trx('trip_stops').insert({ ...stopRows(trip.id, [stop])[0], position: stops.length + 1 });
+  await audit(trx, actor, { entity: 'trip', id: trip.id, action: 'update', before: old, after: await described(trx, trip, [...stops, stop]) });
+  return { id: trip.id, number: trip.number, created: false };
+}
+
+/**
+ * Takes back a stop added by addStop (the transfer was cancelled), found by its note. A trip left with no
+ * stops goes too. Inside the caller's transaction. A stop someone has since changed by hand stays.
+ */
+export async function removeStop(trx, tripId, note, actor) {
+  const trip = await trx('trips').where({ id: tripId }).forUpdate().first();
+  if (!trip) return;
+  const stops = await trx('trip_stops').where({ trip_id: tripId }).orderBy('position');
+  const gone = stops.find((s) => s.note === note);
+  if (!gone) return;
+  const old = await described(trx, trip, stops);
+  const left = stops.filter((s) => s.id !== gone.id);
+  if (!left.length) {
+    await trx('trips').where({ id: tripId }).delete();
+    await audit(trx, actor, { entity: 'trip', id: tripId, action: 'delete', summary: `${trip.number}, ${trip.trip_on}, ${old.vehicle}, ${trip.driver_name}: ${old.stops}. ${note} was cancelled.`.slice(0, 1000) });
+    return;
+  }
+  await trx('trip_stops').where({ id: gone.id }).delete();
+  for (const [i, s] of left.entries()) if (s.position !== i + 1) await trx('trip_stops').where({ id: s.id }).update({ position: i + 1 });
+  await audit(trx, actor, { entity: 'trip', id: tripId, action: 'update', before: old, after: await described(trx, trip, left) });
+}
+
+/** Our vehicles still in use, for a picker. */
+export const activeVehicles = () => db('company_vehicles').where({ is_active: true }).orderBy(['name', 'reg_no']).select('id', 'name', 'reg_no');
+
 /** Recorded by mistake. The history keeps what it was. */
 export async function deleteTrip(id, actor) {
   return db.transaction(async (trx) => {

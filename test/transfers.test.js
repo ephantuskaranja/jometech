@@ -26,6 +26,13 @@ before(async () => {
 });
 
 after(async () => {
+  // The trip test's vehicle, its trips and their history.
+  const vehicleIds = await db('company_vehicles').where({ reg_no: 'TRF 901T' }).pluck('id');
+  const tripIds = await db('trips').whereIn('vehicle_id', vehicleIds).pluck('id');
+  await db('audit_log').where({ entity: 'trip' }).whereIn('entity_id', tripIds).delete();
+  await db('stock_transfers').whereIn('trip_id', tripIds).update({ trip_id: null });
+  await db('trips').whereIn('id', tripIds).delete();
+  await db('company_vehicles').whereIn('id', vehicleIds).delete();
   const itemIds = await db('items').where('name', 'like', 'Test Trf %').pluck('id');
   const trfIds = await db('stock_transfer_lines').whereIn('item_id', itemIds).distinct().pluck('transfer_id');
   const adjIds = await db('stock_adjustment_lines').whereIn('item_id', itemIds).distinct().pluck('adjustment_id');
@@ -60,7 +67,7 @@ async function throughGates(id) {
 async function send(agent, toSite, picks, extra = {}) {
   const rows = await Promise.all(picks.map(async ([itemId, key, qty]) => ({ id: (await balanceRow(hq, itemId, key))?.id ?? '', qty })));
   return post(agent, '/inventory/transfers', {
-    to_site_id: toSite.id, carried_by: 'Test Driver', ...extra,
+    to_site_id: toSite.id, travel: 'other', carried_by: 'Test Driver', ...extra,
     line_balance_id: rows.map((r) => r.id), line_label: rows.map(() => 'x'), line_quantity: rows.map((r) => String(r.qty)),
   });
 }
@@ -157,6 +164,49 @@ test('the sender can cancel until it leaves the gate; the stock goes back', asyn
   await post(hqGate, `/gate/transfers/${gone.id}/out`);
   await post(hqStore, `/inventory/transfers/${gone.id}/cancel`, { reason: 'Too late' });
   assert.equal((await db('stock_transfers').where({ id: gone.id }).first()).status, 'in_transit', 'once out of the gate, it can’t be cancelled');
+});
+
+test('sent in our vehicle: the trip is recorded; a second load joins it; cancelling takes the stops back off', async () => {
+  const [vehicleId] = await db('company_vehicles').insert({ name: 'Test Trf Pickup', reg_no: 'TRF 901T' });
+  const form = (await hqStore.get('/inventory/transfers/new')).text;
+  assert.match(form, /How is it going\?/);
+  assert.match(form, /Test Trf Pickup · TRF 901T/);
+
+  // Our vehicle needs the vehicle and the driver; with neither choice made, it asks how it is going.
+  let res = await send(hqStore, siteB, [[bolt.id, '', 1]], { travel: 'ours', company_vehicle_id: vehicleId, driver_name: '' });
+  assert.equal(res.status, 422);
+  assert.match(res.text, /Say who is driving/);
+  res = await send(hqStore, siteB, [[bolt.id, '', 1]], { travel: '' });
+  assert.equal(res.status, 422);
+  assert.match(res.text, /Say how it is going/);
+
+  const ours = { travel: 'ours', company_vehicle_id: vehicleId, driver_name: 'name:Test Trf Driver', carried_by: 'ignored' };
+  res = await send(hqStore, siteB, [[bolt.id, '', 1]], ours);
+  assert.equal(res.status, 302, res.text);
+  const first = await latest();
+  assert.equal(first.carried_by, 'Test Trf Pickup TRF 901T, Test Trf Driver');
+  const trip = await db('trips').where({ id: first.trip_id }).first();
+  assert.equal(trip.driver_name, 'Test Trf Driver');
+  assert.equal(trip.vehicle_id, vehicleId);
+  let stops = await db('trip_stops').where({ trip_id: trip.id }).orderBy('position');
+  assert.deepEqual(stops.map((s) => [s.place, s.reason, s.site_id, s.note]), [[siteB.name, 'sites', siteB.id, `Stock transfer ${first.number}`]]);
+  assert.match((await manager.get(`/inventory/transfers/${first.id}`)).text, new RegExp(`/trips/${trip.id}"`), 'a link to the trip for those who see trips');
+  assert.doesNotMatch((await hqStore.get(`/inventory/transfers/${first.id}`)).text, new RegExp(`/trips/${trip.id}"`), 'stores don’t see trips');
+
+  // A second load in the same vehicle, same driver, same day: one trip, two stops.
+  await send(hqStore, siteB, [[bolt.id, '', 1]], ours);
+  const second = await latest();
+  assert.equal(second.trip_id, trip.id);
+  stops = await db('trip_stops').where({ trip_id: trip.id }).orderBy('position');
+  assert.deepEqual(stops.map((s) => [s.position, s.note]), [[1, `Stock transfer ${first.number}`], [2, `Stock transfer ${second.number}`]]);
+
+  // Cancelled: its stop comes off; the last one takes the trip with it.
+  await post(hqStore, `/inventory/transfers/${first.id}/cancel`, { reason: 'Test: wrong items' });
+  stops = await db('trip_stops').where({ trip_id: trip.id }).orderBy('position');
+  assert.deepEqual(stops.map((s) => [s.position, s.note]), [[1, `Stock transfer ${second.number}`]]);
+  await post(hqStore, `/inventory/transfers/${second.id}/cancel`, { reason: 'Test: not going today' });
+  assert.equal(await db('trips').where({ id: trip.id }).first(), undefined, 'a trip with nothing left on it goes');
+  assert.equal(await balance(hq, bolt.id), 2, 'both loads are back in stock');
 });
 
 test('gate staff see the goods page; stores don’t act at the gate', async () => {

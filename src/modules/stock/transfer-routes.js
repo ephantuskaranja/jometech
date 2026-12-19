@@ -5,6 +5,7 @@ import { db } from '../../core/db.js';
 import { httpError } from '../../core/validate.js';
 import * as transfers from './transfers.js';
 import { availableStock } from '../issues/service.js';
+import { activeVehicles, staffNames } from '../trips/service.js';
 
 // Inventory → Transfers: send stock to another site; the other site receives it.
 // Sending needs a user at the sending site, receiving one at the receiving site.
@@ -42,12 +43,18 @@ function readLines(body) {
 
 const otherSites = (req) => db('sites').where({ is_active: true }).whereNot({ id: req.site.id }).orderBy('name').select('id', 'name');
 
-async function renderForm(req, res, { status = 200, values = { to_site_id: '', carried_by: '', note: '' }, rows = [], errors = {} } = {}) {
+const blankValues = () => ({ to_site_id: '', travel: '', company_vehicle_id: '', driver_name: '', carried_by: '', note: '' });
+
+async function renderForm(req, res, { status = 200, values = blankValues(), rows = [], errors = {} } = {}) {
+  const vehicles = await activeVehicles();
   res.status(status).render('stock/views/transfer-form', {
-    title: 'Send stock to another site', values, errors,
+    title: 'Send stock to another site', errors,
+    // One of our vehicles: picked for you when there is only one.
+    values: { ...values, company_vehicle_id: values.company_vehicle_id || (vehicles.length === 1 ? String(vehicles[0].id) : '') },
     rows: rows.length ? rows : [{ balance_id: '', label: '', quantity: '' }],
     stock: await availableStock(req.site.id),
     sites: await otherSites(req),
+    vehicles, staff: vehicles.length ? await staffNames() : [],
   });
 }
 
@@ -77,17 +84,25 @@ router.get('/inventory/transfers/new', manage, async (req, res) => {
 
 router.post('/inventory/transfers', manage, async (req, res) => {
   needSite(req);
-  const values = { to_site_id: String(req.body.to_site_id ?? ''), carried_by: req.body.carried_by ?? '', note: req.body.note ?? '' };
+  const values = { ...blankValues(), ...Object.fromEntries(Object.keys(blankValues()).map((k) => [k, String(req.body[k] ?? '')])) };
+  // The staff picker sends a name typed in, that isn't on the list, as "name:…".
+  values.driver_name = values.driver_name.replace(/^name:/, '').trim().replace(/\s+/g, ' ');
   const { rows, lines, error } = readLines(req.body);
   const errors = {};
   if (!Number(values.to_site_id)) errors.to_site_id = 'Choose the site it is going to';
+  const ours = values.travel === 'ours';
+  if (ours && !Number(values.company_vehicle_id)) errors.company_vehicle_id = 'Choose the vehicle';
+  if (ours && (values.driver_name.length < 2 || values.driver_name.length > 100)) errors.driver_name = 'Say who is driving';
+  if (!['ours', 'other'].includes(values.travel) && (await activeVehicles()).length) errors.travel = 'Say how it is going';
   if (error) errors.lines = error;
   if (Object.keys(errors).length) return renderForm(req, res, { status: 422, values, rows, errors });
   try {
-    const { id, number: no } = await transfers.sendTransfer({
-      fromSiteId: req.site.id, toSiteId: Number(values.to_site_id), carriedBy: text(values.carried_by, 100), note: text(values.note, 500), lines,
+    const { id, number: no, trip } = await transfers.sendTransfer({
+      fromSiteId: req.site.id, toSiteId: Number(values.to_site_id), note: text(values.note, 500), lines,
+      ...(ours ? { vehicle: { id: Number(values.company_vehicle_id), driver: values.driver_name } } : { carriedBy: text(values.carried_by, 100) }),
     }, req);
-    req.session.flash = { type: 'success', text: `${no} sent. It is in transit until the other site receives it.` };
+    const tripText = trip ? ` The trip is recorded under Vehicles → Trips (${trip.number}${trip.created ? '' : ', with the vehicle’s other stops today'}).` : '';
+    req.session.flash = { type: 'success', text: `${no} sent. It is in transit until the other site receives it.${tripText}` };
     res.redirect(`/inventory/transfers/${id}`);
   } catch (err) {
     if (!err.field) throw err;
@@ -103,6 +118,7 @@ router.get('/inventory/transfers/:id', see, async (req, res) => {
     // Stores receive only after the gate has logged it in; the sender cancels only before it leaves the gate.
     canReceive: t.status === 'in_transit' && Boolean(t.gate_in_at) && req.user.can('inventory.manage') && worksAt(req, t.to_site_id),
     canCancel: t.status === 'in_transit' && !t.gate_out_at && req.user.can('inventory.manage') && worksAt(req, t.from_site_id),
+    canSeeTrip: Boolean(t.trip_id) && req.user.can('trips.manage'),
     gateHere: req.user.can('goods.gate') && req.site ? req.site.id : null,
   });
 });

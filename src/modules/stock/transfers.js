@@ -4,6 +4,8 @@ import { nextNumber } from '../../core/numbering.js';
 import { httpError } from '../../core/validate.js';
 import { changeBalance } from './service.js';
 import { createAdjustment } from './adjustments.js';
+import { localDay } from '../../core/dates.js';
+import { addStop, removeStop } from '../trips/service.js';
 
 // Stock transfers between sites (step 25c): sent → in transit → received.
 // Only the site balances move; the item's total and value stay the same (one average across all sites),
@@ -33,14 +35,25 @@ async function move(trx, { type, siteId, line, pieces, transferId, actor }) {
   });
 }
 
+/** The stop a transfer adds to a trip, and how it is found again if the transfer is cancelled. */
+const tripNote = (number) => `Stock transfer ${number}`;
+
 /**
  * Sends stock to another site. `lines`: { balance_id, quantity } from what is in stock here.
- * @returns {Promise<{ id: number, number: string }>}
+ * `vehicle` { id, driver }: it goes in one of our vehicles, and the trip is recorded (Vehicles → Trips);
+ * otherwise `carriedBy` says who takes it.
+ * @returns {Promise<{ id: number, number: string, trip: { id: number, number: string, created: boolean } | null }>}
  */
-export async function sendTransfer({ fromSiteId, toSiteId, carriedBy, note, lines }, actor) {
+export async function sendTransfer({ fromSiteId, toSiteId, carriedBy, vehicle = null, note, lines }, actor) {
   return db.transaction(async (trx) => {
     const to = await trx('sites').where({ id: toSiteId, is_active: true }).first('id', 'name');
     if (!to || to.id === fromSiteId) throw Object.assign(httpError(422, 'Choose the site it is going to'), { field: 'to_site_id' });
+    let ours = null;
+    if (vehicle) {
+      ours = await trx('company_vehicles').where({ id: vehicle.id, is_active: true }).first('id', 'name', 'reg_no');
+      if (!ours) throw Object.assign(httpError(422, 'Choose the vehicle'), { field: 'company_vehicle_id' });
+      carriedBy = `${ours.name} ${ours.reg_no}, ${vehicle.driver}`.slice(0, 100);
+    }
     const number = await nextNumber(trx, 'transfer');
     const [id] = await trx('stock_transfers').insert({ number, from_site_id: fromSiteId, to_site_id: toSiteId, carried_by: carriedBy, note, sent_by: actor.user.id });
     for (const row of [...lines].sort((a, b) => a.balance_id - b.balance_id)) {
@@ -55,8 +68,14 @@ export async function sendTransfer({ fromSiteId, toSiteId, carriedBy, note, line
       await trx('stock_transfer_lines').insert({ ...line, transfer_id: id, quantity: row.quantity });
       await move(trx, { type: 'transfer_out', siteId: fromSiteId, line, pieces: -row.quantity, transferId: id, actor });
     }
-    await audit(trx, actor, { entity: 'stock_transfer', id, action: 'sent', summary: `To ${to.name}, ${lines.length} line${lines.length === 1 ? '' : 's'}` });
-    return { id, number };
+    let trip = null;
+    if (ours) {
+      trip = await addStop(trx, { vehicleId: ours.id, day: localDay(), driverName: vehicle.driver, stop: { place: to.name, reason: 'sites', site_id: to.id, note: tripNote(number) } }, actor);
+      await trx('stock_transfers').where({ id }).update({ trip_id: trip.id });
+    }
+    await audit(trx, actor, { entity: 'stock_transfer', id, action: 'sent',
+      summary: `To ${to.name}, ${lines.length} line${lines.length === 1 ? '' : 's'}${trip ? `; in ${carriedBy}, trip ${trip.number}` : ''}` });
+    return { id, number, trip };
   });
 }
 
@@ -111,6 +130,8 @@ export async function cancelTransfer(id, reason, actor) {
     const lines = await trx('stock_transfer_lines').where({ transfer_id: id }).orderBy('item_id').orderBy('id');
     for (const line of lines) await move(trx, { type: 'transfer_in', siteId: transfer.from_site_id, line, pieces: num(line.quantity), transferId: id, actor });
     await trx('stock_transfers').where({ id }).update({ status: 'cancelled', cancel_reason: reason });
+    // It never went: its stop comes off the trip (and a trip with nothing else on it goes).
+    if (transfer.trip_id) await removeStop(trx, transfer.trip_id, tripNote(transfer.number), actor);
     await audit(trx, actor, { entity: 'stock_transfer', id, action: 'cancelled', summary: `${reason}. Back in stock at the sending site.` });
   });
 }
@@ -175,10 +196,10 @@ export async function atGate(siteId) {
 export async function getTransfer(id) {
   const t = await db('stock_transfers as t').join('sites as f', 'f.id', 't.from_site_id').join('sites as d', 'd.id', 't.to_site_id')
     .leftJoin('users as s', 's.id', 't.sent_by').leftJoin('users as r', 'r.id', 't.received_by').leftJoin('stock_adjustments as a', 'a.id', 't.adjustment_id')
-    .leftJoin('users as go', 'go.id', 't.gate_out_by').leftJoin('users as gi', 'gi.id', 't.gate_in_by')
+    .leftJoin('users as go', 'go.id', 't.gate_out_by').leftJoin('users as gi', 'gi.id', 't.gate_in_by').leftJoin('trips as tr', 'tr.id', 't.trip_id')
     .where('t.id', id)
     .first('t.*', 'f.name as from_name', 'd.name as to_name', 's.name as sent_name', 'r.name as received_name', 'a.number as adjustment_number', 'a.status as adjustment_status',
-      'go.name as gate_out_name', 'gi.name as gate_in_name');
+      'go.name as gate_out_name', 'gi.name as gate_in_name', 'tr.number as trip_number');
   if (!t) return null;
   t.lines = await db('stock_transfer_lines as l').join('items as i', 'i.id', 'l.item_id').where('l.transfer_id', id).orderBy('l.id')
     .select('l.*', 'i.name as item_name', 'i.unit', 'i.priced_by');

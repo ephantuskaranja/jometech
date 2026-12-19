@@ -8,11 +8,28 @@
 <form method="post" action="/inventory/transfers" novalidate x-data="issueForm(<%= JSON.stringify({ rows, stock }) %>)">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
+  <%# How it travels (tester's request): in one of our vehicles, which records the trip under Vehicles → Trips, or some other way. %>
+  <% const carried = include('partials/field', { name: 'carried_by', label: 'Carried by', value: values.carried_by, error: errors.carried_by, placeholder: 'e.g. a hired truck, or whoever takes it', hint: 'Optional.', attrs: 'maxlength="100"' }); %>
   <section class="card mb-4">
-    <div class="card-body jt-fields">
+    <div class="card-body d-grid gap-3" x-data="{ travel: <%= JSON.stringify(values.travel) %> }">
       <%- include('partials/field', { name: 'to_site_id', label: 'Going to', type: 'select', value: values.to_site_id, error: errors.to_site_id, required: true,
             blank: sites.length ? 'Choose the site' : 'There is no other site', options: sites.map((s) => ({ value: s.id, label: s.name })) }) %>
-      <%- include('partials/field', { name: 'carried_by', label: 'Carried by', value: values.carried_by, error: errors.carried_by, placeholder: 'Driver or whoever takes it', hint: 'Optional.', attrs: 'maxlength="100"' }) %>
+      <% if (vehicles.length) { %>
+        <%- include('partials/choices', { name: 'travel', label: 'How is it going?', required: true, columns: 2, model: 'travel', value: values.travel, error: errors.travel,
+              options: [
+                { value: 'ours', label: 'Our vehicle', hint: vehicles.length === 1 ? `The ${vehicles[0].name.toLowerCase()}. Its trip is recorded for you.` : 'Its trip is recorded for you.' },
+                { value: 'other', label: 'Another way', hint: 'A hired truck, a lift, someone carrying it' }] }) %>
+        <div class="jt-fields" x-show="travel === 'ours'" x-cloak>
+          <%- include('partials/field', { name: 'company_vehicle_id', label: 'Vehicle', type: 'select', value: values.company_vehicle_id, error: errors.company_vehicle_id, required: true,
+                blank: 'Choose the vehicle', options: vehicles.map((v) => ({ value: String(v.id), label: `${v.name} · ${v.reg_no}` })) }) %>
+          <%- include('partials/field', { name: 'driver_name', label: 'Driver', type: 'select', searchable: true, value: values.driver_name, error: errors.driver_name, required: true,
+                blank: 'Who is driving', options: values.driver_name && !staff.includes(values.driver_name) ? [values.driver_name, ...staff] : staff,
+                hint: 'Pick from the staff list, or type a name that isn’t on it.', attrs: 'data-tom-free="1" data-tom-free-note="not on the staff list"' }) %>
+        </div>
+        <div x-show="travel === 'other'" x-cloak><%- carried %></div>
+      <% } else { %>
+        <%- carried %>
+      <% } %>
     </div>
   </section>
 
