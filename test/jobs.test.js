@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
-import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle } from './helpers.js';
+import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle, jobType } from './helpers.js';
 
 const app = createApp();
 let sales, supervisor, technician, gate, siteBOnly, customer, other, vehicle, hq, siteB;
@@ -52,21 +52,21 @@ test('who can do what', async () => {
   await technician.get('/jobs/new').expect(403);
   await sales.get('/jobs/new').expect(403);
   await supervisor.get('/jobs/new').expect(200);
-  assert.equal((await post(sales, '/jobs', { customer_id: customer.id, ...work })).status, 403);
+  assert.equal((await post(sales, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, ...work })).status, 403);
 });
 
 test('a job is opened only for a vehicle checked in here; it needs the customer, the vehicle and the work', async () => {
-  let res = await post(supervisor, '/jobs', { customer_id: '', line_description: [''] });
+  let res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: '', line_description: [''] });
   assert.equal(res.status, 422);
   assert.match(res.text, /Choose the customer/);
   assert.match(res.text, /Say what work is to be done/);
 
-  res = await post(supervisor, '/jobs', { customer_id: customer.id, ...work });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, ...work });
   assert.equal(res.status, 422);
   assert.match(res.text, /Choose the vehicle\. It must be checked in here first/);
 
   // Sheet row 49: not checked in, no job. The form says so, with a way to check it in.
-  res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: vehicle.id, ...work });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: vehicle.id, ...work });
   assert.equal(res.status, 422);
   assert.match(res.text, /KZW 811A isn’t checked in\. Check it in first, then open its job/);
   assert.ok(res.text.includes(`href="/check-in/new?vehicle_id=${vehicle.id}"`), 'a button to check it in');
@@ -74,12 +74,12 @@ test('a job is opened only for a vehicle checked in here; it needs the customer,
   assert.match((await supervisor.get(`/jobs/new?customer_id=${customer.id}`)).text, /KZW 811A · Isuzu FRR \(not checked in\)/, 'offered, but greyed out');
 
   const inside = await arrived(customer.id);
-  res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: inside, due_on: '2020-01-01', ...work });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: inside, due_on: '2020-01-01', ...work });
   assert.equal(res.status, 422, 'a promise can’t be in the past');
   assert.match(res.text, /Promise a date from today on/);
   assert.match((await supervisor.get('/jobs/new')).text, new RegExp(`name="due_on"[^>]*min="${localDay()}"`));
 
-  res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: inside, due_on: localDay(), ...work });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: inside, due_on: localDay(), ...work });
   assert.equal(res.status, 302, res.text);
   const job = await db('jobs').where({ id: idOf(res.headers.location) }).first();
   assert.match(job.number, /^JOB-\d{4}-\d{4,}$/);
@@ -107,7 +107,7 @@ test('a job is opened only for a vehicle checked in here; it needs the customer,
 test('a supervisor (app user) and, optionally, a responsible employee who doesn’t use the app', async () => {
   const me = await db('users').where({ phone: '+254700000081' }).first('id');
   const inside = await arrived(customer.id);
-  let res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: inside, supervisor_id: me.id, responsible_name: 'Otieno (welding foreman)', ...work });
+  let res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: inside, supervisor_id: me.id, responsible_name: 'Otieno (welding foreman)', ...work });
   assert.equal(res.status, 302, res.text);
   const id = idOf(res.headers.location);
   const job = await db('jobs').where({ id }).first();
@@ -132,7 +132,7 @@ test('with no supervisors at the site, admins are pointed to Users', async () =>
 });
 
 test('a vehicle must be the customer’s own', async () => {
-  const res = await post(supervisor, '/jobs', { customer_id: other.id, vehicle_id: await arrived(customer.id), ...work });
+  const res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: other.id, vehicle_id: await arrived(customer.id), ...work });
   assert.equal(res.status, 422);
   assert.match(res.text, /one of this customer/);
 });
@@ -154,14 +154,14 @@ test('an accepted proforma becomes a job in one click once its vehicle is checke
   let jobs = (await supervisor.get('/jobs')).text;
   assert.match(jobs, /Accepted proformas waiting for a job/, 'the workshop can see what is waiting');
   assert.ok(jobs.includes(`href="/proformas/${proformaId}"`), 'with a link to choose its vehicle');
-  let res = await post(sales, `/proformas/${proformaId}/job`);
+  let res = await post(sales, `/proformas/${proformaId}/job`, { job_type_id: await jobType() });
   assert.equal(res.headers.location, `/proformas/${proformaId}`, 'no vehicle chosen: back to the proforma');
   assert.equal((await db('jobs').where({ proforma_id: proformaId })).length, 0);
   assert.match((await sales.get(`/proformas/${proformaId}`)).text, /has no vehicle on file\. Check the customer’s vehicle in here/);
 
   const inside = await arrived(other.id);
   assert.match((await sales.get(`/proformas/${proformaId}`)).text, /name="vehicle_id"/, 'now it can be chosen');
-  res = await post(sales, `/proformas/${proformaId}/job`, { vehicle_id: inside });
+  res = await post(sales, `/proformas/${proformaId}/job`, { job_type_id: await jobType(), vehicle_id: inside });
   assert.equal(res.status, 302);
   const job = await db('jobs').where({ proforma_id: proformaId }).first();
   assert.equal(res.headers.location, `/jobs/${job.id}`);
@@ -181,7 +181,7 @@ test('an accepted proforma becomes a job in one click once its vehicle is checke
   assert.doesNotMatch((await technician.get(`/jobs/${job.id}`)).text, new RegExp(`/proformas/${proformaId}"`), 'no link to a page they can’t open');
   assert.match((await sales.get(`/proformas/${proformaId}`)).text, new RegExp(`/jobs/${job.id}`), 'the proforma links to its job');
 
-  res = await post(sales, `/proformas/${proformaId}/job`);
+  res = await post(sales, `/proformas/${proformaId}/job`, { job_type_id: await jobType() });
   assert.equal(res.headers.location, `/jobs/${job.id}`, 'asking again opens the same job');
   assert.equal((await db('jobs').where({ proforma_id: proformaId })).length, 1);
   assert.equal(proforma.status, 'accepted');
@@ -190,7 +190,7 @@ test('an accepted proforma becomes a job in one click once its vehicle is checke
   const waitingId = await acceptedProforma(customer.id, vehicle.id);
   jobs = (await supervisor.get('/jobs')).text;
   assert.match(jobs, /Waiting for KZW 811A to be checked in/);
-  res = await post(sales, `/proformas/${waitingId}/job`);
+  res = await post(sales, `/proformas/${waitingId}/job`, { job_type_id: await jobType() });
   assert.equal(res.headers.location, `/proformas/${waitingId}`);
   assert.equal((await db('jobs').where({ proforma_id: waitingId })).length, 0);
   assert.match((await sales.get(`/proformas/${waitingId}`)).text, /KZW 811A isn’t checked in/);
@@ -200,7 +200,7 @@ test('an accepted proforma becomes a job in one click once its vehicle is checke
 test('a proforma that isn’t accepted can’t become a job', async () => {
   const res = await post(sales, '/proformas', { customer_id: other.id, proforma_date: localDay(), line_description: ['Dropside'], line_price: ['500000'] });
   const id = idOf(res.headers.location);
-  assert.equal((await post(sales, `/proformas/${id}/job`)).status, 409);
+  assert.equal((await post(sales, `/proformas/${id}/job`, { job_type_id: await jobType() })).status, 409);
   assert.equal((await db('jobs').where({ proforma_id: id })).length, 0);
 });
 
@@ -225,7 +225,7 @@ test('checked in, then its job: one job per vehicle, and the job follows the veh
   let res = await post(supervisor, '/check-in', { purpose: 'fabrication', vehicle_mode: 'existing', vehicle_id: vehicle.id, remarks: 'For the job', no_arrival_reason: 'Test: not through the gate' });
   assert.equal(res.status, 302, res.text);
   const checkin = await db('checkins').where({ vehicle_id: vehicle.id, status: 'in_workshop' }).first();
-  res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: vehicle.id, ...work });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: vehicle.id, ...work });
   assert.equal(res.status, 302, res.text);
   const job = await db('jobs').where({ id: idOf(res.headers.location) }).first();
   assert.equal(job.checkin_id, checkin.id);
@@ -233,7 +233,7 @@ test('checked in, then its job: one job per vehicle, and the job follows the veh
   assert.match((await supervisor.get(`/vehicles/${vehicle.id}`)).text, new RegExp(`/jobs/${job.id}`), 'the vehicle shows its job');
 
   // One running job per vehicle: a second one is refused, with a way to edit the one running.
-  res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: vehicle.id, ...work });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: vehicle.id, ...work });
   assert.equal(res.status, 422);
   assert.match(res.text, new RegExp(`already has job ${job.number}`));
   assert.match(res.text, new RegExp(`href="/jobs/${job.id}/edit"`));
@@ -264,7 +264,7 @@ test('checked in, then its job: one job per vehicle, and the job follows the veh
 });
 
 test('start, complete, reopen and cancel, in the right order', async () => {
-  const res = await post(supervisor, '/jobs', { customer_id: other.id, vehicle_id: await arrived(other.id), ...work });
+  const res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: other.id, vehicle_id: await arrived(other.id), ...work });
   const id = idOf(res.headers.location);
   const status = async () => (await db('jobs').where({ id }).first()).status;
 
@@ -333,7 +333,7 @@ test('the gate logs the vehicle in, it is checked in, then its job opens; Vehicl
   const step1 = (jobId) => db('job_steps').where({ job_id: jobId, sort_order: 1 }).first();
 
   // Not here yet: no job.
-  let res = await post(supervisor, '/jobs', { customer_id: other.id, vehicle_id: late.id, ...work });
+  let res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: other.id, vehicle_id: late.id, ...work });
   assert.equal(res.status, 422);
 
   // It arrives: the gate logs it in, and the check-in is made from that.
@@ -351,7 +351,7 @@ test('the gate logs the vehicle in, it is checked in, then its job opens; Vehicl
   assert.equal((await db('checkins').where({ id: checkedIn.checkin_id }).first()).arrival_id, arrival.id);
 
   // Now its job opens; starting it ticks Vehicle Received from the check-in.
-  res = await post(supervisor, '/jobs', { customer_id: other.id, vehicle_id: late.id, ...work });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: other.id, vehicle_id: late.id, ...work });
   assert.equal(res.status, 302, res.text);
   const id = idOf(res.headers.location);
   const step = await step1(id);
@@ -370,7 +370,7 @@ test('the gate logs the vehicle in, it is checked in, then its job opens; Vehicl
 test('an older job with only a description waits until its vehicle is chosen; one with no vehicle skips the step', async () => {
   // Jobs opened before a checked-in vehicle was needed: made here by taking the vehicle off.
   const older = async (description) => {
-    const res = await post(supervisor, '/jobs', { customer_id: other.id, vehicle_id: await arrived(other.id), ...work });
+    const res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: other.id, vehicle_id: await arrived(other.id), ...work });
     const id = idOf(res.headers.location);
     await db('jobs').where({ id }).update({ vehicle_id: null, checkin_id: null, vehicle_description: description });
     await post(supervisor, `/jobs/${id}/start`);

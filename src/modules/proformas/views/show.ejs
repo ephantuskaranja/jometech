@@ -128,9 +128,10 @@
                 </div>
               <% } %>
               <div>
-                <label class="form-label small mb-1" for="job-type">Job type</label>
-                <select class="form-select" id="job-type" name="job_type_id">
-                  <% jobTypes.forEach((t) => { %><option value="<%= t.value %>"<%= t.is_default ? ' selected' : '' %>><%= t.label %></option><% }) %>
+                <label class="form-label small mb-1" for="job-type">Job type<span class="jt-req" aria-hidden="true">*</span></label>
+                <select class="form-select" id="job-type" name="job_type_id" required>
+                  <option value="">Choose the job type</option>
+                  <% jobTypes.forEach((t) => { %><option value="<%= t.value %>"><%= t.label %></option><% }) %>
                 </select>
               </div>
               <button class="btn btn-primary w-100" type="submit"><i class="bi bi-wrench-adjustable"></i>Start the job</button>

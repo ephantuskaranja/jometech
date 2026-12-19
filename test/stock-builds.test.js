@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
-import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle } from './helpers.js';
+import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle, jobType } from './helpers.js';
 
 const app = createApp();
 let supervisor, store, admin, stock;
@@ -54,7 +54,7 @@ test('a stock tanker is registered as its build starts; its job is a stock build
 
   // The new-job form offers to open a stock build.
   assert.ok((await supervisor.get('/jobs/new')).text.includes(`/jobs/new?customer_id=${stock.id}"`));
-  const job = await post(supervisor, '/jobs', { customer_id: stock.id, build_kind: 'tanker', vehicle_description: '40,000 L fuel, 3 axle',
+  const job = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: stock.id, build_kind: 'tanker', vehicle_description: '40,000 L fuel, 3 axle',
     line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build 40ft fuel tanker'] });
   assert.equal(job.status, 302, job.text.slice(0, 500));
   const jobId = Number(job.headers.location.split('/')[2]);
@@ -143,14 +143,14 @@ test('a stock body needs no vehicle: what it is and its specification', async ()
   for (const kind of ['Body', 'Tanker', 'Semi-trailer', 'Pulling']) assert.match(form, new RegExp(`jt-choice-label">${kind}<`));
   assert.doesNotMatch(form, /On a chassis here|A trailer or tanker/);
 
-  let res = await post(supervisor, '/jobs', { customer_id: stock.id, vehicle_description: 'Tipper', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build tipper'] });
+  let res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: stock.id, vehicle_description: 'Tipper', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build tipper'] });
   assert.equal(res.status, 422, 'what it is must be chosen');
   assert.match(res.text, /Choose what it is/);
-  res = await post(supervisor, '/jobs', { customer_id: stock.id, build_kind: 'body', vehicle_description: '', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build tipper'] });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: stock.id, build_kind: 'body', vehicle_description: '', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build tipper'] });
   assert.equal(res.status, 422, 'and its specification');
   assert.match(res.text, /Give its specification/);
 
-  res = await post(supervisor, '/jobs', { customer_id: stock.id, build_kind: 'body', vehicle_description: 'Tipper for an FRR', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build tipper body'] });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: stock.id, build_kind: 'body', vehicle_description: 'Tipper for an FRR', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build tipper body'] });
   assert.equal(res.status, 302, res.text.slice(0, 400));
   const id = Number(res.headers.location.split('/')[2]);
   const job = await db('jobs').where({ id }).first();
@@ -163,7 +163,7 @@ test('a stock body needs no vehicle: what it is and its specification', async ()
 
   // A customer's job still needs a checked-in vehicle.
   const [ownerId] = await db('customers').insert({ number: 'CUS-T615', name: 'Kariuki Movers', phone: '+254700000615', category: 'company' });
-  res = await post(supervisor, '/jobs', { customer_id: ownerId, vehicle_id: '', vehicle_description: 'Something', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Work'] });
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: ownerId, vehicle_id: '', vehicle_description: 'Something', line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Work'] });
   assert.equal(res.status, 422);
   assert.match(res.text, /Choose the vehicle/);
 
@@ -172,7 +172,7 @@ test('a stock body needs no vehicle: what it is and its specification', async ()
 });
 
 test('stock builds are numbered SB-…; a stock trailer is registered and checked in as its build starts', async () => {
-  const res = await post(supervisor, '/jobs', { customer_id: stock.id, build_kind: 'pulling', vehicle_description: '4 axles, tipper pulling',
+  const res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: stock.id, build_kind: 'pulling', vehicle_description: '4 axles, tipper pulling',
     line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build 40ft skeletal trailer'] });
   assert.equal(res.status, 302, res.text.slice(0, 400));
   const job = await db('jobs').where({ id: Number(res.headers.location.split('/')[2]) }).first();
@@ -195,7 +195,7 @@ test('stock builds are numbered SB-…; a stock trailer is registered and checke
 });
 
 test('a stock body sold to be fitted to the buyer’s checked-in truck goes with that truck', async () => {
-  let res = await post(supervisor, '/jobs', { customer_id: stock.id, build_kind: 'body', vehicle_description: 'Tipper for an FVZ',
+  let res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: stock.id, build_kind: 'body', vehicle_description: 'Tipper for an FVZ',
     line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Build 20ft cargo body'] });
   assert.equal(res.status, 302, res.text.slice(0, 400));
   const jobId = Number(res.headers.location.split('/')[2]);

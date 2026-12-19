@@ -36,8 +36,9 @@
           <% } else { %>
           <form class="d-flex gap-2" method="post" action="/proformas/<%= p.id %>/job">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <select class="form-select form-select-sm w-auto" name="job_type_id" aria-label="Job type for proforma <%= p.number %>">
-              <% jobTypes.forEach((t) => { %><option value="<%= t.value %>"<%= t.is_default ? ' selected' : '' %>><%= t.label %></option><% }) %>
+            <select class="form-select form-select-sm w-auto" name="job_type_id" required aria-label="Job type for proforma <%= p.number %>">
+              <option value="">Job type…</option>
+              <% jobTypes.forEach((t) => { %><option value="<%= t.value %>"><%= t.label %></option><% }) %>
             </select>
             <button class="btn btn-outline-primary btn-sm text-nowrap" type="submit"><i class="bi bi-wrench-adjustable"></i>Start job</button>
           </form>

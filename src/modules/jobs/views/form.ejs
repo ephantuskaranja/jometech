@@ -74,6 +74,16 @@
   <section class="card mb-4">
     <div class="card-header"><h2 class="h6 mb-0">Work to be done</h2></div>
     <div class="card-body d-grid gap-3">
+      <%# Tester's request: the job type sits with the work, starts blank and must be chosen (a job opened before this may still have none: "No steps"). %>
+      <% if (typeLocked) { %>
+        <dl class="jt-kv mb-0"><div><dt>Job type</dt><dd><%= job.job_type_name %></dd></div></dl>
+        <% if (errors.job_type_id) { %><div class="jt-error-text"><%= errors.job_type_id %></div><% } %>
+      <% } else { %>
+        <% const noType = Boolean(job) && !job.job_type_id; %>
+        <%- include('partials/field', { name: 'job_type_id', label: 'Job type', type: 'select', options: jobTypes, value: values.job_type_id, error: errors.job_type_id,
+              required: !noType, blank: noType ? 'No steps' : (job ? undefined : 'Choose the job type'),
+              hint: 'Sets the production steps. It can change until the first step is ticked off.', class: 'jt-field-narrow' }) %>
+      <% } %>
       <% if (fixed) { %>
         <ul class="mb-0 ps-3">
           <% job.lines.forEach((l) => { %><li style="white-space: pre-line"><%= fmt.qty(l.quantity) %> <%= l.unit %>: <%= l.description %></li><% }) %>
@@ -107,13 +117,6 @@
   <section class="card mb-4">
     <div class="card-header"><h2 class="h6 mb-0">For the workshop</h2></div>
     <div class="card-body d-grid gap-3">
-      <% if (typeLocked) { %>
-        <dl class="jt-kv mb-0"><div><dt>Job type</dt><dd><%= job.job_type_name %></dd></div></dl>
-        <% if (errors.job_type_id) { %><div class="jt-error-text"><%= errors.job_type_id %></div><% } %>
-      <% } else { %>
-        <%- include('partials/field', { name: 'job_type_id', label: 'Job type', type: 'select', options: jobTypes, value: values.job_type_id, error: errors.job_type_id, blank: job && !job.job_type_id ? 'No steps' : undefined,
-              hint: 'Sets the production steps. It can change until the first step is ticked off.' }) %>
-      <% } %>
       <div class="jt-fields">
         <div>
           <% if (supervisorLocked) { %>

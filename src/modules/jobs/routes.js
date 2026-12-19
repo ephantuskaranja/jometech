@@ -174,7 +174,6 @@ router.get('/jobs/new', manage, async (req, res) => {
   const values = blank();
   const me = (await jobs.supervisorOptions(req.site.id)).find((u) => u.value === req.user.id);
   if (me) values.supervisor_id = me.value;
-  values.job_type_id = (await typeOptions()).find((t) => t.is_default)?.value ?? '';
   const vehicle = req.query.vehicle_id ? await getVehicle(Number(req.query.vehicle_id)) : null;
   if (vehicle) Object.assign(values, { customer_id: vehicle.customer_id, vehicle_id: vehicle.id });
   else if (req.query.customer_id && (await customers.getCustomer(Number(req.query.customer_id)))) values.customer_id = Number(req.query.customer_id);
@@ -188,7 +187,9 @@ router.post('/jobs', manage, async (req, res) => {
   const values = { ...blank(), ...req.body };
   const { data, errors } = check(jobSchema, req.body);
   const { rows, lines, error } = readLines(req.body);
-  const all = { ...checkDue(data, errors), ...(error ? { lines: error } : {}) };
+  // A new job must be given a type (said with the other mistakes, not after them).
+  const noType = !data?.job_type_id && !errors?.job_type_id && (await typeOptions()).length ? { job_type_id: 'Choose the job type' } : {};
+  const all = { ...checkDue(data, errors), ...noType, ...(error ? { lines: error } : {}) };
   if (Object.keys(all).length) return renderForm(req, res, { status: 422, values, rows, errors: all });
   try {
     const { id, number: jobNumber } = await jobs.createJob({ ...data, lines }, req);
@@ -433,7 +434,7 @@ router.post('/proformas/:id/job', fromProforma, async (req, res) => {
     job = await jobs.createFromProforma(Number(req.params.id), Number(req.body.job_type_id) || null, req, Number(req.body.vehicle_id) || null);
   } catch (err) {
     if (!err.blocker) throw err;
-    const notice = err.blocker.kind === 'no_vehicle' ? { text: err.blocker.message, actions: [] } : blockerNotice(req, err.blocker, `/proformas/${req.params.id}`);
+    const notice = ['no_vehicle', 'no_type'].includes(err.blocker.kind) ? { text: err.blocker.message, actions: [] } : blockerNotice(req, err.blocker, `/proformas/${req.params.id}`);
     req.session.flash = { type: 'warning', text: notice.text, actions: notice.actions };
     return res.redirect(`/proformas/${req.params.id}`);
   }

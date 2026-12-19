@@ -4,7 +4,7 @@ import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
 import { seed, FAB } from '../db/seeds/06_job_types.js';
-import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle } from './helpers.js';
+import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle, jobType } from './helpers.js';
 
 const app = createApp();
 let admin, manager, supervisor, technician, sales, customer, originalDefault;
@@ -48,7 +48,7 @@ const arrived = () => checkedInVehicle(customer.id, `KJR 5${String(plate++).padS
 const vehicleOf = new Map(); // job id → its vehicle, sent again when the job is edited
 async function makeJob(jobTypeId) {
   const vehicleId = await arrived();
-  const res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: vehicleId, job_type_id: jobTypeId ?? '', line_description: ['Repair floor'] });
+  const res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: vehicleId, job_type_id: jobTypeId ?? await jobType(), line_description: ['Repair floor'] });
   assert.equal(res.status, 302, res.text);
   const id = idOf(res.headers.location);
   vehicleOf.set(id, vehicleId);
@@ -152,7 +152,7 @@ test('the job card lists the steps and the job type', async () => {
   assert.match(card, /Welding/);
 });
 
-test('from a proforma: the default type, or the one chosen', async () => {
+test('from a proforma: the job type must be chosen', async () => {
   const accepted = async () => {
     const res = await post(sales, '/proformas', { customer_id: customer.id, proforma_date: localDay(), line_description: ['Tipper body'], line_price: ['900000'] });
     const id = idOf(res.headers.location);
@@ -162,8 +162,11 @@ test('from a proforma: the default type, or the one chosen', async () => {
   };
   let id = await accepted();
   const vehicleId = await arrived(); // the proforma only described it; it is chosen once checked in
-  assert.match((await sales.get(`/proformas/${id}`)).text, /name="job_type_id"/);
-  await post(sales, `/proformas/${id}/job`, { vehicle_id: vehicleId });
+  assert.match((await sales.get(`/proformas/${id}`)).text, /name="job_type_id" required>\s*<option value="">Choose the job type/);
+  await post(sales, `/proformas/${id}/job`, { job_type_id: '', vehicle_id: vehicleId });
+  assert.equal(await db('jobs').where({ proforma_id: id }).first('id'), undefined, 'no job without a type');
+  assert.match((await sales.get(`/proformas/${id}`)).text, /Choose the job type, then start the job/);
+  await post(sales, `/proformas/${id}/job`, { job_type_id: await jobType(), vehicle_id: vehicleId });
   let job = await db('jobs').where({ proforma_id: id }).first();
   assert.equal(job.job_type_id, originalDefault.id);
   assert.ok((await stepsOf(job.id)).length > 0);
@@ -209,7 +212,15 @@ test('a type can be removed, except the default; the default can move', async ()
 
   const next = await makeType('Test default', ['One'], { is_default: '1' });
   assert.deepEqual(await db('job_types').where({ is_default: true }).pluck('id'), [next.id]);
-  assert.deepEqual((await stepsOf(await makeJob())).map((s) => s.name), ['One'], 'a job with no type chosen gets the default');
+  // Tester's request: the type is no longer filled in for you, and a job can't be opened without one.
+  const form = (await supervisor.get('/jobs/new')).text;
+  assert.match(form, /<option value="">\s*Choose the job type/);
+  assert.doesNotMatch(form, new RegExp(`<option value="${next.id}"\\s+selected`), 'the default is not chosen for you');
+  const before = await db('jobs').count('* as n').first();
+  const refused = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: await arrived(), job_type_id: '', line_description: ['No type'] });
+  assert.equal(refused.status, 422);
+  assert.match(refused.text, /Choose the job type/);
+  assert.deepEqual(await db('jobs').count('* as n').first(), before, 'no job opened');
   await db('job_types').update({ is_default: false });
   await db('job_types').where({ id: originalDefault.id }).update({ is_default: true });
 });

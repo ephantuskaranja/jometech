@@ -41,6 +41,11 @@ export async function checkedInVehicle(customerId, reg, siteId = null) {
   return vehicle;
 }
 
+/** The default job type's id: every new job must be given a type. */
+export async function jobType() {
+  return (await db('job_types').where({ is_active: true, is_default: true }).first('id'))?.id ?? '';
+}
+
 /** Reads the CSRF token out of a rendered page. */
 export function csrfFrom(html) {
   return /name="csrf-token" content="([^"]+)"/.exec(html)?.[1];

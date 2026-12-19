@@ -101,12 +101,16 @@ async function checkLinks(trx, input, { siteId, currentSupervisor = null }) {
   }
 }
 
-/** The job type chosen, or the default when none was. Null only if no job types exist. */
+/**
+ * The job type chosen. A new job must have one (tester's request: it used to start on the default
+ * and was often left as it was); null only when no job types exist at all.
+ */
 async function resolveType(trx, id) {
   const q = trx('job_types').where({ is_active: true });
-  const type = await (id ? q.where({ id }) : q.where({ is_default: true })).first('id');
+  const type = await (id ? q.where({ id }) : q).first('id');
   if (id && !type) throw err(422, 'Choose a job type', 'job_type_id');
-  return type?.id ?? null;
+  if (!id && type) throw err(422, 'Choose the job type', 'job_type_id');
+  return id ?? null;
 }
 
 /** The job's own copy of its type's steps, with its vehicle received, quality check and customer sign-off steps marked. */
@@ -251,7 +255,9 @@ export async function createFromProforma(proformaId, jobTypeId, actor, chosenVeh
 
     const checkin = await openCheckin(trx, vehicleId);
     const siteId = checkin?.site_id ?? actor.site.id;
-    const typeId = await resolveType(trx, jobTypeId);
+    const typeId = await resolveType(trx, jobTypeId).catch((e) => {
+      throw e.field ? Object.assign(e, { blocker: { kind: 'no_type', message: 'Choose the job type, then start the job.' } }) : e;
+    });
     const number = await nextNumber(trx, 'job');
     const [id] = await trx('jobs').insert({
       number, site_id: siteId, job_type_id: typeId, proforma_id: p.id, customer_id: p.customer_id, vehicle_id: vehicleId, vehicle_description: p.vehicle_description,

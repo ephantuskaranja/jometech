@@ -769,6 +769,7 @@ details.jt-report-section > summary:hover h3 { text-decoration: underline; }
 .jt-qc-item.is-fail .jt-qc-rework, .jt-qc-rework.has-photos { display: flex; }
 .jt-qc-redo { display: flex; align-items: center; gap: .5rem; flex: 1 1 18rem; }
 .jt-qc-redo .form-select { max-width: 24rem; }
+.jt-field-narrow { max-width: 24rem; } /* one short choice, e.g. the job type, instead of a full-width box */
 .jt-item-photos { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
 .jt-item-photos .jt-photo { width: 4rem; flex: none; }
 .jt-item-photos .jt-photo-delete { width: 1.5rem; height: 1.5rem; top: .125rem; right: .125rem; font-size: .75rem; }

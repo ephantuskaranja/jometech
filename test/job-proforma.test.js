@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
 import { localDay } from '../src/core/dates.js';
-import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle } from './helpers.js';
+import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle, jobType } from './helpers.js';
 
 const app = createApp();
 let sales, supervisor, store, technician, customer;
@@ -33,7 +33,7 @@ const arrived = () => checkedInVehicle(customer.id, `KJR 8${String(plate++).padS
 /** A job opened on a checked-in vehicle, with no proforma yet. */
 async function runningJob() {
   const vehicleId = await arrived();
-  const res = await post(supervisor, '/jobs', { customer_id: customer.id, vehicle_id: vehicleId, line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Repair tipper floor'] });
+  const res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: vehicleId, line_quantity: ['1'], line_unit: ['Unit'], line_description: ['Repair tipper floor'] });
   assert.equal(res.status, 302, res.text);
   return { id: idOf(res.headers.location), vehicleId };
 }
@@ -171,7 +171,7 @@ test('an accepted proforma started as a job (quote first) lets stores issue stra
   const pid = Number(res.headers.location.split('/')[2]);
   await post(sales, `/proformas/${pid}/send`);
   await post(sales, `/proformas/${pid}/accept`);
-  res = await post(sales, `/proformas/${pid}/job`);
+  res = await post(sales, `/proformas/${pid}/job`, { job_type_id: await jobType() });
   const job = await db('jobs').where({ proforma_id: pid }).first();
   assert.ok(job, res.text);
   assert.equal((await tryIssue(job.id)).status, 422, 'past the job check');
