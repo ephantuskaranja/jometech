@@ -655,6 +655,25 @@ button.jt-site-pill:hover { background: var(--bs-tertiary-bg); }
 .jt-po-for { grid-column: span 2; }
 .jt-po-sums { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .75rem; min-height: 1.25rem; }
 
+/* Lines as rows (issues/views/stock-lines.ejs, purchasing/views/lines.ejs): a card each on a phone; once the
+   list is wide enough, one row each: item | quantity, price… | total | remove, with hints and a plate's size under it. */
+.jt-line-list { container-type: inline-size; display: grid; gap: .75rem; }
+.jt-po-more { grid-column: 1 / -1; display: grid; gap: .5rem; }
+.jt-po-more .jt-po-sums { min-height: 0; } /* hints only when there is one */
+.jt-po-size { display: grid; grid-template-columns: repeat(3, minmax(0, 7rem)); gap: .5rem; }
+.jt-po-size .form-label, .jt-po-total .form-label { display: block; font-size: .8rem; margin-bottom: .25rem; }
+.jt-po-total > div { min-height: calc(1.5em + .75rem + 2px); display: flex; align-items: center; justify-content: flex-end; font-weight: 600; } /* as tall as the boxes beside it */
+@container (min-width: 44rem) {
+  .jt-line-row { grid-template-columns: minmax(12rem, 1fr) auto 2.375rem; grid-template-areas: "item fields remove" "more more more"; align-items: end; column-gap: .75rem; }
+  .jt-line-row > .jt-po-item { grid-area: item; }
+  .jt-line-row > .jt-po-item > .form-label { font-size: .8rem; margin-bottom: .25rem; } /* labels in the row line up */
+  .jt-line-row > .jt-icon-btn { grid-area: remove; align-self: end; }
+  .jt-line-row > .jt-po-fields { grid-area: fields; grid-column: auto; display: flex; gap: .5rem; align-items: end; }
+  .jt-line-row > .jt-po-fields > div { width: 7.5rem; }
+  .jt-line-row > .jt-po-fields > .jt-po-for { width: 11rem; }
+  .jt-line-row > .jt-po-more { grid-area: more; }
+}
+
 /* Receiving goods (stock/views/receive.ejs): the same line cards, with no remove button */
 .jt-grn-line { grid-template-columns: minmax(0, 1fr); }
 

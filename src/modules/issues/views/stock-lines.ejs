@@ -1,10 +1,12 @@
 <%#
   Lines picked from what is in stock at this site (issueForm in public/js/app.js): item and size, quantity.
   Used by issuing materials and by sending stock to another site.
+  Each line is one row on a wide screen (item | quantity | value | remove), a small card on a phone (.jt-line-row).
 %>
+      <div class="jt-line-list">
       <template x-for="(row, i) in rows" :key="row.key">
-        <div class="jt-po-line">
-          <div>
+        <div class="jt-po-line jt-line-row">
+          <div class="jt-po-item">
             <label class="form-label" :for="`iss-${row.key}`" x-text="`Item ${i + 1}`"></label>
             <%# Pick from what is in stock here: any words of the name, in any order. %>
             <select class="form-select" :id="`iss-${row.key}`" x-init="$nextTick(() => picker($el, row))"></select>
@@ -14,12 +16,15 @@
           <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
           <div class="jt-po-fields">
             <div><label class="form-label" :for="`iss-q-${row.key}`" x-text="stockOf(row) ? `Quantity (${stockOf(row).unit})` : 'Quantity'"></label><input class="form-control text-end jt-num" :id="`iss-q-${row.key}`" name="line_quantity" inputmode="decimal" data-number="decimal" x-model="row.quantity"></div>
+            <div class="jt-po-total"><span class="form-label">Value (KES)</span><div class="jt-num" x-text="cost(row) ? money(cost(row)) : '—'"></div></div>
           </div>
-          <div class="jt-po-sums small text-body-secondary">
-            <span x-show="stockOf(row)" x-text="stockOf(row) && `${stockOf(row).available} ${stockOf(row).unit} in stock`"></span>
-            <span class="text-danger" x-show="tooMany(row)">More than is in stock</span>
-            <span class="ms-auto fw-semibold text-body" x-show="cost(row)" x-text="`KES ${money(cost(row))}`"></span>
+          <div class="jt-po-more">
+            <div class="jt-po-sums small text-body-secondary">
+              <span x-show="stockOf(row)" x-text="stockOf(row) && `${stockOf(row).available} ${stockOf(row).unit} in stock`"></span>
+              <span class="text-danger" x-show="tooMany(row)">More than is in stock</span>
+            </div>
           </div>
         </div>
       </template>
+      </div>
       <div><button type="button" class="btn btn-outline-secondary btn-sm" @click="addRow()"><i class="bi bi-plus-lg"></i>Add another line</button></div>
