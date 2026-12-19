@@ -7,7 +7,7 @@ import { check, httpError, optionalAmount, optionalPhone, optionalText, optional
 import * as employees from './service.js';
 import { recentFor, STATUSES as ATTENDANCE } from '../attendance/service.js';
 
-// Employees: supervisors add and update their staff; pay (the daily rate) is for managers and admins.
+// Employees: supervisors add and update their staff; pay (the hourly rate) is for managers and admins.
 
 export const router = Router();
 const manage = canAny('attendance.manage', 'payroll.manage', 'payroll.approve');
@@ -20,7 +20,7 @@ const employeeSchema = z.object({
   trade: optionalText(40),
   site_id: z.coerce.number({ message: 'Choose a site' }).int().positive('Choose a site'),
   category: z.enum(Object.keys(employees.CATEGORIES)).catch('casual'),
-  daily_rate: optionalAmount(99_999),
+  hourly_rate: optionalAmount(99_999),
   joined_on: z.string().trim().optional().refine((v) => !v || isDay(v), 'Check the date').transform((v) => v || null),
   mpesa_phone: optionalPhone(),
   emergency_name: optionalText(100),
@@ -30,7 +30,7 @@ const employeeSchema = z.object({
 });
 
 const blank = (req) => ({
-  name: '', phone: '', id_no: '', trade: '', site_id: req.site?.id ?? '', category: 'casual', daily_rate: '', joined_on: '',
+  name: '', phone: '', id_no: '', trade: '', site_id: req.site?.id ?? '', category: 'casual', hourly_rate: '', joined_on: '',
   mpesa_phone: '', emergency_name: '', emergency_phone: '', notes: '', clock_ids: '',
 });
 
@@ -105,8 +105,8 @@ router.get('/employees/:id', manage, async (req, res) => {
 /** The history without pay changes: an entry that only changed the rate disappears. */
 function withoutPay(entries) {
   return entries.flatMap((e) => {
-    if (!e.changes?.daily_rate) return [e];
-    const { daily_rate: _hidden, ...rest } = e.changes;
+    if (!e.changes?.hourly_rate && !e.changes?.daily_rate) return [e];
+    const { hourly_rate: _hidden, daily_rate: _old, ...rest } = e.changes; // daily_rate: before hourly pay
     return Object.keys(rest).length ? [{ ...e, changes: rest }] : [];
   });
 }
@@ -116,7 +116,7 @@ router.get('/employees/:id/edit', manage, async (req, res) => {
   const values = Object.fromEntries(Object.keys(blank(req)).map((k) => [k, employee[k] ?? '']));
   for (const k of ['phone', 'mpesa_phone', 'emergency_phone']) if (values[k]) values[k] = res.locals.fmt.phone(values[k]);
   values.clock_ids = employee.clock_ids.join(', ');
-  values.daily_rate = employee.daily_rate === null ? '' : String(Number(employee.daily_rate));
+  values.hourly_rate = employee.hourly_rate === null ? '' : String(Number(employee.hourly_rate));
   renderForm(req, res, { employee, values });
 });
 

@@ -188,10 +188,11 @@ export function createApp() {
     next();
   });
   // From 17:00 the gate and reception see how many visitors are still signed in at their site (visitors still in at
-  // midnight are cleared automatically and flagged). Only for them, only after that hour: one small count.
+  // midnight are cleared automatically and flagged). Only for them (the roles that pick a site at login, not managers
+  // and admins, who hold every permission), only after that hour: one small count.
   app.use(async (req, res, next) => {
     res.locals.visitorsStillIn = 0;
-    if (req.method !== 'GET' || !req.user || !req.site || !(req.user.can('visitors.gate') || req.user.can('visitors.receive'))) return next();
+    if (req.method !== 'GET' || !req.user?.siteAtLogin || !req.site || !(req.user.can('visitors.gate') || req.user.can('visitors.receive'))) return next();
     if (!visitors.reminderDue()) return next();
     try { res.locals.visitorsStillIn = await visitors.stillIn(req.site.id); } catch { /* the page still opens */ }
     next();

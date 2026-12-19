@@ -10,8 +10,9 @@
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', 'Payroll'],
   heading: 'Weekly payroll',
-  sub: 'Monday to Saturday, paid on the Saturday: days worked × daily rate, from confirmed attendance.',
+  sub: 'Monday to Saturday, paid on the Saturday: paid hours × hourly rate, less late penalties, from confirmed attendance.',
   sort: 'Latest week first',
+  actions: canSetRules ? [{ label: 'Pay rules', href: '/payroll/rules', icon: 'sliders' }] : [],
 }) %>
 <%- include('partials/staff-tabs', { tab: 'payroll' }) %>
 

@@ -7,7 +7,8 @@
   const label = (d, o) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
   const editable = ['draft', 'checked'].includes(p.status);
   const ready = ['approved', 'paid', 'closed'].includes(p.status);
-  const noRate = p.slips.filter((s) => s.daily_rate === null);
+  const noRate = p.slips.filter((s) => s.hourly ? s.hourly_rate === null : s.daily_rate === null);
+  const hoursOf = (n) => (Number(n) % 1 ? Number(n).toFixed(2).replace(/0$/, '') : Number(n));
 %>
 <section class="card mb-4">
   <div class="card-body jt-record">
@@ -44,7 +45,7 @@
       </div>
     <% } else if (p.status === 'checked') { %>
       <p class="small mb-0">Days checked by <%= p.checked_by_name ?? 'a removed user' %>, <%= fmt.dateTime(p.checked_at) %>. <%= canApprove ? 'Approving locks it: it can’t change after this.' : 'A manager approves it next.' %></p>
-      <% if (canApprove && noRate.length) { %><div class="jt-warn-box"><i class="bi bi-exclamation-triangle"></i><span>No daily rate yet: <%= noRate.map((s) => s.name).join(', ') %>. Add it under Employees, put this back to draft and work it out again.</span></div><% } %>
+      <% if (canApprove && noRate.length) { %><div class="jt-warn-box"><i class="bi bi-exclamation-triangle"></i><span>No hourly rate yet: <%= noRate.map((s) => s.name).join(', ') %>. Add it under Employees, put this back to draft and work it out again.</span></div><% } %>
       <div class="d-flex flex-wrap gap-2">
         <% if (canApprove) { %>
           <form method="post" action="/payroll/<%= p.id %>/approve"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary" type="submit"<%= noRate.length ? ' disabled' : '' %>><i class="bi bi-lock"></i>Approve KES <%= fmt.money(p.total) %></button></form>
@@ -83,8 +84,8 @@
         <tr>
           <th>Name</th>
           <% p.days.forEach((d) => { %><th class="text-center d-none d-md-table-cell"><%= label(d, { weekday: 'short' }) %><span class="jt-sub"><%= label(d, { day: 'numeric' }) %></span></th><% }) %>
-          <th class="text-end">Days</th>
-          <% if (canSeePay) { %><th class="text-end d-none d-md-table-cell">Rate</th><th class="text-end d-none d-md-table-cell">Adjust</th><th class="text-end">To pay (KES)</th><% } %>
+          <th class="text-end">Hours</th>
+          <% if (canSeePay) { %><th class="text-end d-none d-md-table-cell">Rate</th><th class="text-end d-none d-md-table-cell">Late</th><th class="text-end d-none d-md-table-cell">Adjust</th><th class="text-end">To pay (KES)</th><% } %>
         </tr>
       </thead>
       <tbody>
@@ -93,17 +94,18 @@
             <td><a href="/employees/<%= s.employee_id %>"><%= s.name %></a>
               <span class="jt-sub"><%= [s.employee_number, s.trade].filter(Boolean).join(' · ') %></span>
               <% if (s.paid_at) { %><span class="d-block mt-1"><%- include('partials/pill', { text: `Paid: ${methods[s.paid_method]}`, tone: 'ok' }) %></span><% } %></td>
-            <% p.days.forEach((d) => { const a = attendance[s.detail[d]]; %><td class="text-center d-none d-md-table-cell" title="<%= a?.label ?? 'Not marked' %>"><%= a?.short ?? '—' %><% if (s.worked_at[d]) { %><span class="jt-sub"><%= s.worked_at[d] %></span><% } %></td><% }) %>
-            <td class="text-end jt-num"><%= Number(s.days) %></td>
+            <% p.days.forEach((d) => { const a = attendance[s.detail[d]]; const h = s.day_hours[d]; %><td class="text-center d-none d-md-table-cell" title="<%= a?.label ?? 'Not marked' %><%= h?.late ? ` · late, ${fmt.money(h.late)}/- less` : '' %>"><% if (h && h.hours) { %><span class="jt-num"><%= hoursOf(h.hours) %></span><% if (h.late) { %><span class="text-warning-emphasis" aria-label="late">*</span><% } %><% } else { %><%= a?.short ?? '—' %><% } %><% if (s.worked_at[d]) { %><span class="jt-sub"><%= s.worked_at[d] %></span><% } %></td><% }) %>
+            <td class="text-end jt-num"><%= s.hourly ? hoursOf(s.hours) : `${Number(s.days)} d` %></td>
             <% if (canSeePay) { %>
-              <td class="text-end jt-num d-none d-md-table-cell"><%= s.daily_rate === null ? '—' : fmt.money(s.daily_rate) %></td>
+              <td class="text-end jt-num d-none d-md-table-cell"><% if (s.hourly) { %><%= s.hourly_rate === null ? '—' : `${fmt.money(s.hourly_rate)}/h` %><% } else { %><%= s.daily_rate === null ? '—' : `${fmt.money(s.daily_rate)}/day` %><% } %></td>
+              <td class="text-end jt-num d-none d-md-table-cell"><%= Number(s.late_penalties) ? `−${fmt.money(s.late_penalties)}` : '—' %></td>
               <td class="text-end jt-num d-none d-md-table-cell"><%= Number(s.adjustments) ? fmt.money(s.adjustments) : '—' %></td>
               <td class="text-end jt-num fw-semibold"><%= fmt.money(s.net) %></td>
             <% } %>
           </tr>
           <% if (canManage) { %>
             <tr class="jt-slip-actions" x-data="{ adding: false, paying: false }">
-              <td colspan="<%= p.days.length + 5 %>" class="pt-0 border-top-0">
+              <td colspan="<%= p.days.length + 6 %>" class="pt-0 border-top-0">
                 <div class="d-grid gap-2 small">
                   <% s.adjustment_lines.forEach((a) => { %>
                     <div class="d-flex align-items-center gap-2">
@@ -148,7 +150,7 @@
         <% }) %>
       </tbody>
       <% if (canSeePay) { %>
-        <tfoot><tr><th colspan="<%= p.days.length + 4 %>" class="text-end">Total (KES)</th><th class="text-end jt-num"><%= fmt.money(p.total) %></th></tr></tfoot>
+        <tfoot><tr><th colspan="<%= p.days.length + 5 %>" class="text-end">Total (KES)</th><th class="text-end jt-num"><%= fmt.money(p.total) %></th></tr></tfoot>
       <% } %>
     </table>
   </div>

@@ -5,21 +5,21 @@ import { isDay } from '../../core/dates.js';
 import { CATEGORIES, TRADES, createEmployee, parseClockIds } from '../employees/service.js';
 import { template as makeTemplate } from './sheet.js';
 
-// Import: employees, with their clock IDs and daily rates. Same rules as the form: one ID number per
+// Import: employees, with their clock IDs and hourly rates. Same rules as the form: one ID number per
 // person, a clock ID belongs to one person. Someone already on file (same ID number, or same phone)
-// is skipped. Admins import, so the daily rate is set too.
+// is skipped. Admins import, so the hourly rate is set too.
 
 export const KIND = 'employees';
 export const TITLE = 'Employees';
 
 const FIELDS = { name: 'Name', site: 'Site', category: 'Category', trade: 'Trade', phone: 'Phone', id_no: 'ID number', clock_ids: 'Clock IDs',
-  daily_rate: 'Daily rate', joined_on: 'Joined on', mpesa_phone: 'M-Pesa phone', emergency_name: 'Emergency contact', emergency_phone: 'Emergency phone', notes: 'Notes' };
+  hourly_rate: 'Hourly rate', joined_on: 'Joined on', mpesa_phone: 'M-Pesa phone', emergency_name: 'Emergency contact', emergency_phone: 'Emergency phone', notes: 'Notes' };
 export const SHEETS = [{ name: 'Employees', fields: FIELDS }];
 
 export function template() {
   return makeTemplate([
     { name: 'Employees', columns: [['Name', 26, true], ['Site', 12, true], ['Category', 12], ['Trade', 16], ['Phone', 15, false, true], ['ID number', 14, false, true], ['Clock IDs', 12, false, true],
-      ['Daily rate', 11], ['Joined on', 12, false, true], ['M-Pesa phone', 15, false, true], ['Emergency contact', 22], ['Emergency phone', 16, false, true], ['Notes', 30]],
+      ['Hourly rate', 11], ['Joined on', 12, false, true], ['M-Pesa phone', 15, false, true], ['Emergency contact', 22], ['Emergency phone', 16, false, true], ['Notes', 30]],
       example: ['John Otieno', 'HQ', 'Casual', 'Welder', '0712 345 678', '29967996', '61', '1200', '2025-03-01', '', 'Mary Otieno', '0722 000 111', ''] },
   ], [
     ['Employees', 'One row per person. Name and site are needed. Someone already in the app (same ID number, or same phone) is skipped.'],
@@ -27,7 +27,7 @@ export function template() {
     ['Category', `${Object.values(CATEGORIES).join(' or ')}. Empty = Casual.`],
     ['Trade', `e.g. ${TRADES.slice(0, 6).join(', ')} …`],
     ['Clock IDs', 'Their number(s) on the clock-in machine, e.g. 61, or 61, 67 if they have two. Each belongs to one person.'],
-    ['Daily rate', 'KES per day, used by payroll. Only managers and admins see it in the app.'],
+    ['Hourly rate', 'KES per hour, used by payroll (a full day is 10 hours). Only managers and admins see it in the app.'],
     ['Joined on', 'A date, e.g. 2025-03-01 or 01/03/2025.'],
   ]);
 }
@@ -67,12 +67,12 @@ export async function check(sheets) {
     const idNo = r.id_no ? tidyIdNo(r.id_no) : null;
     if (idNo && !/^[A-Z0-9]{5,20}$/.test(idNo)) problems.push(`Check the ID number “${r.id_no}”`);
     const clockIds = parseClockIds(r.clock_ids);
-    const rate = r.daily_rate ? Number(String(r.daily_rate).replace(/[,\s]/g, '')) : null;
-    if (r.daily_rate && !(rate >= 0 && rate <= 99_999)) problems.push(`Check the daily rate “${r.daily_rate}”`);
+    const rate = r.hourly_rate ? Number(String(r.hourly_rate).replace(/[,\s]/g, '')) : null;
+    if (r.hourly_rate && !(rate >= 0 && rate <= 99_999)) problems.push(`Check the hourly rate “${r.hourly_rate}”`);
     const joined = dayOf(r.joined_on);
     if (joined.error) problems.push(joined.error);
     const data = { name: name.slice(0, 100), site_id: site?.id ?? null, category: category ?? 'casual', trade: r.trade.trim().slice(0, 40) || null, phone, id_no: idNo,
-      clock_ids: clockIds, daily_rate: rate, joined_on: joined.value ?? null, mpesa_phone: mpesa, emergency_name: r.emergency_name.trim().slice(0, 100) || null,
+      clock_ids: clockIds, hourly_rate: rate, joined_on: joined.value ?? null, mpesa_phone: mpesa, emergency_name: r.emergency_name.trim().slice(0, 100) || null,
       emergency_phone: emergencyPhone, notes: r.notes ? r.notes.slice(0, 2000) : null };
 
     let status = 'add';

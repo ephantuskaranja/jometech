@@ -3,9 +3,9 @@ import multer from 'multer';
 import { canAny } from '../../core/auth.js';
 import { httpError } from '../../core/validate.js';
 import { isDay, localDay } from '../../core/dates.js';
-import { config } from '../../config.js';
 import * as attendance from './service.js';
 import { FLAGS } from './day.js';
+import { payRules, ARRIVAL } from './pay.js';
 import { readPunchFile } from './read-punches.js';
 import { listEmployees } from '../employees/service.js';
 
@@ -14,6 +14,7 @@ import { listEmployees } from '../employees/service.js';
 export const router = Router();
 const manage = canAny('attendance.manage');
 const reopen = canAny('payroll.manage', 'payroll.approve'); // managers and admins
+export const canSetPayRules = (req) => req.user.can('payroll.manage') || req.user.can('system.settings');
 const canMoveMachines = (req) => req.user.can('payroll.manage') || req.user.can('system.settings');
 const longDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -51,7 +52,8 @@ router.get('/attendance', manage, async (req, res) => {
   res.render('attendance/views/day', {
     title: 'Attendance', site, day, today, grid,
     prev: shiftDay(day, -1), next: day < today ? shiftDay(day, 1) : null,
-    statuses: attendance.STATUSES, flags: FLAGS, rules: config.attendance,
+    statuses: attendance.STATUSES, flags: FLAGS, rules: await payRules(), arrival: ARRIVAL,
+    canSetRules: canSetPayRules(req),
     sites: req.user.sites,
     last: grid.confirmation ? null : await attendance.lastDayBefore(site.id, day),
     canReopen: req.user.can('payroll.manage') || req.user.can('payroll.approve'),
@@ -62,8 +64,8 @@ router.get('/attendance', manage, async (req, res) => {
 router.post('/attendance', manage, async (req, res) => {
   const { site, day } = choice(req, req.body);
   const list = (key) => [].concat(req.body[key] ?? []).map((v) => String(v ?? ''));
-  const [ids, statuses, notes] = ['row_employee', 'row_status', 'row_note'].map(list);
-  const rows = ids.map((id, i) => ({ employee_id: Number(id), status: statuses[i] ?? '', note: (notes[i] ?? '').trim().slice(0, 255) || null }));
+  const [ids, statuses, notes, hours] = ['row_employee', 'row_status', 'row_note', 'row_hours'].map(list);
+  const rows = ids.map((id, i) => ({ employee_id: Number(id), status: statuses[i] ?? '', note: (notes[i] ?? '').trim().slice(0, 255) || null, paid_hours: hours[i] ?? '' }));
   const confirm = req.body.action === 'confirm';
   try {
     const { saved } = await attendance.saveDay(site.id, day, rows, req, { confirm });
@@ -143,7 +145,7 @@ router.post('/attendance/clock-ids', manage, async (req, res) => {
     return res.redirect('/attendance/import#unknown');
   }
   const { linked, created } = await attendance.linkClockIds(picked, req);
-  req.session.flash = { type: 'success', text: `${linked} clock ${linked === 1 ? 'ID' : 'IDs'} linked${created ? `, ${created} new ${created === 1 ? 'employee' : 'employees'} added. Add their trade and daily rate on the Employees page` : ''}.` };
+  req.session.flash = { type: 'success', text: `${linked} clock ${linked === 1 ? 'ID' : 'IDs'} linked${created ? `, ${created} new ${created === 1 ? 'employee' : 'employees'} added. Add their trade and hourly rate on the Employees page` : ''}.` };
   res.redirect('/attendance/import#unknown');
 });
 

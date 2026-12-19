@@ -9,6 +9,7 @@ import { config } from '../../config.js';
 import * as payroll from './service.js';
 import { payslipPdf, payslipXlsx, registerXlsx } from './payslip-files.js';
 import { STATUSES as ATTENDANCE } from '../attendance/service.js';
+import { RULES, payRules, checkRules, saveRules, fullHours } from '../attendance/pay.js';
 
 // Weekly payroll: managers prepare, adjust, approve, pay and close; supervisors check the days
 // (without seeing any money). Payslips as PDF or Excel, to send on WhatsApp.
@@ -19,6 +20,8 @@ const manage = canAny('payroll.manage');
 const approve = canAny('payroll.approve');
 const checker = canAny('attendance.manage');
 const seesPay = (req) => req.user.can('payroll.manage') || req.user.can('payroll.approve');
+const setsRules = canAny('payroll.manage', 'system.settings');
+const canSetRules = (req) => req.user.can('payroll.manage') || req.user.can('system.settings');
 
 const worksAt = (req, siteId) => req.user.sites.some((s) => s.id === siteId);
 
@@ -63,8 +66,29 @@ router.get('/payroll', view, async (req, res) => {
     current: await payroll.payrollFor(site.id, week),
     list: await payroll.listPayrolls(req.user.sites.map((s) => s.id)),
     statuses: payroll.STATUSES,
-    canPrepare: req.user.can('payroll.manage'), canSeePay: seesPay(req),
+    canPrepare: req.user.can('payroll.manage'), canSeePay: seesPay(req), canSetRules: canSetRules(req),
   });
+});
+
+// Pay rules (payroll personnel, 2026-12-19): the working day, break, late penalty and rounding, changed here
+// rather than in code. A change counts for attendance saved after it; saved days and approved payroll keep theirs.
+const rulesPage = async (res, values, errors = {}, status = 200) => {
+  const now = await payRules();
+  res.status(status).render('payroll/views/rules', {
+    title: 'Pay rules', rules: RULES, values, errors,
+    full: { weekday: fullHours('2026-12-14', now), saturday: fullHours('2026-12-19', now) }, // a Monday, a Saturday
+  });
+};
+
+router.get('/payroll/rules', setsRules, async (req, res) => rulesPage(res, await payRules()));
+
+router.post('/payroll/rules', setsRules, async (req, res) => {
+  const values = Object.fromEntries(Object.keys(RULES).map((k) => [k, String(req.body[k] ?? '').trim()]));
+  const errors = checkRules(values);
+  if (Object.keys(errors).length) return rulesPage(res, values, errors, 422);
+  await saveRules(values, req);
+  req.session.flash = { type: 'success', text: 'Pay rules saved. They count for attendance saved from now on; days already saved keep their hours.' };
+  res.redirect('/payroll/rules');
 });
 
 router.post('/payroll', manage, async (req, res) => {

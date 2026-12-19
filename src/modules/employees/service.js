@@ -16,7 +16,7 @@ export const CATEGORIES = { casual: 'Casual', permanent: 'Permanent' };
 const FIELDS = ['name', 'phone', 'id_no', 'trade', 'site_id', 'category', 'joined_on', 'mpesa_phone', 'emergency_name', 'emergency_phone', 'notes'];
 const pick = (input, { withRate }) => ({
   ...Object.fromEntries(FIELDS.map((k) => [k, input[k] ?? null])),
-  ...(withRate ? { daily_rate: input.daily_rate ?? null } : {}),
+  ...(withRate ? { hourly_rate: input.hourly_rate ?? null } : {}),
 });
 
 const err = (status, message, field) => Object.assign(httpError(status, message), { field });
@@ -49,7 +49,7 @@ async function checkSite(trx, siteId) {
 }
 
 /**
- * @param {object} input  fields, clock_ids (string[]), and daily_rate when the actor may set pay
+ * @param {object} input  fields, clock_ids (string[]), and hourly_rate when the actor may set pay
  * @param {{ withRate: boolean }} opts
  * @returns {Promise<{ id: number, number: string }>}
  */
@@ -74,7 +74,7 @@ async function snapshot(trx, e, clockIds, withRate) {
     name: e.name, phone: e.phone, id_no: e.id_no, trade: e.trade, site: site?.name, category: CATEGORIES[e.category], joined_on: e.joined_on,
     mpesa_phone: e.mpesa_phone, emergency: [e.emergency_name, e.emergency_phone].filter(Boolean).join(', ') || null, notes: e.notes,
     clock_ids: clockIds.join(', ') || null,
-    ...(withRate ? { daily_rate: e.daily_rate === null || e.daily_rate === undefined ? null : Number(e.daily_rate) } : {}),
+    ...(withRate ? { hourly_rate: e.hourly_rate === null || e.hourly_rate === undefined ? null : Number(e.hourly_rate) } : {}),
   };
 }
 

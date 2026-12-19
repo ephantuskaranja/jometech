@@ -51,7 +51,7 @@
         <dl class="jt-kv">
           <div><dt>Employed as</dt><dd><%= categories[employee.category] %></dd></div>
           <div><dt>Clock ID</dt><dd class="font-monospace"><%= employee.clock_ids.join(', ') || '—' %></dd></div>
-          <% if (canSeePay) { %><div><dt>Daily rate</dt><dd class="jt-num"><%= employee.daily_rate === null ? '—' : `KES ${fmt.money(employee.daily_rate)}` %></dd></div><% } %>
+          <% if (canSeePay) { %><div><dt>Hourly rate</dt><dd class="jt-num"><%= employee.hourly_rate === null ? '—' : `KES ${fmt.money(employee.hourly_rate)}` %></dd></div><% } %>
           <div><dt>ID number</dt><dd><%- include('partials/masked', { value: employee.id_no, reveal: revealUrl('employee', employee.id, 'id_no') }) %></dd></div>
           <div><dt>M-Pesa</dt><dd><%- include('partials/masked', { value: employee.mpesa_phone, kind: 'phone', reveal: revealUrl('employee', employee.id, 'mpesa_phone') }) %></dd></div>
           <div><dt>Joined</dt><dd><%= employee.joined_on ? fmt.date(`${employee.joined_on}T12:00:00Z`) : '—' %></dd></div>
@@ -76,7 +76,7 @@
   <div class="col-lg-5">
     <section class="card">
       <div class="card-header"><h2 class="h6 mb-0">History</h2></div>
-      <div class="card-body"><%- include('partials/history', { entries, labels: { name: 'Name', phone: 'Phone', id_no: 'ID number', trade: 'Trade', site: 'Site', category: 'Employed as', joined_on: 'Joined', mpesa_phone: 'M-Pesa', emergency: 'Emergency contact', notes: 'Notes', clock_ids: 'Clock ID', daily_rate: 'Daily rate' } }) %></div>
+      <div class="card-body"><%- include('partials/history', { entries, labels: { name: 'Name', phone: 'Phone', id_no: 'ID number', trade: 'Trade', site: 'Site', category: 'Employed as', joined_on: 'Joined', mpesa_phone: 'M-Pesa', emergency: 'Emergency contact', notes: 'Notes', clock_ids: 'Clock ID', hourly_rate: 'Hourly rate', daily_rate: 'Daily rate (before hourly pay)' } }) %></div>
     </section>
   </div>
 </div>

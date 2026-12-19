@@ -41,31 +41,31 @@ async function upload(agent, buffer, name = 'Transaction.xlsx') {
   return agent.post('/attendance/import').set('x-csrf-token', csrf).set('Accept', 'application/json').attach('file', buffer, name);
 }
 
-test('supervisors manage staff; only managers see and set the daily rate; sales can’t', async () => {
+test('supervisors manage staff; only managers see and set the hourly rate; sales can’t', async () => {
   await sales.get('/employees').expect(403);
   let res = await post(supervisor, '/employees', { name: '', site_id: home.id });
   assert.equal(res.status, 422);
   assert.match(res.text, /Enter their name/);
-  assert.doesNotMatch(res.text, /Daily rate/, 'no pay box for supervisors');
+  assert.doesNotMatch(res.text, /Hourly rate/, 'no pay box for supervisors');
 
-  res = await post(supervisor, '/employees', { name: 'Test Welder Otieno', site_id: home.id, trade: 'Welder', clock_ids: '77901', daily_rate: '5,000' });
+  res = await post(supervisor, '/employees', { name: 'Test Welder Otieno', site_id: home.id, trade: 'Welder', clock_ids: '77901', hourly_rate: '500' });
   assert.equal(res.status, 302, res.text);
   const e = await db('employees').where({ name: 'Test Welder Otieno' }).first();
   assert.match(e.number, /^EMP-\d{4}$/);
-  assert.equal(e.daily_rate, null, 'a supervisor can’t set pay');
+  assert.equal(e.hourly_rate, null, 'a supervisor can’t set pay');
 
-  await post(manager, `/employees/${e.id}`, { name: 'Test Welder Otieno', site_id: home.id, trade: 'Welder', clock_ids: '77901, 77902', daily_rate: '1,800' });
+  await post(manager, `/employees/${e.id}`, { name: 'Test Welder Otieno', site_id: home.id, trade: 'Welder', clock_ids: '77901, 77902', hourly_rate: '180' });
   const after = await db('employees').where({ id: e.id }).first();
-  assert.equal(Number(after.daily_rate), 1800);
+  assert.equal(Number(after.hourly_rate), 180);
   assert.deepEqual(await db('employee_clock_ids').where({ employee_id: e.id }).orderBy('clock_id').pluck('clock_id'), ['77901', '77902']);
-  assert.match((await manager.get('/employees')).text, /1,800\.00/);
+  assert.match((await manager.get('/employees')).text, /180\.00/);
   const forSupervisor = (await supervisor.get(`/employees/${e.id}`)).text;
-  assert.doesNotMatch(forSupervisor, /1,800/, 'not on the page');
-  assert.doesNotMatch(forSupervisor, /Daily rate/, 'not even in the history');
+  assert.doesNotMatch(forSupervisor, /180\.00/, 'not on the page');
+  assert.doesNotMatch(forSupervisor, /Hourly rate/, 'not even in the history');
 
   // A supervisor's edit leaves the rate alone.
   await post(supervisor, `/employees/${e.id}`, { name: 'Test Welder Otieno', site_id: home.id, trade: 'Welder', clock_ids: '77901, 77902' });
-  assert.equal(Number((await db('employees').where({ id: e.id }).first()).daily_rate), 1800);
+  assert.equal(Number((await db('employees').where({ id: e.id }).first()).hourly_rate), 180);
 
   res = await post(supervisor, '/employees', { name: 'Test Someone Else', site_id: home.id, clock_ids: '77902' });
   assert.equal(res.status, 422);

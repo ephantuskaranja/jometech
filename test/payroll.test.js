@@ -17,11 +17,15 @@ before(async () => {
   supervisor = await loginAs(app, await makeUser(69, ['supervisor']));
   sales = await loginAs(app, await makeUser(70, ['sales']));
   managerId = (await db('users').where({ phone: '+254700000068' }).first('id')).id;
-  [welder] = await db('employees').insert({ number: 'EMP-T681', name: 'Test Payroll Welder', site_id: hq.id, daily_rate: 2000, mpesa_phone: '+254700000681', created_by: managerId });
+  [welder] = await db('employees').insert({ number: 'EMP-T681', name: 'Test Payroll Welder', site_id: hq.id, hourly_rate: 200, mpesa_phone: '+254700000681', created_by: managerId });
   [painter] = await db('employees').insert({ number: 'EMP-T682', name: 'Test Payroll Painter', site_id: hq.id, created_by: managerId }); // no rate yet
-  const statuses = { [welder]: ['present', 'present', 'half', 'present', 'present', 'present'], [painter]: ['present', 'absent', 'absent', 'absent', 'absent', 'off'] };
-  for (const [employee_id, list] of Object.entries(statuses)) {
-    await db('attendance_days').insert(list.map((status, i) => ({ employee_id: Number(employee_id), day: days[i], site_id: hq.id, status })));
+  // [status, paid hours, late penalty]. Wednesday: a half day saved before pay by the hour (no paid hours → 5 of 10).
+  const week = {
+    [welder]: [['present', 10, 0], ['present', 10, 100], ['half', null, 0], ['present', 10, 0], ['present', 7.5, 0], ['present', 8.5, 0]],
+    [painter]: [['present', 10, 0], ['absent', null, 0], ['absent', null, 0], ['absent', null, 0], ['absent', null, 0], ['off', null, 0]],
+  };
+  for (const [employee_id, list] of Object.entries(week)) {
+    await db('attendance_days').insert(list.map(([status, paid_hours, late_penalty], i) => ({ employee_id: Number(employee_id), day: days[i], site_id: hq.id, status, paid_hours, late_penalty })));
   }
   // Five of the six days confirmed: Saturday still open.
   await db('attendance_confirmations').insert(days.slice(0, 5).map((day) => ({ site_id: hq.id, day, confirmed_by: managerId })));
@@ -59,7 +63,7 @@ test('who can open payroll, and that every day must be confirmed first', async (
   assert.equal(await db('payrolls').where({ site_id: hq.id, week_start: WEEK }).first(), undefined);
 });
 
-test('prepared from confirmed attendance: days × rate, half days count ½, the rate is copied', async () => {
+test('prepared from confirmed attendance: paid hours × hourly rate less late penalties; the rate is copied', async () => {
   await db('attendance_confirmations').insert({ site_id: hq.id, day: days[5], confirmed_by: managerId });
   const res = await post(manager, '/payroll', { site: hq.id, week: days[2] }); // any day of the week finds its Monday
   assert.equal(res.status, 302);
@@ -71,13 +75,15 @@ test('prepared from confirmed attendance: days × rate, half days count ½, the 
   assert.equal(p.status, 'draft');
 
   const w = await slip(welder);
-  assert.equal(Number(w.days), 5.5);
-  assert.equal(Number(w.daily_rate), 2000);
-  assert.equal(Number(w.base), 11000);
-  assert.equal(Number(w.net), 11000);
-  assert.equal(JSON.parse(w.days_detail)[days[2]].status, 'half');
-  assert.equal((await slip(painter)).daily_rate, null);
-  assert.equal(Number(p.total), 11000);
+  assert.equal(Number(w.hours), 51, '10 + 10 + 5 (old half day) + 10 + 7.5 + 8.5');
+  assert.equal(Number(w.hourly_rate), 200);
+  assert.equal(Number(w.late_penalties), 100);
+  assert.equal(Number(w.base), 10100, '51 h × 200, less 100 for Tuesday');
+  assert.equal(Number(w.net), 10100);
+  assert.deepEqual(JSON.parse(w.days_detail)[days[1]], { status: 'present', site: hq.name, hours: 10, late: 100 });
+  assert.equal(JSON.parse(w.days_detail)[days[2]].hours, 5);
+  assert.equal((await slip(painter)).hourly_rate, null);
+  assert.equal(Number(p.total), 10100);
 
   assert.match((await post(manager, '/payroll', { site: hq.id, week: WEEK })).headers.location, /\/payroll\?/, 'one payroll per site per week');
 });
@@ -89,13 +95,14 @@ test('adjustments need a reason; supervisors see the days and no money, and chec
   await post(manager, `/payroll/${payrollId}/slips/${(await slip(welder)).id}/adjustments`, { direction: 'add', amount: '300', reason: 'Sunday work' });
   let w = await slip(welder);
   assert.equal(Number(w.adjustments), -1200);
-  assert.equal(Number(w.net), 9800);
-  assert.equal(Number((await db('payrolls').where({ id: payrollId }).first()).total), 9800);
+  assert.equal(Number(w.net), 8900);
+  assert.equal(Number((await db('payrolls').where({ id: payrollId }).first()).total), 8900);
 
   const page = (await supervisor.get(`/payroll/${payrollId}`).expect(200)).text;
   assert.match(page, /Test Payroll Welder/);
-  assert.match(page, />5\.5</);
-  assert.doesNotMatch(page, /2,000|9,800|11,000/, 'no money for supervisors');
+  assert.match(page, />51</, 'the week’s hours');
+  assert.match(page, />7\.5</, 'each day’s hours');
+  assert.doesNotMatch(page, /200\.00|8,900|10,100|Late</, 'no money for supervisors');
   assert.doesNotMatch(page, /Advance 3 Mar/);
   assert.equal((await post(supervisor, `/payroll/${payrollId}/approve`)).status, 403);
   await supervisor.get(`/payroll/${payrollId}/register.xlsx`).expect(403);
@@ -108,15 +115,18 @@ test('adjustments need a reason; supervisors see the days and no money, and chec
 test('approval needs everyone to have a rate; then it is locked', async () => {
   await post(manager, `/payroll/${payrollId}/approve`);
   assert.equal(await status(), 'checked', 'the painter has no rate');
-  assert.match((await manager.get(`/payroll/${payrollId}`)).text, /Add a daily rate first/);
+  const shown = (await manager.get(`/payroll/${payrollId}`)).text;
+  assert.match(shown, /Add an hourly rate first/);
+  assert.match(shown, /200\.00\/h/);
+  assert.match(shown, /−100\.00/, 'the late penalty');
 
   // Rate added, back to draft, worked out again: the adjustments stay.
-  await db('employees').where({ id: painter }).update({ daily_rate: 1500 });
+  await db('employees').where({ id: painter }).update({ hourly_rate: 150 });
   await post(manager, `/payroll/${payrollId}/draft`);
   await post(manager, `/payroll/${payrollId}/recalculate`);
   assert.equal(Number((await slip(painter)).net), 1500);
-  assert.equal(Number((await slip(welder)).net), 9800, 'adjustments kept');
-  assert.equal(Number((await db('payrolls').where({ id: payrollId }).first()).total), 11300);
+  assert.equal(Number((await slip(welder)).net), 8900, 'adjustments kept');
+  assert.equal(Number((await db('payrolls').where({ id: payrollId }).first()).total), 10400);
 
   await manager.get(`/payroll/${payrollId}/slips/${(await slip(welder)).id}.pdf`).expect(409);
   await post(supervisor, `/payroll/${payrollId}/check`);
@@ -125,10 +135,10 @@ test('approval needs everyone to have a rate; then it is locked', async () => {
 
   // Locked: no adjustments, no recalculating; a later rate change doesn't touch it.
   await post(manager, `/payroll/${payrollId}/slips/${(await slip(welder)).id}/adjustments`, { direction: 'add', amount: '100', reason: 'Too late' });
-  assert.equal(Number((await slip(welder)).net), 9800);
+  assert.equal(Number((await slip(welder)).net), 8900);
   await post(manager, `/payroll/${payrollId}/recalculate`);
-  await db('employees').where({ id: welder }).update({ daily_rate: 9999 });
-  assert.equal(Number((await slip(welder)).daily_rate), 2000);
+  await db('employees').where({ id: welder }).update({ hourly_rate: 999 });
+  assert.equal(Number((await slip(welder)).hourly_rate), 200);
 
   // Nor can the attendance it came from be reopened.
   await post(manager, '/attendance/reopen', { site: hq.id, day: days[1] });
@@ -150,15 +160,16 @@ test('payslips: a small PDF and an Excel file; the register; for managers only',
   const cells = book.worksheets[0].getSheetValues().flat().map(String);
   assert.ok(cells.includes('Test Payroll Welder'));
   assert.ok(cells.includes('Advance 3 Mar'));
-  assert.ok(cells.includes('9800'));
-  assert.ok(cells.includes('Half day'));
+  assert.ok(cells.includes('8900'));
+  assert.ok(cells.includes('10 h, late −100.00'), cells.join('|'));
+  assert.ok(cells.includes('51 h × KES 200.00, less late 100.00'));
 
   const reg = await binary(manager.get(`/payroll/${payrollId}/register.xlsx`)).expect(200);
   const regBook = new ExcelJS.Workbook();
   await regBook.xlsx.load(reg.body);
   const regCells = regBook.worksheets[0].getSheetValues().flat().map(String);
   assert.ok(regCells.includes('Test Payroll Painter'));
-  assert.ok(regCells.includes('11300'), 'the total');
+  assert.ok(regCells.includes('10400'), 'the total');
   assert.match((await manager.get(`/payroll/${payrollId}`)).text, /Send on WhatsApp/);
 });
 
@@ -180,8 +191,8 @@ test('paid one by one or all at once; then closed', async () => {
   await post(manager, `/payroll/${payrollId}/close`);
   assert.equal(await status(), 'closed');
   const list = (await manager.get('/payroll')).text;
-  assert.match(list, /11,300\.00/);
-  assert.doesNotMatch((await supervisor.get('/payroll')).text, /11,300/);
+  assert.match(list, /10,400\.00/);
+  assert.doesNotMatch((await supervisor.get('/payroll')).text, /10,400/);
 });
 
 test('Staff is one menu item: Attendance · Payroll · Employees as tabs, lit on each', async () => {

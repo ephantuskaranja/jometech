@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { summarize } from '../src/modules/attendance/day.js';
 import { readDay, readTime, punchState, parseCsv } from '../src/modules/attendance/read-punches.js';
 
-const rules = { fullDayHours: 7, halfDayHours: 3.5 };
+const rules = { halfDayHours: 3.5 };
 const day = (...times) => summarize(times.map((t) => (Array.isArray(t) ? { time: t[0], state: t[1] } : { time: t, state: null })), rules);
 
 test('a full day with lunch: lunch is not counted', () => {
@@ -21,9 +21,9 @@ test('a punch pressed twice counts once (Michael Kimotho at 07:44 and 07:50 is t
   assert.equal(day('07:44', '07:50', '17:00').first_in, '07:44');
 });
 
-test('home at lunch is a half day; arriving after lunch too', () => {
-  assert.deepEqual([day('07:30', '13:00').status, day('07:30', '13:00').hours], ['half', 5.5]);
-  assert.deepEqual([day('13:30', '17:15').status, day('13:30', '17:15').hours], ['half', 3.75]);
+test('home at lunch, or arriving after lunch: present, paid by the hour (no half days any more)', () => {
+  assert.deepEqual([day('07:30', '13:00').status, day('07:30', '13:00').hours], ['present', 5.5]);
+  assert.deepEqual([day('13:30', '17:15').status, day('13:30', '17:15').hours], ['present', 3.75]);
 });
 
 test('no evening punch is flagged, not guessed (the sample export was taken at 17:20)', () => {
@@ -34,9 +34,9 @@ test('no evening punch is flagged, not guessed (the sample export was taken at 1
   assert.equal(day('07:09').flag, 'no_out');
 });
 
-test('a short day is absent, flagged for the supervisor', () => {
+test('a short day is flagged for the supervisor, still present: the hours are paid', () => {
   const d = day('15:40', '17:00');
-  assert.equal(d.status, 'absent');
+  assert.equal(d.status, 'present');
   assert.equal(d.flag, 'short');
 });
 

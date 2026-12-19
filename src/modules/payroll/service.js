@@ -2,15 +2,17 @@ import { db } from '../../core/db.js';
 import { audit } from '../../core/audit.js';
 import { nextNumber } from '../../core/numbering.js';
 import { httpError } from '../../core/validate.js';
-import { STATUSES as ATTENDANCE, firstPunchSites } from '../attendance/service.js';
+import { STATUSES as ATTENDANCE, WORKED, firstPunchSites } from '../attendance/service.js';
+import { fullHours, payRules } from '../attendance/pay.js';
 
 // Weekly payroll: one per site per week, Monday to Saturday, paid on the Saturday. Staff criss-cross the
 // sites: each day is recorded where it was worked, and a person is paid once, on their home site's payroll.
 //
 //   draft ──"Days are right"──▶ checked ──"Approve"──▶ approved (locked) ──every slip paid──▶ paid ──▶ closed
 //
-// Wages are days × daily rate (present 1, half day ½, anything else 0) from CONFIRMED attendance,
+// Wages are paid hours × hourly rate, less late penalties (attendance/pay.js), from CONFIRMED attendance,
 // plus or minus adjustments with a reason. No statutory deductions (agreed with Jome-Tech).
+// Payslips from before pay by the hour (hours null) keep their days × daily rate.
 
 export const STATUSES = {
   draft: { label: 'Draft', tone: 'neutral' },
@@ -90,26 +92,34 @@ async function workedOut(trx, siteId, weekStart, exceptPayrollId = null) {
   const { days } = weekDays(weekStart);
   const rows = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id').join('sites as s', 's.id', 'a.site_id')
     .where('e.site_id', siteId).whereIn('a.day', days)
-    .select('a.employee_id', 'a.day', 'a.status', 'e.daily_rate', 's.name as site_name');
+    .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'e.hourly_rate', 's.name as site_name');
+  const rules = await payRules();
   const elsewhere = trx('payslips as sl').join('payrolls as pr', 'pr.id', 'sl.payroll_id').where('pr.week_start', weekStart);
   if (exceptPayrollId) elsewhere.whereNot('pr.id', exceptPayrollId);
   const onAnother = new Set(await elsewhere.pluck('sl.employee_id'));
   const people = new Map();
   for (const r of rows) {
     if (onAnother.has(r.employee_id)) continue;
-    const p = people.get(r.employee_id) ?? { employee_id: r.employee_id, daily_rate: r.daily_rate === null ? null : Number(r.daily_rate), detail: {}, days: 0 };
-    p.detail[r.day] = { status: r.status, site: r.site_name };
+    const p = people.get(r.employee_id) ?? { employee_id: r.employee_id, hourly_rate: r.hourly_rate === null ? null : Number(r.hourly_rate), detail: {}, days: 0, hours: 0, late: 0 };
+    // A day saved before pay by the hour has no paid hours: a full (or half) day of them.
+    const hours = !WORKED.has(r.status) ? 0 : r.paid_hours !== null ? Number(r.paid_hours) : (ATTENDANCE[r.status]?.days ?? 0) * fullHours(r.day, rules);
+    const late = WORKED.has(r.status) ? Number(r.late_penalty) : 0;
+    p.detail[r.day] = { status: r.status, site: r.site_name, hours, late };
     p.days += ATTENDANCE[r.status]?.days ?? 0;
+    p.hours = round(p.hours + hours);
+    p.late = round(p.late + late);
     people.set(r.employee_id, p);
   }
-  return [...people.values()].filter((p) => p.days > 0);
+  return [...people.values()].filter((p) => p.hours > 0);
 }
 
-/** Recomputes a slip's base and net from its days, rate and adjustments. */
+/** Recomputes a slip's base and net from its hours, rate, late penalties and adjustments. */
 async function settle(trx, slipId) {
-  const slip = await trx('payslips').where({ id: slipId }).first('days', 'daily_rate');
+  const slip = await trx('payslips').where({ id: slipId }).first('days', 'daily_rate', 'hours', 'hourly_rate', 'late_penalties');
   const [{ adj }] = await trx('payslip_adjustments').where({ payslip_id: slipId }).select(trx.raw('COALESCE(SUM(amount), 0) as adj'));
-  const base = slip.daily_rate === null ? 0 : round(Number(slip.days) * Number(slip.daily_rate));
+  let base = 0;
+  if (slip.hours !== null) base = slip.hourly_rate === null ? 0 : round(Number(slip.hours) * Number(slip.hourly_rate) - Number(slip.late_penalties));
+  else if (slip.daily_rate !== null) base = round(Number(slip.days) * Number(slip.daily_rate)); // before pay by the hour
   await trx('payslips').where({ id: slipId }).update({ base, adjustments: Number(adj), net: round(base + Number(adj)) });
 }
 
@@ -120,7 +130,7 @@ async function settlePayroll(trx, payrollId) {
 
 async function writeSlips(trx, payrollId, people) {
   for (const p of people) {
-    const values = { days: p.days, days_detail: JSON.stringify(p.detail), daily_rate: p.daily_rate };
+    const values = { days: p.days, hours: p.hours, days_detail: JSON.stringify(p.detail), daily_rate: null, hourly_rate: p.hourly_rate, late_penalties: p.late };
     await trx('payslips').insert({ payroll_id: payrollId, employee_id: p.employee_id, ...values }).onConflict(['payroll_id', 'employee_id']).merge(values);
     const slip = await trx('payslips').where({ payroll_id: payrollId, employee_id: p.employee_id }).first('id');
     await settle(trx, slip.id);
@@ -164,7 +174,7 @@ export async function recalculate(payrollId, actor) {
       if (keep.has(slip.employee_id)) continue;
       const hasAdj = await trx('payslip_adjustments').where({ payslip_id: slip.id }).first('id');
       if (hasAdj) {
-        await trx('payslips').where({ id: slip.id }).update({ days: 0, days_detail: '{}' });
+        await trx('payslips').where({ id: slip.id }).update({ days: 0, hours: 0, late_penalties: 0, days_detail: '{}' });
         await settle(trx, slip.id);
       } else {
         await trx('payslips').where({ id: slip.id }).delete();
@@ -222,13 +232,13 @@ export async function backToDraft(payrollId, actor) {
   });
 }
 
-/** Locks it. Everyone must have a daily rate and nobody can be owed less than nothing. */
+/** Locks it. Everyone must have an hourly rate and nobody can be owed less than nothing. */
 export async function approve(payrollId, actor) {
   await db.transaction(async (trx) => {
     const p = await load(trx, payrollId, ['checked']);
-    const slips = await trx('payslips as s').join('employees as e', 'e.id', 's.employee_id').where('s.payroll_id', payrollId).select('e.name', 's.daily_rate', 's.net');
-    const noRate = slips.filter((s) => s.daily_rate === null);
-    if (noRate.length) throw httpError(422, `Add a daily rate first (Employees): ${noRate.map((s) => s.name).join(', ')}. Then put the payroll back to draft and work it out again.`);
+    const slips = await trx('payslips as s').join('employees as e', 'e.id', 's.employee_id').where('s.payroll_id', payrollId).select('e.name', 's.daily_rate', 's.hourly_rate', 's.net');
+    const noRate = slips.filter((s) => s.hourly_rate === null && s.daily_rate === null);
+    if (noRate.length) throw httpError(422, `Add an hourly rate first (Employees): ${noRate.map((s) => s.name).join(', ')}. Then put the payroll back to draft and work it out again.`);
     const negative = slips.filter((s) => Number(s.net) < 0);
     if (negative.length) throw httpError(422, `Pay can’t be below zero: ${negative.map((s) => s.name).join(', ')}. Reduce their deductions.`);
     await trx('payrolls').where({ id: payrollId }).update({ status: 'approved', approved_at: trx.fn.now(), approved_by: actor.user.id });
@@ -274,6 +284,8 @@ export async function getPayroll(id) {
   for (const s of p.slips) {
     const stored = JSON.parse(s.days_detail || '{}');
     s.detail = Object.fromEntries(Object.entries(stored).map(([day, d]) => [day, d.status]));
+    s.day_hours = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.hours !== undefined).map(([day, d]) => [day, { hours: d.hours, late: d.late }]));
+    s.hourly = s.hours !== null; // false: a payslip from before pay by the hour (days × daily rate)
     // Only the days worked at another site need saying.
     s.worked_at = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.site !== p.site_name).map(([day, d]) => [day, d.site]));
     s.adjustment_lines = adjustments.filter((a) => a.payslip_id === s.id);

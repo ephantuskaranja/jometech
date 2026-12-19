@@ -1,5 +1,6 @@
 // One employee's punches on one day → when they came and went, hours worked (lunch excluded) and a
 // suggested status. The supervisor sees the suggestion and the punches, and can change it.
+// Pay is by the hour (pay.js): anyone who clocked in and out is suggested Present; a short day is flagged.
 //
 // With punch states (1 morning in, 3 lunch out, 4 lunch in, 2 evening out) they decide. Without them
 // (the sample export has none), the time of day does:
@@ -21,10 +22,10 @@ export const FLAGS = {
 
 /**
  * @param {{ time: string, state: number|null }[]} punches  one employee, one day
- * @param {{ fullDayHours: number, halfDayHours: number }} rules
- * @returns {{ first_in: string, last_out: string|null, hours: number|null, status: 'present'|'half'|'absent', flag: keyof FLAGS|null, punches: string[] } | null}
+ * @param {{ halfDayHours: number }} rules  under this many hours worked is flagged as a short day
+ * @returns {{ first_in: string, last_out: string|null, hours: number|null, status: 'present', flag: keyof FLAGS|null, punches: string[] } | null}
  */
-export function summarize(punches, { fullDayHours, halfDayHours }) {
+export function summarize(punches, { halfDayHours }) {
   const sorted = punches.map((p) => ({ min: toMin(p.time), state: p.state ?? null })).sort((a, b) => a.min - b.min);
   const kept = [];
   for (const p of sorted) {
@@ -59,7 +60,5 @@ export function summarize(punches, { fullDayHours, halfDayHours }) {
   let minutes = out.min - first.min;
   if (lunchOut && lunchIn && lunchIn.min > lunchOut.min && lunchOut.min > first.min && lunchIn.min < out.min) minutes -= lunchIn.min - lunchOut.min;
   const hours = Math.round((minutes / 60) * 100) / 100;
-  if (hours >= fullDayHours) return { ...result, hours, status: 'present' };
-  if (hours >= halfDayHours) return { ...result, hours, status: 'half' };
-  return { ...result, hours, status: 'absent', flag: 'short' };
+  return { ...result, hours, flag: hours < halfDayHours ? 'short' : null };
 }

@@ -1,0 +1,39 @@
+<%# Staff → Payroll → Pay rules: the working day, break, late penalty and rounding that attendance pays by. %>
+<%- include('partials/page-header', {
+  crumb: ['People', 'Staff', { label: 'Payroll', href: '/payroll' }, 'Pay rules'],
+  heading: 'Pay rules',
+  sub: 'Staff are paid by the hour. These times decide each day’s paid hours when attendance is saved. A change counts from then on: days already saved, and approved payroll, keep theirs.',
+}) %>
+<%- include('partials/staff-tabs', { tab: 'payroll' }) %>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <form method="post" action="/payroll/rules" novalidate class="card">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="card-header"><h2 class="h6 mb-0">The working day</h2></div>
+      <div class="card-body d-grid gap-3">
+        <% ['day_start', 'day_end', 'saturday_end', 'break_start', 'break_end'].forEach((k) => { %>
+          <%- include('partials/field', { name: k, label: rules[k].label, type: 'time', value: values[k], error: errors[k], required: true }) %>
+        <% }) %>
+      </div>
+      <div class="card-header border-top"><h2 class="h6 mb-0">Coming late</h2></div>
+      <div class="card-body d-grid gap-3">
+        <%- include('partials/field', { name: 'grace_until', label: rules.grace_until.label, type: 'time', value: values.grace_until, error: errors.grace_until, required: true, hint: 'The grace time: by then, nothing is taken off.' }) %>
+        <%- include('partials/field', { name: 'late_until', label: rules.late_until.label, type: 'time', value: values.late_until, error: errors.late_until, required: true, hint: 'Later than this: only the hours worked are paid, from when they clocked in.' }) %>
+        <%- include('partials/field', { name: 'late_penalty', label: rules.late_penalty.label, type: 'money', value: values.late_penalty, error: errors.late_penalty, required: true, hint: 'Taken off the day for clocking in between the two times above.' }) %>
+        <%- include('partials/field', { name: 'rounding', label: rules.rounding.label, type: 'number', value: values.rounding, error: errors.rounding, required: true, hint: 'Hours worked are rounded down to these blocks. Leaving this close to the end of the day counts as the end.' }) %>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i>Save</button></div>
+    </form>
+  </div>
+  <div class="col-lg-5">
+    <section class="card">
+      <div class="card-header"><h2 class="h6 mb-0">With the rules as saved</h2></div>
+      <div class="card-body small d-grid gap-2">
+        <div>A full day is <strong><%= full.weekday %> hours</strong> Monday to Friday and <strong><%= full.saturday %> hours</strong> on Saturday (the break is not paid).</div>
+        <div>A day’s pay is its paid hours × the person’s <strong>hourly rate</strong> (Employees), less any late penalty. Overtime is not paid automatically.</div>
+        <div>No clock-out? The supervisor types the paid hours on the attendance page before confirming the day.</div>
+      </div>
+    </section>
+  </div>
+</div>

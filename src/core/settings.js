@@ -13,6 +13,16 @@ export const DEFAULTS = {
   'costing.target_margin': 30, // % of the price without VAT, for pricing advice on proformas
   // Parts of the app Jome-Tech can switch on when ready (System → Settings). Off: hidden from everyone.
   'features.enquiries': 0, // Enquiries: off while they move from paper; work starts at Proformas (client meeting 2026-11-29)
+  // Pay rules (Staff → Payroll → Pay rules; attendance/pay.js). Times are the company's local time.
+  'pay.day_start': '07:45',
+  'pay.day_end': '18:30',
+  'pay.saturday_end': '17:00',
+  'pay.break_start': '13:00',
+  'pay.break_end': '13:45',
+  'pay.grace_until': '07:50', // clock in by then: the full day
+  'pay.late_until': '08:30', // by then: the full day less the penalty; after: the hours worked
+  'pay.late_penalty': 100, // KES
+  'pay.rounding_minutes': 10, // hours are rounded down to these blocks
 };
 
 const cache = new Map();

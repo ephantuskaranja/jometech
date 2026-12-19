@@ -338,4 +338,6 @@ test('from 17:00 the gate and reception are reminded of visitors still signed in
   if (reminderDue()) assert.match((await gate.get('/visitors')).text, banner);
   else assert.doesNotMatch((await gate.get('/visitors')).text, banner);
   assert.doesNotMatch((await supervisor.get('/visitors')).text, banner, 'supervisors only look: no reminder');
+  const manager = await loginAs(app, await makeUser(85, ['manager']));
+  assert.doesNotMatch((await manager.get('/visitors')).text, banner, 'managers and admins hold every permission but aren’t the gate');
 });

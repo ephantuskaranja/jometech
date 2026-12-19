@@ -23,8 +23,8 @@ before(async () => {
   supervisorA = await loginAs(app, await makeUser(64, ['supervisor'], { siteIds: [siteA.id] }));
   supervisorB = await loginAs(app, await makeUser(74, ['supervisor'], { siteIds: [siteB.id] }));
   managerId = (await db('users').where({ phone: '+254700000063' }).first('id')).id;
-  [leon] = await db('employees').insert({ number: 'EMP-T631', name: 'Test Crisscross Leon', site_id: siteB.id, daily_rate: 1000, created_by: managerId });
-  [homeOnly] = await db('employees').insert({ number: 'EMP-T632', name: 'Test Stays Home', site_id: siteA.id, daily_rate: 1000, created_by: managerId });
+  [leon] = await db('employees').insert({ number: 'EMP-T631', name: 'Test Crisscross Leon', site_id: siteB.id, hourly_rate: 100, created_by: managerId });
+  [homeOnly] = await db('employees').insert({ number: 'EMP-T632', name: 'Test Stays Home', site_id: siteA.id, hourly_rate: 100, created_by: managerId });
   await db('employee_clock_ids').insert([{ clock_id: 'T631', employee_id: leon }, { clock_id: 'T632', employee_id: homeOnly }]);
   const [deviceA] = await db('clock_devices').insert({ name: 'TEST-CROSS-A', site_id: siteA.id });
   const [deviceB] = await db('clock_devices').insert({ name: 'TEST-CROSS-B', site_id: siteB.id });
@@ -48,7 +48,7 @@ async function post(agent, url, fields = {}) {
 }
 const grid = (agent, site, day) => agent.get(`/attendance?site=${site.id}&day=${day}`).expect(200);
 const save = (agent, site, day, rows, action = 'save') => post(agent, '/attendance', {
-  site: site.id, day, action, row_employee: rows.map((r) => r[0]), row_status: rows.map((r) => r[1]), row_note: rows.map(() => ''),
+  site: site.id, day, action, row_employee: rows.map((r) => r[0]), row_status: rows.map((r) => r[1]), row_note: rows.map(() => ''), row_hours: rows.map((r) => r[2] ?? ''),
 });
 
 test('the day belongs to the site of the first punch; the other site sees it and can’t change it', async () => {
@@ -80,7 +80,8 @@ test('the site that worked him confirms; a saved day stays put; only one record 
 test('he is paid once, on his home site’s payroll, which waits for the other site', async () => {
   const others = days.filter((d) => d !== friday);
   // Leon's home site confirms its own six days: he works there the other five.
-  for (const day of others) await save(supervisorB, siteB, day, [[leon, 'present']], 'confirm');
+  // No punches on those days: the supervisor types the paid hours (a full day: 10, Saturday 8.5).
+  for (const day of others) await save(supervisorB, siteB, day, [[leon, 'present', day === days[5] ? '8.5' : '10']], 'confirm');
   await save(supervisorB, siteB, friday, [], 'confirm');
 
   // Take back Site A's Friday: Site B's payroll must wait for it.
@@ -96,7 +97,8 @@ test('he is paid once, on his home site’s payroll, which waits for the other s
   assert.ok(payrollB, 'prepared');
   const slip = await db('payslips').where({ payroll_id: payrollB.id, employee_id: leon }).first();
   assert.equal(Number(slip.days), 6, 'five at home and Friday at Site A');
-  assert.equal(Number(slip.net), 6000);
+  assert.equal(Number(slip.hours), 57, '4 × 10, Saturday 8.5, and Friday 07:30–17:05 from 07:45 less the break: 8.5');
+  assert.equal(Number(slip.net), 5700);
   assert.equal(JSON.parse(slip.days_detail)[friday].site, 'Test Site A');
   assert.match((await manager.get(`/payroll/${payrollB.id}`)).text, /Test Site A/, 'the slip says where');
 

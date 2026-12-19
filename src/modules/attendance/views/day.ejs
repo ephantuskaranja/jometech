@@ -14,8 +14,8 @@
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', 'Attendance'],
   heading: `Attendance · ${site.name}`,
-  sub: `Filled in from the clock-in machines: ${rules.fullDayHours} hours or more is a full day, ${rules.halfDayHours} a half day. Change what’s wrong, save, then confirm the day.`,
-  actions: [{ label: 'Import punches', href: '/attendance/import', icon: 'upload' }],
+  sub: `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save, then confirm the day.`,
+  actions: [...(canSetRules ? [{ label: 'Pay rules', href: '/payroll/rules', icon: 'sliders' }] : []), { label: 'Import punches', href: '/attendance/import', icon: 'upload' }],
 }) %>
 <%- include('partials/staff-tabs', { tab: 'attendance' }) %>
 
@@ -74,14 +74,15 @@
       <% } %>
       <div class="table-responsive">
         <table class="table jt-table mb-0 align-middle">
-          <thead><tr><th>Name</th><th class="text-nowrap d-none d-md-table-cell">In</th><th class="text-nowrap d-none d-md-table-cell">Out</th><th class="text-end d-none d-md-table-cell">Hours</th><th style="min-width: 9rem">Status</th><th class="d-none d-md-table-cell">Note</th></tr></thead>
+          <thead><tr><th>Name</th><th class="text-nowrap d-none d-md-table-cell">In</th><th class="text-nowrap d-none d-md-table-cell">Out</th><th class="text-end d-none d-md-table-cell">Worked</th><th style="min-width: 9rem">Status</th><th class="text-end" style="width: 6.5rem">Paid hours</th><th class="d-none d-md-table-cell">Note</th></tr></thead>
           <tbody>
             <% grid.rows.forEach((r) => { const s = r.summary; %>
               <tr>
                 <td><a href="/employees/<%= r.id %>"><%= r.name %></a>
                   <span class="jt-sub"><%= [r.trade, r.visiting ? 'from another site' : null].filter(Boolean).join(' · ') || r.number %></span>
                   <% if (s) { %><span class="jt-sub d-md-none font-monospace"><%= s.first_in %>–<%= s.last_out ?? '?' %><%= s.hours !== null ? ` · ${s.hours} h` : '' %></span><% } %>
-                  <% if (s?.flag) { %><span class="d-block mt-1"><%- include('partials/pill', { text: flags[s.flag], tone: 'warn' }) %></span><% } %></td>
+                  <% if (s?.flag) { %><span class="d-block mt-1"><%- include('partials/pill', { text: flags[s.flag], tone: 'warn' }) %></span><% } %>
+                  <% const late = arrival[r.pay.arrival]; if (late && !r.elsewhere) { %><span class="d-block mt-1"><%- include('partials/pill', { text: r.pay.arrival === 'late' && r.late_penalty ? `${late.label}: ${fmt.money(r.late_penalty)}/- less` : late.label, tone: late.tone }) %></span><% } %></td>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.first_in ?? '—' %></td>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.last_out ?? '—' %><% if (s && s.punches.length > 2) { %><span class="jt-sub text-nowrap" title="All punches"><%= s.punches.join(' · ') %></span><% } %></td>
                 <td class="text-end jt-num d-none d-md-table-cell"><%= s?.hours ?? '—' %></td>
@@ -98,10 +99,19 @@
                   <% } else { %>
                     <select class="form-select form-select-sm<%= !r.status ? ' is-invalid' : '' %>" name="row_status" data-employee="<%= r.id %>" aria-label="Status of <%= r.name %>">
                       <option value="">Not marked</option>
-                      <% Object.entries(statuses).forEach(([k, st]) => { %><option value="<%= k %>"<%= r.status === k ? ' selected' : '' %>><%= st.label %></option><% }) %>
+                      <%# Half day: from before pay by the hour; offered only on a day that already has it. %>
+                      <% Object.entries(statuses).filter(([k]) => k !== 'half' || r.status === 'half').forEach(([k, st]) => { %><option value="<%= k %>"<%= r.status === k ? ' selected' : '' %>><%= st.label %></option><% }) %>
                     </select>
                     <% if (!r.record && r.suggestion) { %><span class="jt-sub">From the punches</span><% } %>
                   <% } %>
+                  <% } %>
+                </td>
+                <td class="text-end">
+                  <% if (r.elsewhere) { %>—
+                  <% } else if (locked) { %><span class="jt-num"><%= r.paid_hours ?? '—' %></span><input type="hidden" name="row_hours" value="<%= r.paid_hours ?? '' %>">
+                  <% } else { %>
+                    <input class="form-control form-control-sm text-end<%= r.paid_hours === null && ['present', 'half'].includes(r.status) ? ' is-invalid' : '' %>" name="row_hours" value="<%= r.paid_hours ?? '' %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong.">
+                    <% if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
                   <% } %>
                 </td>
                 <td class="d-none d-md-table-cell">

@@ -176,10 +176,10 @@ test('items and their opening stock: plates per sq ft by sheet size, other items
   assert.match(second, /Import 0 rows/);
 });
 
-test('employees with clock IDs and daily rates; someone already on file is skipped; a clock ID belongs to one person', async () => {
+test('employees with clock IDs and hourly rates; someone already on file is skipped; a clock ID belongs to one person', async () => {
   const book = new ExcelJS.Workbook();
   const ws = book.addWorksheet('Employees');
-  ws.addRow(['Name *', 'Site *', 'Category', 'Trade', 'Phone', 'ID number', 'Clock IDs', 'Daily rate', 'Joined on', 'M-Pesa phone', 'Emergency contact', 'Emergency phone', 'Notes']);
+  ws.addRow(['Name *', 'Site *', 'Category', 'Trade', 'Phone', 'ID number', 'Clock IDs', 'Hourly rate', 'Joined on', 'M-Pesa phone', 'Emergency contact', 'Emergency phone', 'Notes']);
   ws.addRow(['Test Welder One', 'HQ', 'Permanent', 'Welder', '0700000971', '9900971', 'T971, T972', '1,500', '01/03/2025', '', 'Mary', '0700000979', '']);
   ws.addRow(['Test Welder Again', 'hq', '', '', '0700000971', '', '', '', '', '', '', '', '']);     // same phone as row 2
   ws.addRow(['Test Clock Clash', 'HQ', '', '', '0700000973', '', 'T972', '', '', '', '', '', '']);    // clock ID on row 2
@@ -199,11 +199,11 @@ test('employees with clock IDs and daily rates; someone already on file is skipp
 
   const welder = await db('employees').where({ phone: '+254700000971' }).first();
   assert.equal(welder.category, 'permanent');
-  assert.equal(Number(welder.daily_rate), 1500);
+  assert.equal(Number(welder.hourly_rate), 1500);
   assert.equal(welder.joined_on, '2025-03-01');
   assert.match(welder.number, /^EMP-/);
   assert.deepEqual((await db('employee_clock_ids').where({ employee_id: welder.id }).orderBy('clock_id').pluck('clock_id')), ['T971', 'T972']);
-  assert.equal(Number((await db('employees').where({ phone: '+254700000974' }).first()).daily_rate), 800);
+  assert.equal(Number((await db('employees').where({ phone: '+254700000974' }).first()).hourly_rate), 800);
 
   assert.match((await admin.get(`/admin/import/${await send()}`)).text, /Already in the app: Test Welder One/);
 });

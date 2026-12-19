@@ -1,4 +1,4 @@
-<%# Add or edit an employee. Required: name and site. The daily rate only for managers and admins. %>
+<%# Add or edit an employee. Required: name and site. The hourly rate only for managers and admins. %>
 <%- include('partials/page-header', {
   crumb: ['People', { label: 'Employees', href: '/employees' }, employee ? employee.number : 'New'],
   heading: employee ? `Edit ${employee.name}` : 'New employee',
@@ -24,7 +24,7 @@
           </div>
         </fieldset>
         <% if (canSeePay) { %>
-          <%- include('partials/field', { name: 'daily_rate', label: 'Daily rate (KES)', type: 'money', value: values.daily_rate, error: errors.daily_rate, hint: 'For payroll. Only managers and admins see it.' }) %>
+          <%- include('partials/field', { name: 'hourly_rate', label: 'Hourly rate (KES)', type: 'money', value: values.hourly_rate, error: errors.hourly_rate, hint: 'For payroll. Only managers and admins see it.' }) %>
         <% } %>
       </div>
       <datalist id="trades"><% trades.forEach((t) => { %><option value="<%= t %>"><% }) %></datalist>

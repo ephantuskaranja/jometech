@@ -39,7 +39,7 @@
   <% } else { %>
     <div class="table-responsive">
       <table class="table jt-table">
-        <thead><tr><th>Name</th><th>Trade</th><th class="d-none d-md-table-cell">Site</th><th>Clock ID</th><% if (canSeePay) { %><th class="text-end">Daily rate (KES)</th><% } %></tr></thead>
+        <thead><tr><th>Name</th><th>Trade</th><th class="d-none d-md-table-cell">Site</th><th>Clock ID</th><% if (canSeePay) { %><th class="text-end">Hourly rate (KES)</th><% } %></tr></thead>
         <tbody>
           <% list.forEach((e) => { %>
             <tr>
@@ -49,7 +49,7 @@
               <td><%= e.trade ?? '—' %></td>
               <td class="d-none d-md-table-cell"><%= e.site_name %></td>
               <td class="font-monospace"><%= e.clock_ids ?? '—' %></td>
-              <% if (canSeePay) { %><td class="text-end jt-num"><%= e.daily_rate === null ? '—' : fmt.money(e.daily_rate) %></td><% } %>
+              <% if (canSeePay) { %><td class="text-end jt-num"><%= e.hourly_rate === null ? '—' : fmt.money(e.hourly_rate) %></td><% } %>
             </tr>
           <% }) %>
         </tbody>

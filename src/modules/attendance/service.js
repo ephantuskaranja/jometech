@@ -3,6 +3,7 @@ import { audit } from '../../core/audit.js';
 import { httpError } from '../../core/validate.js';
 import { config } from '../../config.js';
 import { summarize } from './day.js';
+import { payForDay, payRules } from './pay.js';
 import { createEmployee } from '../employees/service.js';
 
 // Attendance: punches from the clock-in machines, and each day's attendance per site.
@@ -216,18 +217,26 @@ export async function dayGrid(siteId, day) {
   // Did the machines' data cover this day? Then no punch means absent; otherwise nothing is suggested.
   const covered = Boolean(await db('attendance_punches as p').join('clock_devices as d', 'd.id', 'p.device_id').where({ 'p.day': day, 'd.site_id': siteId }).first('p.id'));
   const rules = config.attendance;
+  const payRule = await payRules();
   const rows = people.map((e) => {
     const summary = summarize(punches.filter((p) => p.employee_id === e.id), rules);
     const record = saved.find((s) => s.employee_id === e.id) ?? null;
+    // Pay from the punches under today's rules; once saved, what was saved.
+    const pay = payForDay(day, summary?.first_in, summary?.last_out, payRule);
+    // Saved before pay by the hour (no paid hours): what payroll counts for it, a full or half day.
+    const before = record && record.paid_hours === null && WORKED.has(record.status) ? STATUSES[record.status].days * pay.full_hours : null;
+    const paidHours = record ? (record.paid_hours === null ? before : Number(record.paid_hours)) : pay.paid_hours;
+    const latePenalty = record ? Number(record.late_penalty) : pay.late_penalty;
     // Once saved it stays where it was saved; before that, the first punch decides, else their home site.
     const owner = record?.site_id ?? first.get(`${e.id}|${day}`) ?? e.site_id;
     const suggestion = summary ? summary.status : covered ? 'absent' : null;
     return {
       ...e, summary, record, suggestion, status: record?.status ?? suggestion ?? '', note: record?.note ?? '',
+      pay, paid_hours: paidHours, late_penalty: latePenalty,
       visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner),
     };
   });
-  return { rows, confirmation: confirmation ?? null, covered };
+  return { rows, confirmation: confirmation ?? null, covered, fullHours: payForDayFull(day, payRule) };
 }
 
 async function lockedCheck(trx, siteId, day) {
@@ -236,9 +245,14 @@ async function lockedCheck(trx, siteId, day) {
   }
 }
 
+/** Statuses that are paid by the hour (the rest are not paid). */
+export const WORKED = new Set(['present', 'half']);
+const payForDayFull = (day, rules) => payForDay(day, null, null, rules).full_hours;
+
 /**
  * Saves the day as the supervisor set it. Rows with no status are left unsaved.
- * @param {{ employee_id: number, status: string, note: string|null }[]} rows
+ * Paid hours: as the supervisor typed them, else from the punches; the late penalty always from the punches.
+ * @param {{ employee_id: number, status: string, note: string|null, paid_hours?: string }[]} rows
  */
 export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}) {
   return db.transaction(async (trx) => {
@@ -249,8 +263,16 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
     for (const r of rows) {
       const g = allowed.get(r.employee_id);
       if (!g || g.elsewhere || !STATUSES[r.status]) continue; // another site's day is never moved here
+      const worked = WORKED.has(r.status);
+      const typed = String(r.paid_hours ?? '').trim();
+      let paid = null;
+      if (worked && typed !== '') {
+        paid = Number(typed);
+        if (!(paid >= 0 && paid <= grid.fullHours)) throw httpError(422, `Paid hours for ${g.name}: from 0 to ${grid.fullHours}.`);
+        paid = Math.round(paid * 100) / 100;
+      } else if (worked) paid = g.pay.paid_hours;
       const values = {
-        status: r.status, note: r.note, site_id: siteId,
+        status: r.status, note: r.note, site_id: siteId, paid_hours: worked ? paid : null, late_penalty: worked ? g.pay.late_penalty : 0,
         first_in: g.summary?.first_in ?? null, last_out: g.summary?.last_out ?? null, hours: g.summary?.hours ?? null, updated_by: actor.user.id,
       };
       await trx('attendance_days').insert({ employee_id: r.employee_id, day, ...values }).onConflict(['employee_id', 'day']).merge(values);
@@ -260,6 +282,9 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
       const marked = new Set(await trx('attendance_days').where({ site_id: siteId, day }).pluck('employee_id'));
       const missing = grid.rows.filter((r) => !r.elsewhere && !marked.has(r.id));
       if (missing.length) throw httpError(422, `Mark everyone before confirming: ${missing.slice(0, 5).map((m) => m.name).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}.`);
+      const noHours = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id')
+        .where({ 'a.site_id': siteId, 'a.day': day }).whereIn('a.status', [...WORKED]).whereNull('a.paid_hours').pluck('e.name');
+      if (noHours.length) throw httpError(422, `Enter the paid hours before confirming (no clock-out): ${noHours.slice(0, 5).join(', ')}${noHours.length > 5 ? ` and ${noHours.length - 5} more` : ''}.`);
       await trx('attendance_confirmations').insert({ site_id: siteId, day, confirmed_by: actor.user.id });
     }
     await audit(trx, actor, { entity: 'attendance', id: siteId, action: confirm ? 'attendance_confirmed' : 'attendance_saved', summary: `${day}: ${saved} people${confirm ? ', confirmed' : ''}` });
@@ -293,5 +318,5 @@ export async function lastDayBefore(siteId, day) {
 export function recentFor(employeeId, days = 42) {
   return db('attendance_days as a').join('sites as s', 's.id', 'a.site_id')
     .where('a.employee_id', employeeId).where('a.day', '>=', db.raw('DATE_SUB(CURDATE(), INTERVAL ? DAY)', [days]))
-    .orderBy('a.day', 'desc').select('a.day', 'a.site_id', 'a.status', 'a.first_in', 'a.last_out', 'a.hours', 'a.note', 's.name as site_name');
+    .orderBy('a.day', 'desc').select('a.day', 'a.site_id', 'a.status', 'a.first_in', 'a.last_out', 'a.hours', 'a.paid_hours', 'a.late_penalty', 'a.note', 's.name as site_name');
 }

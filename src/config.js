@@ -49,9 +49,9 @@ export const config = {
   proformaFirstNumber: Number(process.env.PROFORMA_FIRST_NUMBER || 490),
   // The same for invoices, which have their own paper series (Final Invoice 104 …).
   invoiceFirstNumber: Number(process.env.INVOICE_FIRST_NUMBER || 105),
-  // Attendance from the clock-in machines: hours worked (lunch excluded) for a full and a half day.
+  // Attendance from the clock-in machines: a day with fewer hours worked than this is flagged as short.
+  // Pay itself follows the pay rules (Staff → Payroll → Pay rules; attendance/pay.js).
   attendance: {
-    fullDayHours: Number(process.env.FULL_DAY_HOURS || 7),
     halfDayHours: Number(process.env.HALF_DAY_HOURS || 3.5),
   },
   // Backups (System → Backups): files in storage/backups, made with MySQL's own tools.
