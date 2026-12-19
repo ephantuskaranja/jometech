@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import expressLayouts from 'express-ejs-layouts';
@@ -64,7 +65,24 @@ import { router as privacyRoutes, revealUrl } from './modules/privacy/routes.js'
 const root = path.resolve(import.meta.dirname, '..');
 
 /** Changes on every start (every deploy): the ?v= on CSS and JS links. */
-const assetVersion = Date.now().toString(36);
+const startVersion = Date.now().toString(36);
+
+/**
+ * On a developer's machine `npm run dev` restarts only for server code, so a change to public/css or public/js
+ * would keep the old ?v= and the browser its year-long copy. There the version is the newest change to those
+ * files instead (looked at once a second at most). On the server it stays the start time.
+ */
+let devVersion = { at: 0, v: startVersion };
+function assetVersion() {
+  if (config.isProd || Date.now() - devVersion.at < 1000) return devVersion.v;
+  let newest = 0;
+  for (const dir of ['css', 'js']) {
+    const folder = path.join(root, 'public', dir);
+    for (const f of fs.readdirSync(folder)) newest = Math.max(newest, fs.statSync(path.join(folder, f)).mtimeMs);
+  }
+  devVersion = { at: Date.now(), v: `${startVersion}-${Math.round(newest).toString(36)}` };
+  return devVersion.v;
+}
 
 export function createApp() {
   const app = express();
@@ -103,7 +121,7 @@ export function createApp() {
   app.use((req, res, next) => {
     Object.assign(res.locals, {
       appName: config.appName, title: config.appName, path: req.path,
-      isActive, purchasingTabsFor, stockTabsFor, reportTabsFor, staffTabsFor, SETTINGS_TABS, formatPhone, fmt, revealUrl, assetVersion, nav: [], user: null, site: null, siteLocked: false, flash: null, csrfToken: '',
+      isActive, purchasingTabsFor, stockTabsFor, reportTabsFor, staffTabsFor, SETTINGS_TABS, formatPhone, fmt, revealUrl, assetVersion: assetVersion(), nav: [], user: null, site: null, siteLocked: false, flash: null, csrfToken: '',
     });
     next();
   });
