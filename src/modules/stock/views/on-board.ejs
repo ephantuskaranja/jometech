@@ -1,0 +1,12 @@
+<%#
+  Stock riding on a vehicle's move (tester's request): what the guard checks, and the workshop sees, with the vehicle.
+  include('stock/views/on-board', { stock, link })   stock: transfers.stockOnMoves(); link: open the transfer (stores)
+%>
+<% const qtyOf = (l) => (l.size_key ? `${fmt.qty(l.quantity)} pcs, ${Number(l.length)} × ${Number(l.width)} ${l.size_unit}` : `${fmt.qty(l.quantity)} ${l.unit}`); %>
+<% stock.forEach((t) => { %>
+  <div class="small">
+    <i class="bi bi-box-seam"></i>
+    <% if (locals.link) { %><a class="font-monospace" href="/inventory/transfers/<%= t.id %>"><%= t.number %></a><% } else { %><span class="font-monospace"><%= t.number %></span><% } %>:
+    <%= t.lines.map((l) => `${l.item_name} ${qtyOf(l)}`).join('; ') %>
+  </div>
+<% }) %>

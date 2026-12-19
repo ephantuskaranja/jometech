@@ -11,6 +11,7 @@ import * as checkins from './service.js';
 import * as release from './release.js';
 import * as arrivals from './arrivals.js';
 import * as movements from '../movements/service.js';
+import { stockOnMoves } from '../stock/transfers.js';
 import { forCheckin, STATUSES as JOB_STATUSES } from '../jobs/service.js';
 import { afterCheckin, forCheckin as nextForCheckin } from '../../core/next-steps.js';
 import { fmt } from '../../core/format.js';
@@ -221,8 +222,8 @@ router.get('/check-in/:id', view, async (req, res) => {
     canAllow: req.user.can('invoices.manage'),
     daysIn: checkins.daysIn(checkin.checked_in_at, checkin.checked_out_at ?? new Date()),
     photos: photosFor(checkin, manages && checkin.status === 'in_workshop'),
-    // Moving between sites
-    move,
+    // Moving between sites, with any stock going with it (stock transfers)
+    move, moveStock: move ? await stockOnMoves([move.id]) : [], canSeeStock: req.user.can('inventory.manage') || req.user.can('inventory.approve'),
     sendTo: manages && atSite && checkin.status === 'in_workshop' && !move ? await movements.otherSites(checkin.site_id) : [],
     // Received only after the receiving gate logged it in, by an admin, manager or supervisor there.
     canReceive: Boolean(move?.gate_in_at) && manages && worksAt(req, move.to_site_id) && movements.canConfirmArrival(req.user),

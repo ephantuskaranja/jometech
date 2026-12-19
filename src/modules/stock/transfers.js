@@ -6,6 +6,7 @@ import { changeBalance } from './service.js';
 import { createAdjustment } from './adjustments.js';
 import { localDay } from '../../core/dates.js';
 import { addStop, removeStop } from '../trips/service.js';
+import { vehicleLabel } from '../../core/vehicle-format.js';
 
 // Stock transfers between sites (step 25c): sent → in transit → received.
 // Only the site balances move; the item's total and value stay the same (one average across all sites),
@@ -39,13 +40,70 @@ async function move(trx, { type, siteId, line, pieces, transferId, actor }) {
 const tripNote = (number) => `Stock transfer ${number}`;
 
 /**
+ * Customers' vehicles sent from this site that haven't left the gate yet: stock can go with one of them.
+ * @returns {Promise<{ id: number, number: string, to_site_id: number, to_site_name: string, driver_name: string, label: string }[]>}
+ */
+export async function vehiclesGoing(siteId) {
+  const rows = await db('vehicle_movements as m').join('vehicles as v', 'v.id', 'm.vehicle_id').join('customers as c', 'c.id', 'v.customer_id').join('sites as s', 's.id', 'm.to_site_id')
+    .where({ 'm.from_site_id': siteId, 'm.status': 'in_transit' }).whereNull('m.gate_out_at').orderBy('m.sent_at')
+    .select('m.id', 'm.number', 'm.to_site_id', 'm.driver_name', 's.name as to_site_name', 'v.reg_no', 'v.chassis_no', 'v.temp_tag', 'c.name as customer_name');
+  return rows.map((m) => ({ ...m, label: `${vehicleLabel(m)} (${m.customer_name}) to ${m.to_site_name}, driver ${m.driver_name}` }));
+}
+
+/** The stock riding on vehicle moves (in transit), with its lines: for the vehicle's page, the gate and the gate pass. */
+export async function stockOnMoves(movementIds) {
+  if (!movementIds.length) return [];
+  const rows = await db('stock_transfers').whereIn('movement_id', movementIds).where({ status: 'in_transit' }).orderBy('id').select('id', 'number', 'movement_id', 'to_site_id');
+  const lines = rows.length ? await db('stock_transfer_lines as l').join('items as i', 'i.id', 'l.item_id').whereIn('l.transfer_id', rows.map((r) => r.id)).orderBy('l.id')
+    .select('l.transfer_id', 'l.quantity', 'l.size_key', 'l.length', 'l.width', 'l.size_unit', 'i.name as item_name', 'i.unit') : [];
+  return rows.map((r) => ({ ...r, lines: lines.filter((l) => l.transfer_id === r.id) }));
+}
+
+/**
+ * The vehicle's move took a gate step, or was cancelled: the stock on it follows. Inside the move's transaction.
+ *   out     cleared out with the vehicle          in      logged in with the vehicle (with the guard's note)
+ *   cancel  the move is off: the stock waits at the gate on its own, for stores to send another way or cancel
+ * @returns {Promise<string[]>} the transfers' numbers
+ */
+export async function followMove(trx, move, step, actor, note = null) {
+  const q = trx('stock_transfers').where({ movement_id: move.id, status: 'in_transit' }).forUpdate();
+  if (step === 'out') q.whereNull('gate_out_at');
+  if (step === 'in') q.whereNotNull('gate_out_at').whereNull('gate_in_at');
+  const rows = await q.select('id', 'number');
+  for (const t of rows) {
+    if (step === 'out') {
+      await trx('stock_transfers').where({ id: t.id }).update({ gate_out_at: trx.fn.now(), gate_out_by: actor.user.id });
+      await audit(trx, actor, { entity: 'stock_transfer', id: t.id, action: 'gate_out', summary: `With the vehicle, ${move.number}` });
+    } else if (step === 'in') {
+      await trx('stock_transfers').where({ id: t.id }).update({ gate_in_at: trx.fn.now(), gate_in_by: actor.user.id, gate_in_note: note });
+      await audit(trx, actor, { entity: 'stock_transfer', id: t.id, action: 'gate_in', summary: `With the vehicle, ${move.number}${note ? `: ${note}` : ''}` });
+    } else {
+      await trx('stock_transfers').where({ id: t.id }).update({ movement_id: null, carried_by: null });
+      await audit(trx, actor, { entity: 'stock_transfer', id: t.id, action: 'unlinked', summary: `${move.number} was cancelled, so this stock is still waiting at the gate. Send it another way, or cancel it.` });
+    }
+  }
+  return rows.map((t) => t.number);
+}
+
+/**
  * Sends stock to another site. `lines`: { balance_id, quantity } from what is in stock here.
- * `vehicle` { id, driver }: it goes in one of our vehicles, and the trip is recorded (Vehicles → Trips);
- * otherwise `carriedBy` says who takes it.
+ * `vehicle` { id, driver }: it goes in one of our vehicles, and the trip is recorded (Vehicles → Trips).
+ * `movementId`: it goes with a customer's vehicle sent to that site, through the gates with it.
+ * Otherwise `carriedBy` says who takes it.
  * @returns {Promise<{ id: number, number: string, trip: { id: number, number: string, created: boolean } | null }>}
  */
-export async function sendTransfer({ fromSiteId, toSiteId, carriedBy, vehicle = null, note, lines }, actor) {
+export async function sendTransfer({ fromSiteId, toSiteId, carriedBy, vehicle = null, movementId = null, note, lines }, actor) {
   return db.transaction(async (trx) => {
+    let ride = null;
+    if (movementId) {
+      ride = await trx('vehicle_movements as m').join('vehicles as v', 'v.id', 'm.vehicle_id').where('m.id', movementId).forUpdate()
+        .first('m.id', 'm.number', 'm.status', 'm.from_site_id', 'm.to_site_id', 'm.gate_out_at', 'm.driver_name', 'v.reg_no', 'v.chassis_no', 'v.temp_tag');
+      if (!ride || ride.status !== 'in_transit' || ride.from_site_id !== fromSiteId || ride.gate_out_at) {
+        throw Object.assign(httpError(422, 'That vehicle has already left, or isn’t going from here. Choose another way.'), { field: 'movement_id' });
+      }
+      toSiteId = ride.to_site_id; // it goes where the vehicle goes
+      carriedBy = `With ${vehicleLabel(ride)}, driver ${ride.driver_name} (${ride.number})`.slice(0, 100);
+    }
     const to = await trx('sites').where({ id: toSiteId, is_active: true }).first('id', 'name');
     if (!to || to.id === fromSiteId) throw Object.assign(httpError(422, 'Choose the site it is going to'), { field: 'to_site_id' });
     let ours = null;
@@ -55,7 +113,7 @@ export async function sendTransfer({ fromSiteId, toSiteId, carriedBy, vehicle = 
       carriedBy = `${ours.name} ${ours.reg_no}, ${vehicle.driver}`.slice(0, 100);
     }
     const number = await nextNumber(trx, 'transfer');
-    const [id] = await trx('stock_transfers').insert({ number, from_site_id: fromSiteId, to_site_id: toSiteId, carried_by: carriedBy, note, sent_by: actor.user.id });
+    const [id] = await trx('stock_transfers').insert({ number, from_site_id: fromSiteId, to_site_id: toSiteId, carried_by: carriedBy, note, sent_by: actor.user.id, movement_id: ride?.id ?? null });
     for (const row of [...lines].sort((a, b) => a.balance_id - b.balance_id)) {
       const balance = await trx('stock_balances as b').join('items as i', 'i.id', 'b.item_id')
         .where('b.id', row.balance_id).forUpdate().first('b.*', 'i.name');
@@ -138,11 +196,19 @@ export async function cancelTransfer(id, reason, actor) {
 
 // ---------- the gates ----------
 
+/** A transfer riding on a vehicle's move takes the gate steps with the vehicle, not on its own. */
+async function refuseIfWithVehicle(trx, t) {
+  if (!t.movement_id) return;
+  const move = await trx('vehicle_movements').where({ id: t.movement_id, status: 'in_transit' }).first('number');
+  if (move) throw httpError(409, `${t.number} goes with the vehicle on ${move.number}: the gate clears them out and logs them in together.`);
+}
+
 /** The sending site's gate lets the truck out. */
 export async function gateOut(id, siteId, actor) {
   return db.transaction(async (trx) => {
     const t = await inTransit(trx, id);
     if (t.from_site_id !== siteId) throw httpError(403, `${t.number} leaves from another site’s gate.`);
+    await refuseIfWithVehicle(trx, t);
     if (t.gate_out_at) throw httpError(409, `${t.number} has already left the gate.`);
     await trx('stock_transfers').where({ id }).update({ gate_out_at: trx.fn.now(), gate_out_by: actor.user.id });
     await audit(trx, actor, { entity: 'stock_transfer', id, action: 'gate_out', summary: t.carried_by ? `Carried by ${t.carried_by}` : null });
@@ -155,6 +221,7 @@ export async function gateIn(id, siteId, note, actor) {
   return db.transaction(async (trx) => {
     const t = await inTransit(trx, id);
     if (t.to_site_id !== siteId) throw httpError(403, `${t.number} is going to another site.`);
+    await refuseIfWithVehicle(trx, t);
     if (!t.gate_out_at) throw httpError(409, `${t.number} hasn’t left the other site’s gate yet.`);
     if (t.gate_in_at) throw httpError(409, `${t.number} is already logged in.`);
     await trx('stock_transfers').where({ id }).update({ gate_in_at: trx.fn.now(), gate_in_by: actor.user.id, gate_in_note: note });
@@ -181,7 +248,10 @@ export const STAGES = {
 /** The gate's list at a site: transfers to let out, and transfers on their way in. With their lines. */
 export async function atGate(siteId) {
   const rows = await db('stock_transfers as t').join('sites as f', 'f.id', 't.from_site_id').join('sites as d', 'd.id', 't.to_site_id').leftJoin('users as u', 'u.id', 't.sent_by')
+    .leftJoin('vehicle_movements as vm', 'vm.id', 't.movement_id')
     .where('t.status', 'in_transit')
+    // Stock riding on a vehicle's move is shown, and cleared, with that vehicle (checkins/views/gate.ejs).
+    .where((w) => w.whereNull('vm.id').orWhereNot('vm.status', 'in_transit'))
     .where((w) => w.where((a) => a.where('t.from_site_id', siteId).whereNull('t.gate_out_at'))
       .orWhere((b) => b.where('t.to_site_id', siteId).whereNotNull('t.gate_out_at').whereNull('t.gate_in_at')))
     .orderBy('t.id')
@@ -197,9 +267,10 @@ export async function getTransfer(id) {
   const t = await db('stock_transfers as t').join('sites as f', 'f.id', 't.from_site_id').join('sites as d', 'd.id', 't.to_site_id')
     .leftJoin('users as s', 's.id', 't.sent_by').leftJoin('users as r', 'r.id', 't.received_by').leftJoin('stock_adjustments as a', 'a.id', 't.adjustment_id')
     .leftJoin('users as go', 'go.id', 't.gate_out_by').leftJoin('users as gi', 'gi.id', 't.gate_in_by').leftJoin('trips as tr', 'tr.id', 't.trip_id')
+    .leftJoin('vehicle_movements as vm', 'vm.id', 't.movement_id')
     .where('t.id', id)
     .first('t.*', 'f.name as from_name', 'd.name as to_name', 's.name as sent_name', 'r.name as received_name', 'a.number as adjustment_number', 'a.status as adjustment_status',
-      'go.name as gate_out_name', 'gi.name as gate_in_name', 'tr.number as trip_number');
+      'go.name as gate_out_name', 'gi.name as gate_in_name', 'tr.number as trip_number', 'vm.number as movement_number', 'vm.checkin_id as movement_checkin_id', 'vm.status as movement_status');
   if (!t) return null;
   t.lines = await db('stock_transfer_lines as l').join('items as i', 'i.id', 'l.item_id').where('l.transfer_id', id).orderBy('l.id')
     .select('l.*', 'i.name as item_name', 'i.unit', 'i.priced_by');

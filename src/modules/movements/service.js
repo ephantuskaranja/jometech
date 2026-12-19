@@ -4,6 +4,7 @@ import { nextNumber } from '../../core/numbering.js';
 import { vehicleLabel } from '../../core/vehicle-format.js';
 import { httpError } from '../../core/validate.js';
 import { followVehicle } from '../jobs/service.js';
+import { followMove, stockOnMoves } from '../stock/transfers.js';
 
 // A vehicle in the workshop moving between sites (HQ ⇄ Site B):
 //
@@ -117,7 +118,8 @@ export async function cancelMovement(movementId, actor) {
     if (move.gate_out_at) throw httpError(409, `${move.number} has already left the gate, so it can’t be cancelled. The other site receives it.`);
     await trx('vehicle_movements').where({ id: move.id }).update({ status: 'cancelled' });
     await audit(trx, actor, { entity: 'checkin', id: move.checkin_id, action: 'move_cancelled', summary: `Move cancelled (${move.number})` });
-    return move;
+    // Stock that was to go with it stays in transit, waiting at the gate on its own.
+    return { ...move, leftStock: await followMove(trx, move, 'cancel', actor) };
   });
 }
 
@@ -170,6 +172,8 @@ export async function atGate(siteId) {
       .orWhere((b) => b.where('m.to_site_id', siteId).whereNotNull('m.gate_out_at').whereNull('m.gate_in_at')))
     .orderBy('m.sent_at')
     .select(...listColumns, 'm.driver_phone', 'm.people', 'm.gate_out_at', 'm.gate_in_at', 'm.notes', 'vehicles.colour', 'c.name as customer_name');
+  const stock = await stockOnMoves(rows.map((m) => m.id));
+  rows.forEach((m) => { m.stock = stock.filter((t) => t.movement_id === m.id); });
   return { leaving: rows.filter((m) => m.from_site_id === siteId && !m.gate_out_at), arriving: rows.filter((m) => m.to_site_id === siteId && m.gate_out_at) };
 }
 
@@ -182,7 +186,7 @@ export async function gateOut(movementId, actor) {
     if (move.gate_out_at) throw httpError(409, `${move.number} was already cleared out.`);
     await trx('vehicle_movements').where({ id: move.id }).update({ gate_out_at: trx.fn.now(), gate_out_by: actor.user.id });
     await audit(trx, actor, { entity: 'checkin', id: move.checkin_id, action: 'move_gate_out', summary: `Left the gate for ${move.to_site_name} (${move.number})` });
-    return move;
+    return { ...move, stock: await followMove(trx, move, 'out', actor) }; // the stock on board leaves with it
   });
 }
 
@@ -196,7 +200,7 @@ export async function gateIn(movementId, note, actor) {
     if (move.gate_in_at) throw httpError(409, `${move.number} was already logged in.`);
     await trx('vehicle_movements').where({ id: move.id }).update({ gate_in_at: trx.fn.now(), gate_in_by: actor.user.id, gate_in_note: note });
     await audit(trx, actor, { entity: 'checkin', id: move.checkin_id, action: 'move_gate_in', summary: `Arrived at the ${move.to_site_name} gate (${move.number})${note ? `: ${note}` : ''}` });
-    return move;
+    return { ...move, stock: await followMove(trx, move, 'in', actor, note) }; // and so has the stock on board: stores there receive it
   });
 }
 

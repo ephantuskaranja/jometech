@@ -61,6 +61,13 @@
       <tr>
         <td colspan="4"><span class="label">Reason:</span> <%= move.notes ?? 'Work continues at the other site' %></td>
       </tr>
+      <% if (stock.length) { %>
+      <tr>
+        <td colspan="4"><span class="label">Stock on board:</span>
+          <% stock.forEach((t) => { %><div><span class="mono"><%= t.number %></span>: <%= t.lines.map((l) => `${l.item_name} ${l.size_key ? `${fmt.qty(l.quantity)} pcs, ${Number(l.length)} × ${Number(l.width)} ${l.size_unit}` : `${fmt.qty(l.quantity)} ${l.unit}`}`).join('; ') %></div><% }) %>
+        </td>
+      </tr>
+      <% } %>
       <tr>
         <td colspan="2"><span class="label">From:</span> <%= move.from_site_name %></td>
         <td colspan="2"><span class="label">To:</span> <%= move.to_site_name %></td>

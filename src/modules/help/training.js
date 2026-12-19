@@ -67,7 +67,8 @@ export const SHEETS = {
       { title: 'Stock or materials pass the gate', where: 'Goods received → At the gate', steps: [
         'Find the load on the list and count it.',
         'Going to the other site: **Let out**. Coming in: **Log arrival**.',
-        'Materials going out for a job: **Let out**.'] },
+        'Materials going out for a job: **Let out**.',
+        'Stock on board a vehicle going to the other site passes with the vehicle.'] },
     ],
     remember: ['Not under Released to customers? It has not been released. Keep it in and call the supervisor.', 'Choose the right site when you log in.'],
   },

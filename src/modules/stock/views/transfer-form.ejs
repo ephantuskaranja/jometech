@@ -11,14 +11,26 @@
   <%# How it travels (tester's request): in one of our vehicles, which records the trip under Vehicles → Trips, or some other way. %>
   <% const carried = include('partials/field', { name: 'carried_by', label: 'Carried by', value: values.carried_by, error: errors.carried_by, placeholder: 'e.g. a hired truck, or whoever takes it', hint: 'Optional.', attrs: 'maxlength="100"' }); %>
   <section class="card mb-4">
-    <div class="card-body d-grid gap-3" x-data="{ travel: <%= JSON.stringify(values.travel) %> }">
+    <%# With a vehicle being sent: it goes where that vehicle goes, so Going to follows the vehicle chosen. %>
+    <div class="card-body d-grid gap-3" x-data="{ travel: <%= JSON.stringify(values.travel) %>, goes: <%= JSON.stringify(Object.fromEntries(going.map((m) => [m.id, String(m.to_site_id)]))) %> }">
+      <div x-show="travel !== 'vehicle'">
       <%- include('partials/field', { name: 'to_site_id', label: 'Going to', type: 'select', value: values.to_site_id, error: errors.to_site_id, required: true,
             blank: sites.length ? 'Choose the site' : 'There is no other site', options: sites.map((s) => ({ value: s.id, label: s.name })) }) %>
-      <% if (vehicles.length) { %>
-        <%- include('partials/choices', { name: 'travel', label: 'How is it going?', required: true, columns: 2, model: 'travel', value: values.travel, error: errors.travel,
-              options: [
-                { value: 'ours', label: 'Our vehicle', hint: vehicles.length === 1 ? `The ${vehicles[0].name.toLowerCase()}. Its trip is recorded for you.` : 'Its trip is recorded for you.' },
-                { value: 'other', label: 'Another way', hint: 'A hired truck, a lift, someone carrying it' }] }) %>
+      </div>
+      <% if (vehicles.length || going.length) { %>
+        <% const ways = [
+             vehicles.length && { value: 'ours', label: 'Our vehicle', hint: vehicles.length === 1 ? `The ${vehicles[0].name.toLowerCase()}. Its trip is recorded for you.` : 'Its trip is recorded for you.' },
+             going.length && { value: 'vehicle', label: 'With a vehicle being sent', hint: going.length === 1 ? `${going[0].label.split(' (')[0]} to ${going[0].to_site_name}. Through the gates with it.` : 'A customer’s vehicle going to the other site. Through the gates with it.' },
+             { value: 'other', label: 'Another way', hint: 'A hired truck, a lift, someone carrying it' }].filter(Boolean); %>
+        <%- include('partials/choices', { name: 'travel', label: 'How is it going?', required: true, columns: ways.length, model: 'travel', value: values.travel, error: errors.travel, options: ways }) %>
+        <% if (going.length) { %>
+          <div x-show="travel === 'vehicle'" x-cloak>
+            <%- include('partials/field', { name: 'movement_id', label: 'Going with', type: 'select', value: values.movement_id || (going.length === 1 ? String(going[0].id) : ''), error: errors.movement_id, required: true,
+                  blank: going.length === 1 ? undefined : 'Choose the vehicle', options: going.map((m) => ({ value: String(m.id), label: m.label })),
+                  hint: 'Its gate pass lists this stock. The guard clears them out, and logs them in, together.',
+                  attrs: `@change="if (goes[$el.value]) document.getElementById('f-to_site_id').value = goes[$el.value]"` }) %>
+          </div>
+        <% } %>
         <div class="jt-fields" x-show="travel === 'ours'" x-cloak>
           <%- include('partials/field', { name: 'company_vehicle_id', label: 'Vehicle', type: 'select', value: values.company_vehicle_id, error: errors.company_vehicle_id, required: true,
                 blank: 'Choose the vehicle', options: vehicles.map((v) => ({ value: String(v.id), label: `${v.name} · ${v.reg_no}` })) }) %>

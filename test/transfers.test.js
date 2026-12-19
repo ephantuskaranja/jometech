@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { db } from '../src/core/db.js';
-import { makeUser, loginAs, csrfFrom, cleanup } from './helpers.js';
+import { makeUser, loginAs, csrfFrom, cleanup, checkedInVehicle } from './helpers.js';
 
 const app = createApp();
 let hqStore, bStore, manager, hqGate, bGate, hq, siteB, plate, bolt;
@@ -33,6 +33,14 @@ after(async () => {
   await db('stock_transfers').whereIn('trip_id', tripIds).update({ trip_id: null });
   await db('trips').whereIn('id', tripIds).delete();
   await db('company_vehicles').whereIn('id', vehicleIds).delete();
+  // The customer's vehicles sent to Site B (their check-ins take the moves with them).
+  const customerIds = await db('customers').where({ number: 'CUS-T871' }).pluck('id');
+  const checkinIds = await db('checkins').whereIn('customer_id', customerIds).pluck('id');
+  await db('stock_transfers').whereIn('movement_id', db('vehicle_movements').whereIn('checkin_id', checkinIds).select('id')).update({ movement_id: null });
+  await db('audit_log').where({ entity: 'checkin' }).whereIn('entity_id', checkinIds).delete();
+  await db('checkins').whereIn('id', checkinIds).delete();
+  await db('vehicles').whereIn('customer_id', customerIds).delete();
+  await db('customers').whereIn('id', customerIds).delete();
   const itemIds = await db('items').where('name', 'like', 'Test Trf %').pluck('id');
   const trfIds = await db('stock_transfer_lines').whereIn('item_id', itemIds).distinct().pluck('transfer_id');
   const adjIds = await db('stock_adjustment_lines').whereIn('item_id', itemIds).distinct().pluck('adjustment_id');
@@ -207,6 +215,61 @@ test('sent in our vehicle: the trip is recorded; a second load joins it; cancell
   await post(hqStore, `/inventory/transfers/${second.id}/cancel`, { reason: 'Test: not going today' });
   assert.equal(await db('trips').where({ id: trip.id }).first(), undefined, 'a trip with nothing left on it goes');
   assert.equal(await balance(hq, bolt.id), 2, 'both loads are back in stock');
+});
+
+test('stock going with a customer’s vehicle sent to the other site: through both gates with it', async () => {
+  const [customerId] = await db('customers').insert({ number: 'CUS-T871', name: 'Test Trf Haulier', phone: '+254700000871', category: 'individual' });
+  const sendVehicle = async (reg) => {
+    const checkinId = (await db('checkins').where({ vehicle_id: await checkedInVehicle(customerId, reg) }).first('id')).id;
+    const res = await post(manager, `/check-in/${checkinId}/send`, { to_site_id: siteB.id, driver_name: 'Test Trf Mover', people: '1' });
+    assert.equal(res.status, 302, res.text);
+    return db('vehicle_movements').where({ checkin_id: checkinId }).first();
+  };
+  const move = await sendVehicle('KTR 801T');
+
+  const form = (await hqStore.get('/inventory/transfers/new')).text;
+  assert.match(form, /With a vehicle being sent/);
+  assert.match(form, /KTR 801T \(Test Trf Haulier\) to Site B, driver Test Trf Mover/);
+  assert.match((await send(hqStore, siteB, [[bolt.id, '', 1]], { travel: 'vehicle', movement_id: '' })).text, /Choose the vehicle it is going with/);
+
+  // It goes where the vehicle goes, whatever Going to says.
+  const res = await send(hqStore, hq, [[bolt.id, '', 1]], { travel: 'vehicle', movement_id: move.id, carried_by: 'ignored' });
+  assert.equal(res.status, 302, res.text);
+  const t = await latest();
+  assert.equal(t.movement_id, move.id);
+  assert.equal(t.to_site_id, siteB.id);
+  assert.equal(t.carried_by, `With KTR 801T, driver Test Trf Mover (${move.number})`);
+
+  // The guard sees it with the vehicle, not on its own; its own gate step is refused.
+  assert.match((await hqGate.get('/check-in/gate')).text, new RegExp(`Stock on board[\\s\\S]*${t.number}`));
+  assert.doesNotMatch((await hqGate.get('/goods-received/gate')).text, new RegExp(t.number));
+  await post(hqGate, `/gate/transfers/${t.id}/out`);
+  assert.equal((await db('stock_transfers').where({ id: t.id }).first()).gate_out_at, null);
+  assert.match((await manager.get(`/movements/${move.id}/print`)).text, new RegExp(`Stock on board[\\s\\S]*${t.number}`), 'on the gate pass');
+  assert.match((await manager.get(`/check-in/${move.checkin_id}`)).text, /Stock going with it/);
+
+  // One tap for both, out at HQ and in at Site B; then Site B's stores receive it.
+  await post(hqGate, `/movements/${move.id}/gate-out`);
+  assert.ok((await db('stock_transfers').where({ id: t.id }).first()).gate_out_at, 'left with the vehicle');
+  await post(bGate, `/movements/${move.id}/gate-in`, { gate_in_note: 'Test: all there' });
+  const arrived = await db('stock_transfers').where({ id: t.id }).first();
+  assert.ok(arrived.gate_in_at, 'logged in with the vehicle');
+  assert.equal(arrived.gate_in_note, 'Test: all there');
+  const line = (await linesOf(t.id))[0];
+  await post(bStore, `/inventory/transfers/${t.id}/receive`, { [`received_${line.id}`]: '1' });
+  assert.equal((await db('stock_transfers').where({ id: t.id }).first()).status, 'received');
+
+  // The vehicle's move is cancelled before it leaves: the stock waits at the gate on its own, and says why.
+  const other = await sendVehicle('KTR 802T');
+  await send(hqStore, siteB, [[bolt.id, '', 1]], { travel: 'vehicle', movement_id: other.id });
+  const left = await latest();
+  const cancelled = await post(manager, `/movements/${other.id}/cancel`);
+  assert.equal(cancelled.status, 302);
+  const after = await db('stock_transfers').where({ id: left.id }).first();
+  assert.deepEqual([after.movement_id, after.carried_by, after.status], [null, null, 'in_transit']);
+  assert.match((await hqGate.get('/goods-received/gate')).text, new RegExp(left.number), 'back on the gate’s own list');
+  assert.match((await hqStore.get(`/inventory/transfers/${left.id}`)).text, /the vehicle it was going with stayed behind/);
+  await post(hqStore, `/inventory/transfers/${left.id}/cancel`, { reason: 'Test: vehicle stayed' });
 });
 
 test('gate staff see the goods page; stores don’t act at the gate', async () => {

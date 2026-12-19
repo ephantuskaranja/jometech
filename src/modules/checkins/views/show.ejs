@@ -136,6 +136,7 @@
                 Driver: <%= move.driver_name %><%= move.driver_phone ? `, ${fmt.phone(move.driver_phone)}` : '' %><%= move.people > 1 ? ` (${move.people} people in the vehicle)` : '' %><%= move.odometer_out != null ? `. Odometer ${fmt.qty(move.odometer_out)} km` : '' %>.
               </div>
               <% if (move.notes) { %><div class="small mt-1"><%= move.notes %></div><% } %>
+              <% if (locals.moveStock?.length) { %><div class="mt-2"><div class="small fw-semibold">Stock going with it</div><%- include('stock/views/on-board', { stock: moveStock, link: canSeeStock }) %></div><% } %>
               <%# The steps: sent → cleared out → logged in at the other gate → received. %>
               <ol class="jt-move-steps small mt-2 mb-0">
                 <li class="is-done">Sent<%= move.sent_by_name ? ` by ${move.sent_by_name}` : '' %></li>

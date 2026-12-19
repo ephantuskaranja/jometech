@@ -7,6 +7,7 @@ import { config } from '../../config.js';
 import { staffSignatures } from '../../core/staff-signatures.js';
 import { getCheckin, listCheckins } from '../checkins/service.js';
 import * as movements from './service.js';
+import { stockOnMoves } from '../stock/transfers.js';
 
 // Sending a checked-in vehicle to another site, and receiving it there. The forms live on the
 // check-in page (checkins/views/show.ejs); the gate's two steps on Gate → Vehicles at the gate
@@ -94,8 +95,9 @@ router.post('/movements/:id/cancel', manage, async (req, res) => {
   const move = await movements.getMovement(Number(req.params.id));
   if (!move) throw httpError(404, 'That movement doesn’t exist.');
   if (!worksAt(req, move.from_site_id)) throw httpError(403, 'Only staff at the sending site can cancel the move.');
-  await movements.cancelMovement(move.id, req);
-  req.session.flash = { type: 'warning', text: `Move ${move.number} cancelled. The vehicle stays where it was.` };
+  const { leftStock } = await movements.cancelMovement(move.id, req);
+  const left = leftStock.length ? ` ${leftStock.join(', ')} was to go with it: tell stores. That stock is still waiting at the gate to be sent another way, or cancelled.` : '';
+  req.session.flash = { type: 'warning', text: `Move ${move.number} cancelled. The vehicle stays where it was.${left}` };
   res.redirect(`/check-in/${move.checkin_id}`);
 });
 
@@ -116,6 +118,7 @@ router.get('/movements/:id/print', manageOrGate, async (req, res) => {
     title: `${move.number} vehicle gate pass`,
     move, company: config.company, printedAt: new Date(),
     vehicle: vehicleLabel(move),
+    stock: await stockOnMoves([move.id]), // stock going with it (still in transit)
     signs: await staffSignatures({ approved: move.sent_by }),
   });
 });
@@ -131,7 +134,8 @@ router.post('/movements/:id/gate-out', gate, async (req, res) => {
   if (!worksAt(req, move.from_site_id)) throw httpError(403, 'Only the gate at the sending site clears it out.');
   try {
     const m = await movements.gateOut(move.id, req);
-    req.session.flash = { type: 'success', text: `${m.number} cleared out for ${m.to_site_name}. Their gate logs it in when it arrives.` };
+    const withStock = m.stock.length ? ` The stock on board (${m.stock.join(', ')}) left with it.` : '';
+    req.session.flash = { type: 'success', text: `${m.number} cleared out for ${m.to_site_name}. Their gate logs it in when it arrives.${withStock}` };
   } catch (err) {
     if (err.status !== 409) throw err;
     req.session.flash = { type: 'warning', text: err.message };
@@ -145,7 +149,8 @@ router.post('/movements/:id/gate-in', gate, async (req, res) => {
   if (!worksAt(req, move.to_site_id)) throw httpError(403, 'Only the gate at the receiving site logs it in.');
   try {
     const m = await movements.gateIn(move.id, text(req.body.gate_in_note, 255), req);
-    req.session.flash = { type: 'success', text: `${m.number} logged in at the gate. An admin, manager or supervisor confirms it is received.` };
+    const withStock = m.stock.length ? ` The stock on board (${m.stock.join(', ')}) is logged in too: stores receive it.` : '';
+    req.session.flash = { type: 'success', text: `${m.number} logged in at the gate. An admin, manager or supervisor confirms it is received.${withStock}` };
   } catch (err) {
     if (err.status !== 409) throw err;
     req.session.flash = { type: 'warning', text: err.message };
