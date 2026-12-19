@@ -80,7 +80,7 @@ function assetVersion() {
     const folder = path.join(root, 'public', dir);
     for (const f of fs.readdirSync(folder)) newest = Math.max(newest, fs.statSync(path.join(folder, f)).mtimeMs);
   }
-  devVersion = { at: Date.now(), v: `${startVersion}-${Math.round(newest).toString(36)}` };
+  devVersion = { at: Date.now(), v: `${startVersion}${Math.round(newest).toString(36)}` };
   return devVersion.v;
 }
 
