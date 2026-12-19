@@ -72,11 +72,11 @@ export async function issuePass(visitor, input, actor) {
 }
 
 /** Inside the clear out: the visitor's open pass, if any, now shows they have left. */
-export async function markLeft(trx, visitorId, actor) {
+export async function markLeft(trx, visitorId, actor, summary = 'Cleared out at the gate: on the way') {
   const pass = await trx('visitor_passes').where({ visitor_id: visitorId, status: 'open' }).whereNull('left_at').first('id', 'number');
   if (!pass) return null;
-  await trx('visitor_passes').where({ id: pass.id }).update({ left_at: trx.fn.now(), left_by: actor.user.id });
-  await audit(trx, actor, { entity: 'visitor_pass', id: pass.id, action: 'left', summary: 'Cleared out at the gate: on the way' });
+  await trx('visitor_passes').where({ id: pass.id }).update({ left_at: trx.fn.now(), left_by: actor.user?.id ?? null });
+  await audit(trx, actor, { entity: 'visitor_pass', id: pass.id, action: 'left', summary });
   return pass;
 }
 

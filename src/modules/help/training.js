@@ -51,7 +51,7 @@ export const SHEETS = {
         'Tap **Sign a visitor in**. Booked ahead? Pick them from **Expected today**.',
         'Type the name, phone, who they are seeing and why.',
         'Send them to reception, who tap **Receive**.',
-        'When they leave, tap **Clear out**.'] },
+        'When they leave, tap **Clear out**. From 17:00 a yellow bar counts who is still signed in.'] },
       { title: 'A customer’s vehicle arrives', where: 'Vehicles → At the gate', steps: [
         'Tap **Log a vehicle in**.',
         'Type the reg or chassis, the driver, their phone and why it came.',
@@ -70,7 +70,7 @@ export const SHEETS = {
         'Materials going out for a job: **Let out**.',
         'Stock on board a vehicle going to the other site passes with the vehicle.'] },
     ],
-    remember: ['Not under Released to customers? It has not been released. Keep it in and call the supervisor.', 'Choose the right site when you log in.'],
+    remember: ['Not under Released to customers? It has not been released. Keep it in and call the supervisor.', 'Visitors still signed in at midnight are cleared automatically and flagged for the morning check.', 'Choose the right site when you log in.'],
   },
   reception: {
     purpose: 'You confirm that each visitor arrived, and tell the gate who is coming.',
@@ -90,7 +90,7 @@ export const SHEETS = {
         'Save. Use **Print pass** if they should carry one.',
         'The other site’s gate taps **Sign in**.'] },
     ],
-    remember: ['Tap Receive only when the person is in front of you.', 'Choose the right site when you log in.'],
+    remember: ['Tap Receive only when the person is in front of you.', 'From 17:00 a yellow bar counts visitors still signed in. Anyone left at midnight is cleared automatically and flagged.', 'Choose the right site when you log in.'],
   },
   sales: {
     purpose: 'You take a customer from the first call to an accepted price and a job.',

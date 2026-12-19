@@ -12,6 +12,14 @@
       <%- include('partials/topbar') %>
       <main class="jt-content" id="main">
         <%- include('partials/flash') %>
+        <% if (locals.visitorsStillIn) { %>
+          <%# From 17:00, gate and reception: visitors not cleared out are cleared automatically at midnight and flagged. %>
+          <div class="alert alert-warning d-flex align-items-center gap-2 flex-wrap" role="status" data-visitors-still-in>
+            <i class="bi bi-person-exclamation fs-5"></i>
+            <div class="me-auto"><strong><%= visitorsStillIn %> visitor<%= visitorsStillIn === 1 ? '' : 's' %> still signed in.</strong> Clear out everyone who has left: anyone still signed in at midnight is cleared automatically and flagged.</div>
+            <a class="btn btn-sm btn-outline-secondary" href="/visitors">See who</a>
+          </div>
+        <% } %>
         <%# "Install Jome-Tech on this phone": shown by public/js/app.js when the browser offers it, until installed or closed. %>
         <div class="alert alert-info jt-install d-flex align-items-center gap-2" role="status" hidden data-install-banner>
           <img src="/img/brand/icon-192.png" alt="" width="36" height="36">

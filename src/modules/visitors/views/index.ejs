@@ -108,7 +108,7 @@
                 <% } else if (v.status === 'cleared') { %><%- include('partials/pill', { text: 'Never received', tone: 'warn' }) %>
                 <% } else { %><%- include('partials/pill', { text: statuses.arrived.label, tone: statuses.arrived.tone }) %><% } %>
               </td>
-              <td class="text-nowrap"><% if (v.cleared_at) { %><%= at(v.cleared_at) %><span class="jt-sub"><%= by(v.cleared_by_name) %></span><% } else { %>—<% } %></td>
+              <td class="text-nowrap"><% if (v.cleared_at) { %><%= at(v.cleared_at) %><span class="jt-sub"><% if (v.auto_cleared) { %><%- include('partials/pill', { text: 'Cleared automatically', tone: 'bad' }) %><% } else { %><%= by(v.cleared_by_name) %><% } %></span><% } else { %>—<% } %></td>
               <td class="text-end"><% actions(v) %></td>
             </tr>
           <% }) %>
@@ -128,6 +128,7 @@
             <div class="small d-flex flex-wrap gap-2 mt-1 align-items-center">
               <%- include('partials/pill', { text: st.label, tone: st.tone }) %>
               <% if (late) { %><%- include('partials/pill', { text: `Still on site since ${fmt.date(v.arrived_at)}`, tone: 'bad' }) %><% } %>
+              <% if (v.auto_cleared) { %><%- include('partials/pill', { text: 'Cleared automatically', tone: 'bad' }) %><% } %>
               <% if (v.override_reason) { %><%- include('partials/pill', { text: 'Cleared without reception', tone: 'warn' }) %>
               <% } else if (v.status === 'cleared' && !v.received_at) { %><%- include('partials/pill', { text: 'Never received', tone: 'warn' }) %><% } %>
               <% if (v.vehicle_reg) { %><%- include('partials/plate', { reg: v.vehicle_reg }) %><% } %>
@@ -137,7 +138,7 @@
               <div>In <%= at(v.arrived_at) %> <%= by(v.arrived_by_name) %></div>
               <% if (v.received_at) { %><div>Received <%= at(v.received_at) %> <%= by(v.received_by_name) %></div><% } %>
               <% if (v.override_reason) { %><div>Not confirmed by reception: <%= v.override_reason %></div><% } %>
-              <% if (v.cleared_at) { %><div>Out <%= at(v.cleared_at) %> <%= by(v.cleared_by_name) %></div><% } %>
+              <% if (v.cleared_at) { %><div>Out <%= at(v.cleared_at) %> <%= v.auto_cleared ? 'automatically at midnight: the gate didn’t clear them out' : by(v.cleared_by_name) %></div><% } %>
             </div>
           </div>
           <% actions(v) %>

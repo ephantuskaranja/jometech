@@ -5,6 +5,7 @@ import { waiting as qcWaiting } from '../qc/service.js';
 import { categoryLabel, monthLabel, REGULAR } from '../costing/running-costs.js';
 import { openRequests } from '../purchasing/requests.js';
 import { waitingAt as arrivalsAt, WAIT_WARN_HOURS } from '../checkins/arrivals.js';
+import { autoClearedToday } from '../visitors/service.js';
 
 // "Needs attention" at the top of the dashboard: the actual things that are late or waiting, named,
 // each with a link. Only what this person deals with (by permission); nothing shows when all is well.
@@ -106,6 +107,14 @@ async function ordersToSend(siteIds) {
   })), '/purchase-orders');
 }
 
+/** The morning after: visitors the midnight job cleared out because nobody at the gate did. Check they really left. */
+async function visitorsAutoCleared(site) {
+  const rows = await autoClearedToday(site.id);
+  return group('visitors_auto', 'warn', 'person-exclamation', `${plural(rows.length, 'visitor')} cleared automatically last night`, rows.map((v) => ({
+    text: `${v.name}${v.company ? ` · ${v.company}` : ''}`, sub: `Signed in ${fmt.dateTime(v.arrived_at)}, never cleared out at the gate (${v.number})`, href: `/visitors/${v.id}`,
+  })), '/visitors');
+}
+
 const lastMonth = (today) => addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
 const lastWorkDay = (from) => { let d = addDays(from, -1); while (new Date(`${d}T12:00:00Z`).getUTCDay() === 0) d = addDays(d, -1); return d; };
 
@@ -170,6 +179,7 @@ export async function alertsFor(user, site) {
     can(user, 'inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve') ? lowStock() : null,
     site && can(user, 'attendance.manage') ? attendanceNotConfirmed(site, state) : null,
     site && can(user, 'costing.view') ? runningCostsMissing(site, today, state) : null,
+    site && can(user, 'visitors.gate', 'visitors.receive', 'visitors.view') ? visitorsAutoCleared(site) : null,
   ]);
   const done = list.flat().filter(Boolean);
   return { groups: done.filter((g) => g.total > 0 && !g.hidden), totals: Object.fromEntries(done.map((g) => [g.key, g.total])) };

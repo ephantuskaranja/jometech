@@ -298,3 +298,44 @@ test('reception doubling as the gate: “Already at reception” starts ticked; 
   assert.match(box((await both.get('/visitors/new').expect(200)).text), /checked/);
   assert.doesNotMatch(box((await gate.get('/visitors/new').expect(200)).text) ?? '', /checked/);
 });
+
+test('at midnight visitors still signed in from an earlier day are cleared automatically, flagged, their gate pass marked left', async () => {
+  await post(gate, '/visitors', visitor({ name: 'Peter Forgotten', phone: '0700 000 591' }));
+  await post(gate, '/visitors', visitor({ name: 'Grace Received', phone: '0700 000 592' }));
+  await post(gate, '/visitors', visitor({ name: 'Today Still Here', phone: '0700 000 593' }));
+  const [a, b, c] = await Promise.all(['+254700000591', '+254700000592', '+254700000593'].map((phone) => db('visitors').where({ phone }).first()));
+  const yesterday = new Date(Date.now() - 86_400_000);
+  await db('visitors').whereIn('id', [a.id, b.id]).update({ arrived_at: yesterday });
+  await db('visitors').where({ id: b.id }).update({ status: 'received', received_at: yesterday });
+  const [passId] = await db('visitor_passes').insert({ number: 'CGP-T591', visitor_id: a.id, from_site_id: hq.id, to_site_id: siteB.id, name: a.name, phone: a.phone, purpose: a.purpose });
+
+  const { autoClear, autoClearedToday } = await import('../src/modules/visitors/service.js');
+  assert.equal(await autoClear({ ids: [a.id, b.id, c.id] }), 2, 'only those from an earlier day');
+  const after = await db('visitors').whereIn('id', [a.id, b.id, c.id]).orderBy('id');
+  assert.deepEqual(after.map((v) => [v.status, Boolean(v.auto_cleared), v.cleared_by]), [['cleared', true, null], ['cleared', true, null], ['arrived', false, null]]);
+  const pass = await db('visitor_passes').where({ id: passId }).first();
+  assert.ok(pass.left_at, 'the gate pass is marked left');
+  assert.equal(pass.left_by, null);
+  assert.equal(await autoClear({ ids: [a.id, b.id, c.id] }), 0, 'running again changes nothing');
+  assert.deepEqual((await autoClearedToday(hq.id)).filter((v) => [a.id, b.id].includes(v.id)).length, 2);
+
+  const page = (await gate.get(`/visitors/${a.id}`)).text;
+  assert.match(page, /Cleared automatically/);
+  assert.match(page, /the gate didn’t clear them out/);
+  assert.match(page, /cleared automatically at midnight/, 'in the history');
+  assert.match((await gate.get(`/visitors?show=register&day=${(await import('../src/core/dates.js')).localDay(yesterday)}`)).text, /Cleared automatically/);
+  assert.match((await supervisor.get('/').expect(200)).text, /visitors? cleared automatically last night/);
+  assert.match((await gate.get('/').expect(200)).text, /Peter Forgotten/);
+});
+
+test('from 17:00 the gate and reception are reminded of visitors still signed in', async () => {
+  const { reminderDue } = await import('../src/modules/visitors/service.js');
+  assert.equal(reminderDue(new Date('2026-12-19T13:59:00Z')), false, '16:59 in Nairobi');
+  assert.equal(reminderDue(new Date('2026-12-19T14:00:00Z')), true, '17:00 in Nairobi');
+  assert.equal(reminderDue(new Date('2026-12-19T20:59:00Z')), true, '23:59 in Nairobi');
+  await post(gate, '/visitors', visitor({ name: 'Evening Visitor', phone: '0700 000 594' }));
+  const banner = /still signed in\.<\/strong>/;
+  if (reminderDue()) assert.match((await gate.get('/visitors')).text, banner);
+  else assert.doesNotMatch((await gate.get('/visitors')).text, banner);
+  assert.doesNotMatch((await supervisor.get('/visitors')).text, banner, 'supervisors only look: no reminder');
+});

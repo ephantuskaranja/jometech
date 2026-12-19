@@ -28,6 +28,7 @@ import { router as checkinRoutes } from './modules/checkins/routes.js';
 import { router as movementRoutes } from './modules/movements/routes.js';
 import { router as tripRoutes } from './modules/trips/routes.js';
 import { router as visitorRoutes } from './modules/visitors/routes.js';
+import * as visitors from './modules/visitors/service.js';
 import { router as bookingRoutes } from './modules/visitors/booking-routes.js';
 import { router as passRoutes } from './modules/visitors/pass-routes.js';
 import { router as enquiryRoutes } from './modules/enquiries/routes.js';
@@ -184,6 +185,15 @@ export function createApp() {
     // One-off message after a redirect ("Password changed."), shown once.
     res.locals.flash = req.session.flash ?? null;
     delete req.session.flash;
+    next();
+  });
+  // From 17:00 the gate and reception see how many visitors are still signed in at their site (visitors still in at
+  // midnight are cleared automatically and flagged). Only for them, only after that hour: one small count.
+  app.use(async (req, res, next) => {
+    res.locals.visitorsStillIn = 0;
+    if (req.method !== 'GET' || !req.user || !req.site || !(req.user.can('visitors.gate') || req.user.can('visitors.receive'))) return next();
+    if (!visitors.reminderDue()) return next();
+    try { res.locals.visitorsStillIn = await visitors.stillIn(req.site.id); } catch { /* the page still opens */ }
     next();
   });
   app.use(replacedLogin);

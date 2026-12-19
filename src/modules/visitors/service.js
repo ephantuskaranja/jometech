@@ -7,6 +7,7 @@ import { compact } from '../../core/vehicle-format.js';
 import { httpError } from '../../core/validate.js';
 import { markArrived } from './bookings.js';
 import * as passes from './passes.js';
+import { config } from '../../config.js';
 
 // Visitor register, per site: the gate signs a visitor in, reception confirms
 // they were received, the gate clears them out.
@@ -100,6 +101,49 @@ export async function clearOut(id, actor, { override = null } = {}) {
     await audit(trx, actor, { entity: 'visitor', id, action: 'visitor_cleared', summary: `${v.name} cleared out (${v.number})${note}` });
     return v;
   });
+}
+
+// ---------- forgotten at the end of the day (tester's request, 2026-12-19) ----------
+
+/** From this hour (company time) the gate and reception are reminded of visitors still signed in. */
+export const REMINDER_HOUR = 17;
+
+/** True from REMINDER_HOUR until midnight, company time. */
+export function reminderDue(now = new Date()) {
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: config.timezone, hour: '2-digit', hourCycle: 'h23' }).format(now)) >= REMINDER_HOUR;
+}
+
+/** Visitors at this site not yet cleared out. */
+export async function stillIn(siteId) {
+  const [{ n }] = await db('visitors').where({ site_id: siteId }).whereNot({ status: 'cleared' }).count({ n: '*' });
+  return Number(n);
+}
+
+/**
+ * The midnight job: everyone signed in before today and still not cleared out is cleared now, marked
+ * auto_cleared (nobody saw them leave). Also run when the app starts, in case it was down at midnight.
+ * `ids` limits it to those visitors (tests).
+ * @returns {Promise<number>} how many
+ */
+export async function autoClear({ now = new Date(), ids = null } = {}) {
+  const system = { user: null };
+  return db.transaction(async (trx) => {
+    const q = trx('visitors').whereNot({ status: 'cleared' }).where('arrived_at', '<', dayStart(localDay(now)));
+    if (ids) q.whereIn('id', ids);
+    const rows = await q.forUpdate().select('id', 'number', 'name');
+    for (const v of rows) {
+      await trx('visitors').where({ id: v.id }).update({ status: 'cleared', cleared_at: trx.fn.now(), cleared_by: null, auto_cleared: true });
+      await passes.markLeft(trx, v.id, system, 'Cleared automatically at midnight: the gate didn’t clear the visitor out');
+      await audit(trx, system, { entity: 'visitor', id: v.id, action: 'visitor_auto_cleared', summary: `${v.name} cleared automatically at midnight (${v.number}): the gate didn’t clear them out. Check they really left.` });
+    }
+    return rows.length;
+  });
+}
+
+/** Visitors cleared automatically since the start of today at this site: the morning check. */
+export function autoClearedToday(siteId) {
+  return db('visitors').where({ site_id: siteId, auto_cleared: true }).where('cleared_at', '>=', dayStart(localDay()))
+    .orderBy('arrived_at').select('id', 'number', 'name', 'company', 'host', 'arrived_at');
 }
 
 /** How long the guard has to undo a clear out: 20 seconds on screen, a little more for a slow connection. */

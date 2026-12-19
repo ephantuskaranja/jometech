@@ -52,7 +52,7 @@
         <dl class="jt-kv">
           <div><dt>Signed in</dt><dd><%= fmt.dateTime(visitor.arrived_at) %><span class="d-block small text-body-secondary"><%= visitor.arrived_by_name ?? '' %></span></dd></div>
           <div><dt>Received</dt><dd><% if (visitor.received_at) { %><%= fmt.dateTime(visitor.received_at) %><span class="d-block small text-body-secondary"><%= visitor.received_by_name ?? '' %></span><% } else if (visitor.override_reason) { %><%- include('partials/pill', { text: 'Cleared without reception', tone: 'warn' }) %><span class="d-block small text-body-secondary"><%= visitor.override_reason %></span><% } else if (visitor.status === 'cleared') { %><%- include('partials/pill', { text: 'Never received', tone: 'warn' }) %><% } else { %>Not yet<% } %></dd></div>
-          <div><dt>Cleared out</dt><dd><% if (visitor.cleared_at) { %><%= fmt.dateTime(visitor.cleared_at) %><span class="d-block small text-body-secondary"><%= visitor.cleared_by_name ?? '' %></span><% } else { %>Not yet<% } %></dd></div>
+          <div><dt>Cleared out</dt><dd><% if (visitor.cleared_at) { %><%= fmt.dateTime(visitor.cleared_at) %><% if (visitor.auto_cleared) { %><span class="d-block mt-1"><%- include('partials/pill', { text: 'Cleared automatically', tone: 'bad' }) %></span><span class="d-block small text-body-secondary">At midnight: the gate didn’t clear them out. Check they really left.</span><% } else { %><span class="d-block small text-body-secondary"><%= visitor.cleared_by_name ?? '' %></span><% } %><% } else { %>Not yet<% } %></dd></div>
         </dl>
         <% if (visitor.status !== 'cleared' && (canReceive || canClear)) { %>
           <div class="d-flex gap-2 flex-wrap mt-3">
