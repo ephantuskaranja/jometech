@@ -51,9 +51,10 @@
         </div>
       <% } else { %>
       <div class="jt-fields">
-        <div x-show="hasCustomer" x-cloak>
+        <%# Full width like the customer above it; beside the description only on an older job (legacy). %>
+        <div x-show="hasCustomer" x-cloak<%- legacy ? '' : ' class="jt-full"' %>>
           <div class="jt-field">
-            <label class="form-label" for="f-vehicle_id"><%= stock ? 'Chassis checked in here (optional)' : 'Their vehicle, checked in here' %></label>
+            <label class="form-label" for="f-vehicle_id"><%= stock ? 'Chassis checked in here (optional)' : 'Their vehicle, checked in here' %><% if (!stock && !legacy) { %><span class="jt-req" aria-hidden="true">*</span><% } %></label>
             <select class="form-select<%= errors.vehicle_id ? ' is-invalid' : '' %>" id="f-vehicle_id" name="vehicle_id">
               <option value=""><%= stock ? 'None: built from scratch' : legacy ? 'Not here yet' : 'Choose the vehicle' %></option>
               <template x-for="v in vehicles" :key="v.value"><option :value="v.value" x-text="v.label" :disabled="v.disabled" :selected="String(v.value) === <%= JSON.stringify(String(values.vehicle_id ?? '')) %>"></option></template>
@@ -82,7 +83,7 @@
         <% const noType = Boolean(job) && !job.job_type_id; %>
         <%- include('partials/field', { name: 'job_type_id', label: 'Job type', type: 'select', options: jobTypes, value: values.job_type_id, error: errors.job_type_id,
               required: !noType, blank: noType ? 'No steps' : (job ? undefined : 'Choose the job type'),
-              hint: 'Sets the production steps. It can change until the first step is ticked off.', class: 'jt-field-narrow' }) %>
+              hint: 'Sets the production steps. It can change until the first step is ticked off.' }) %>
       <% } %>
       <% if (fixed) { %>
         <ul class="mb-0 ps-3">
