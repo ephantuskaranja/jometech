@@ -32,7 +32,6 @@
             <label class="form-label" :for="`stop-place-${row.key}`" x-text="rows.length > 1 ? `Place ${i + 1}` : 'Place'"></label>
             <input class="form-control" type="text" :id="`stop-place-${row.key}`" name="stop_place" x-model="row.place" maxlength="150" list="trip-places" autocomplete="off" placeholder="e.g. the supplier, the bank, a hardware shop">
           </div>
-          <button type="button" class="btn jt-icon-btn" x-show="rows.length > 1" @click="removeRow(i)" :aria-label="`Remove place ${i + 1}`"><i class="bi bi-x-lg"></i></button>
           <div class="jt-po-fields jt-trip-fields">
             <div><label class="form-label" :for="`stop-reason-${row.key}`">Reason</label>
               <select class="form-select" :id="`stop-reason-${row.key}`" name="stop_reason" x-model="row.reason">
@@ -45,6 +44,7 @@
             <div class="jt-trip-note"><label class="form-label" :for="`stop-note-${row.key}`" x-text="row.reason === 'other' ? 'Details (needed)' : 'Details (optional)'"></label>
               <input class="form-control" type="text" :id="`stop-note-${row.key}`" name="stop_note" x-model="row.note" maxlength="255" autocomplete="off" placeholder="e.g. welding rods for the tipper"></div>
           </div>
+          <button type="button" class="btn jt-icon-btn" x-show="rows.length > 1" @click="removeRow(i)" :aria-label="`Remove place ${i + 1}`"><i class="bi bi-x-lg"></i></button>
         </div>
       </template>
       <datalist id="trip-places"><% places.forEach((p) => { %><option value="<%= p %>"></option><% }) %></datalist>

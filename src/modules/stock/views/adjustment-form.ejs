@@ -45,7 +45,6 @@
               </template>
             </div>
           </div>
-          <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
           <div class="jt-po-fields jt-adj-fields">
             <div x-show="isArea(row)" x-cloak><label class="form-label" :for="`adj-l-${row.key}`">Length</label><input class="form-control text-end jt-num" :id="`adj-l-${row.key}`" name="line_length" inputmode="decimal" data-number="decimal" x-model="row.length"></div>
             <div x-show="isArea(row)" x-cloak><label class="form-label" :for="`adj-w-${row.key}`">Width</label><input class="form-control text-end jt-num" :id="`adj-w-${row.key}`" name="line_width" inputmode="decimal" data-number="decimal" x-model="row.width"></div>
@@ -57,6 +56,7 @@
             <span x-show="needsCost(row)" x-cloak>No cost on record for this item yet: enter what one cost, excluding VAT.</span>
             <span class="ms-auto fw-semibold text-body" x-show="value(row)" x-text="`About KES ${value(row) < 0 ? '−' : '+'}${money(Math.abs(value(row)))}`"></span>
           </div>
+          <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
         </div>
       </template>
       <div><button type="button" class="btn btn-outline-secondary btn-sm" @click="addRow()"><i class="bi bi-plus-lg"></i>Add another line</button></div>

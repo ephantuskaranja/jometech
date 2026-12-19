@@ -325,6 +325,17 @@ initSearchableSelects();
  *   create(name, done)  optional: offers "Add new item “…”"; call done({ value, label }) when saved, or done() if not
  * Use: <select class="form-select" x-init="$nextTick(() => picker($el, row))"></select>
  */
+/** The first box after a picker in its line (a line card, or a block marked data-pick-row) that can be typed in. */
+function focusNextField(el) {
+  const row = el.closest('.jt-po-line, [data-pick-row]');
+  if (!row) return;
+  const after = [...row.querySelectorAll('input:not([type=hidden]), select, textarea')].find((f) => f !== el && !f.closest('.ts-wrapper')
+    && (el.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) && f.offsetParent !== null && !f.disabled && !f.readOnly);
+  if (!after) return;
+  after.focus();
+  if (after.select && after.tagName === 'INPUT') after.select();
+}
+
 function mountPicker(el, { options, value = '', onChange, create = null, placeholder = 'Type to search' }) {
   if (!window.TomSelect || el.tomselect) return;
   const config = {
@@ -338,6 +349,8 @@ function mountPicker(el, { options, value = '', onChange, create = null, placeho
     },
     onDropdownOpen() { for (const o of options()) if (!this.options[o.value]) this.addOption(o); },
     onChange: (v) => onChange(v),
+    // Chosen (or just added): the cursor goes on to the line's next box, usually the quantity, ready to type over.
+    onItemAdd() { setTimeout(() => focusNextField(el), 30); },
   };
   if (create) {
     Object.assign(config, {

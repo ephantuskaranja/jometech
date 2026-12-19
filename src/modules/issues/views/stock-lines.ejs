@@ -13,7 +13,6 @@
             <input type="hidden" name="line_label" :value="row.label">
             <input type="hidden" name="line_balance_id" :value="row.balance_id">
           </div>
-          <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
           <div class="jt-po-fields">
             <div><label class="form-label" :for="`iss-q-${row.key}`" x-text="stockOf(row) ? `Quantity (${stockOf(row).unit})` : 'Quantity'"></label><input class="form-control text-end jt-num" :id="`iss-q-${row.key}`" name="line_quantity" inputmode="decimal" data-number="decimal" x-model="row.quantity"></div>
             <div class="jt-po-total"><span class="form-label">Value (KES)</span><div class="jt-num" x-text="cost(row) ? money(cost(row)) : '—'"></div></div>
@@ -24,6 +23,7 @@
               <span class="text-danger" x-show="tooMany(row)">More than is in stock</span>
             </div>
           </div>
+          <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
         </div>
       </template>
       </div>

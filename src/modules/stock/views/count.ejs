@@ -94,7 +94,7 @@
     <div class="col-lg-4 d-grid gap-4 align-content-start jt-noprint">
       <section class="card" id="add-line">
         <div class="card-header"><h2 class="h6 mb-0">Found something not on the sheet?</h2></div>
-        <form method="post" action="/inventory/counts/<%= count.id %>/lines" class="card-body d-grid gap-3" novalidate x-data="countAddLine(<%= JSON.stringify({ items }) %>)">
+        <form method="post" action="/inventory/counts/<%= count.id %>/lines" class="card-body d-grid gap-3" novalidate data-pick-row x-data="countAddLine(<%= JSON.stringify({ items }) %>)">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <input type="hidden" name="item_id" :value="item_id">
           <div>

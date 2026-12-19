@@ -15,7 +15,6 @@
             <%# The template a line came from (a request), so it can be taken out again with its template. %>
             <input type="hidden" name="line_tpl" :value="row.tpl ?? ''"><input type="hidden" name="line_tpl_id" :value="row.tplId ?? ''">
           </div>
-          <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
           <div class="jt-po-fields">
             <div><label class="form-label" :for="`po-q-${row.key}`" x-text="isArea(row) ? 'Pieces' : `Qty${unitOf(row) ? ` (${unitOf(row)})` : ''}`"></label><input class="form-control text-end jt-num" :id="`po-q-${row.key}`" name="line_quantity" inputmode="decimal" data-number="decimal" x-model="row.quantity"></div>
             <% if (locals.forField !== false) { %><div class="jt-po-for"><label class="form-label" :for="`po-f-${row.key}`">For</label><input class="form-control" :id="`po-f-${row.key}`" name="line_for" list="po-for" maxlength="60" autocomplete="off" x-model="row.for" placeholder="Job or e.g. Trailer"></div><% } %>
@@ -33,6 +32,7 @@
               <% if (prices) { %><a href="#" x-show="lastPrice(row) !== null && !row.price" @click.prevent="useLast(row)" x-text="`Use last price: ${money(lastPrice(row))}`"></a><% } %>
             </div>
           </div>
+          <button type="button" class="btn jt-icon-btn" @click="removeRow(i)" :aria-label="`Remove line ${i + 1}`"><i class="bi bi-x-lg"></i></button>
         </div>
       </template>
       </div>
