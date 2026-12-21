@@ -156,11 +156,15 @@ async function jobStart(req, proforma) {
   const checkInHref = (id) => (req.user.can('checkin.manage') ? `/check-in/new${id ? `?vehicle_id=${id}` : ''}` : null);
   if (proforma.vehicle_id) {
     const blocker = await vehicleBlocker(proforma.vehicle_id, { siteId: req.site?.id ?? null });
-    return { startBlock: blocker ? { text: blocker.message, checkInHref: blocker.kind === 'not_in' ? checkInHref(proforma.vehicle_id) : null } : null, startVehicles: [] };
+    // Not here yet: the job can start now and wait for it (tester's request).
+    if (blocker?.kind === 'not_in') return { startBlock: null, startVehicles: [], startNotHere: `${blocker.vehicle.label} isn’t here yet. Start the job now and it waits for the vehicle; checking it in links it to the job.`, checkInHref: checkInHref(proforma.vehicle_id) };
+    return { startBlock: blocker ? { text: blocker.message, checkInHref: null } : null, startVehicles: [] };
   }
-  const startVehicles = req.site ? await vehicleChoices(proforma.customer_id, req.site.id) : [];
+  // Their vehicles: checked in here, or not here yet (the job waits for it).
+  const startVehicles = (req.site ? await vehicleChoices(proforma.customer_id, req.site.id) : [])
+    .map((v) => (v.notIn ? { ...v, label: v.label.replace(' (not checked in)', ' (not here yet)'), disabled: false } : v));
   const startBlock = startVehicles.some((v) => !v.disabled) ? null
-    : { text: `${proforma.number} has no vehicle on file. Check the customer’s vehicle in here, then choose it to start the job.`, checkInHref: checkInHref(null) };
+    : { text: `${proforma.number} has no vehicle on file. Add the customer’s vehicle (a chassis number is enough), then choose it here to start the job.`, checkInHref: null };
   return { startBlock, startVehicles };
 }
 

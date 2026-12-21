@@ -68,7 +68,7 @@ test('a job is opened only for a vehicle checked in here; it needs the customer,
   // Sheet row 49: not checked in, no job. The form says so, with a way to check it in.
   res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: customer.id, vehicle_id: vehicle.id, ...work });
   assert.equal(res.status, 422);
-  assert.match(res.text, /KZW 811A isn’t checked in\. Check it in first, then open its job/);
+  assert.match(res.text, /KZW 811A isn’t checked in\. Check it in first, or tick “Not here yet” to open its job now/);
   assert.ok(res.text.includes(`href="/check-in/new?vehicle_id=${vehicle.id}"`), 'a button to check it in');
   assert.equal((await db('jobs').where({ vehicle_id: vehicle.id })).length, 0);
   assert.match((await supervisor.get(`/jobs/new?customer_id=${customer.id}`)).text, /KZW 811A · Isuzu FRR \(not checked in\)/, 'offered, but greyed out');
@@ -157,7 +157,7 @@ test('an accepted proforma becomes a job in one click once its vehicle is checke
   let res = await post(sales, `/proformas/${proformaId}/job`, { job_type_id: await jobType() });
   assert.equal(res.headers.location, `/proformas/${proformaId}`, 'no vehicle chosen: back to the proforma');
   assert.equal((await db('jobs').where({ proforma_id: proformaId })).length, 0);
-  assert.match((await sales.get(`/proformas/${proformaId}`)).text, /has no vehicle on file\. Check the customer’s vehicle in here/);
+  assert.match((await sales.get(`/proformas/${proformaId}`)).text, /has no vehicle on file\. Add the customer’s vehicle/);
 
   const inside = await arrived(other.id);
   assert.match((await sales.get(`/proformas/${proformaId}`)).text, /name="vehicle_id"/, 'now it can be chosen');
@@ -193,7 +193,7 @@ test('an accepted proforma becomes a job in one click once its vehicle is checke
   res = await post(sales, `/proformas/${waitingId}/job`, { job_type_id: await jobType() });
   assert.equal(res.headers.location, `/proformas/${waitingId}`);
   assert.equal((await db('jobs').where({ proforma_id: waitingId })).length, 0);
-  assert.match((await sales.get(`/proformas/${waitingId}`)).text, /KZW 811A isn’t checked in/);
+  assert.match((await sales.get(`/proformas/${waitingId}`)).text, /KZW 811A isn’t here yet\. Start the job now and it waits for the vehicle/);
   await db('proformas').where({ id: waitingId }).update({ status: 'declined' }); // out of the way of later tests
 });
 
@@ -412,4 +412,48 @@ test('job types say whether the check-in ticks off their first step', async () =
   assert.equal(res.status, 302);
   assert.equal((await db('job_types').where({ id: repair.id }).first()).receive_step, 'Vehicle Received');
   assert.match((await admin.get(`/admin/job-types/${repair.id}`)).text, /name="receive_first" value="1" checked/);
+});
+
+test('a job opened before its vehicle comes waits for it; the check-in links it (tester’s request)', async () => {
+  const csrf = csrfFrom((await sales.get('/customers/new')).text);
+  await sales.post('/vehicles').type('form').send({ _csrf: csrf, chassis_no: 'MPATFR87JRL0TEST1', customer_id: other.id, type: 'pickup', make: 'Isuzu', model: 'D-Max' });
+  await sales.post('/vehicles').type('form').send({ _csrf: csrf, reg_no: 'KZW 814A', customer_id: other.id, type: 'truck' });
+  const coming = await db('vehicles').where({ chassis_no: 'MPATFR87JRL0TEST1' }).first();
+  const later = await db('vehicles').where({ reg_no: 'KZW 814A' }).first();
+
+  const form = (await supervisor.get(`/jobs/new?customer_id=${other.id}`)).text;
+  assert.match(form, /Not here yet: open the job now, it waits for the vehicle/);
+  assert.match(form, /&#34;notIn&#34;:true/, 'vehicles not checked in can be chosen once it is ticked');
+
+  let res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: other.id, vehicle_id: coming.id, vehicle_not_here: '1', ...work });
+  assert.equal(res.status, 302, res.text);
+  const id = idOf(res.headers.location);
+  let job = await db('jobs').where({ id }).first();
+  assert.equal(job.vehicle_id, coming.id);
+  assert.equal(job.checkin_id, null);
+  assert.equal(job.site_id, hq.id);
+  assert.match((await supervisor.get(`/jobs/${id}`)).text, /Not here yet: the job waits for it/);
+  assert.match((await supervisor.get('/jobs')).text, /Not here yet/);
+
+  // Still one running job per vehicle
+  res = await post(supervisor, '/jobs', { job_type_id: await jobType(), customer_id: other.id, vehicle_id: coming.id, vehicle_not_here: '1', ...work });
+  assert.equal(res.status, 422);
+  assert.match(res.text, /already has job/);
+
+  // It arrives: the check-in links the job
+  res = await post(supervisor, '/check-in', { purpose: 'fabrication', vehicle_mode: 'existing', vehicle_id: coming.id, remarks: 'Body build', no_arrival_reason: 'Test: not through the gate' });
+  assert.equal(res.status, 302, res.text);
+  const checkin = await db('checkins').where({ vehicle_id: coming.id, status: 'in_workshop' }).first();
+  job = await db('jobs').where({ id }).first();
+  assert.equal(job.checkin_id, checkin.id, 'linked by the check-in');
+  assert.doesNotMatch((await supervisor.get(`/jobs/${id}`)).text, /Not here yet/);
+
+  // From an accepted proforma for a vehicle on file that hasn't come: start it now
+  const pid = await acceptedProforma(other.id, later.id);
+  assert.match((await sales.get(`/proformas/${pid}`)).text, /KZW 814A isn’t here yet/);
+  res = await post(sales, `/proformas/${pid}/job`, { job_type_id: await jobType(), vehicle_not_here: '1' });
+  const fromProforma = await db('jobs').where({ proforma_id: pid }).first();
+  assert.ok(fromProforma, 'started without the vehicle');
+  assert.equal(fromProforma.checkin_id, null);
+  assert.equal(res.headers.location, `/jobs/${fromProforma.id}`);
 });

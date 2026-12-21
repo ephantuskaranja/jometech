@@ -41,13 +41,15 @@ const openCheckin = (trx, vehicleId) => (vehicleId
 /**
  * What stops a job being opened on this vehicle, or null:
  *   running  it already has a job open or in progress: that job is edited instead of opening another
- *   not_in   it isn't checked in: the gate logs it in and the workshop checks it in first (sheet row 49)
+ *   not_in   it isn't checked in: the gate logs it in and the workshop checks it in first (sheet row 49),
+ *            unless `notHere`: the job is opened before the vehicle comes (tester's request, 2026-12-21) and
+ *            waits for it; its check-in links it (linkCheckin) and ticks Vehicle Received
  *   site     it is checked in at another site: the person switches to that site to open its job
  * @returns {Promise<null | { kind: 'running', message: string, job: { id: number, number: string, site_id: number, site_name: string } }
  *                        | { kind: 'not_in', message: string, vehicle: { id: number, label: string } }
  *                        | { kind: 'site', message: string, site: { id: number, name: string } }>}
  */
-export async function vehicleBlocker(vehicleId, { siteId = null, exceptJobId = null } = {}, trx = db) {
+export async function vehicleBlocker(vehicleId, { siteId = null, exceptJobId = null, notHere = false } = {}, trx = db) {
   if (!vehicleId) return null;
   const vehicle = await trx('vehicles').where({ id: vehicleId }).first('reg_no', 'chassis_no', 'temp_tag');
   if (!vehicle) return null;
@@ -60,7 +62,7 @@ export async function vehicleBlocker(vehicleId, { siteId = null, exceptJobId = n
     return { kind: 'running', job: running, message: `${label} already has job ${running.number} ${running.status === 'open' ? 'open' : 'in progress'}. Add the work to that job instead of opening another.` };
   }
   const checkin = await openCheckin(trx, vehicleId);
-  if (!checkin) return { kind: 'not_in', vehicle: { id: vehicleId, label }, message: `${label} isn’t checked in. Check it in first, then open its job.` };
+  if (!checkin) return notHere ? null : { kind: 'not_in', vehicle: { id: vehicleId, label }, message: `${label} isn’t checked in. Check it in first, or tick “Not here yet” to open its job now.` };
   if (siteId && checkin.site_id !== siteId) {
     const site = await trx('sites').where({ id: checkin.site_id }).first('id', 'name');
     return { kind: 'site', site, message: `${label} is checked in at ${site.name}, not here. Switch to ${site.name} to open its job.` };
@@ -168,7 +170,8 @@ export async function vehicleChoices(customerId, siteId, keepId = null) {
       : running.has(v.id) ? `job ${running.get(v.id)} running`
         : !at ? 'not checked in'
           : at.site_id !== siteId ? `checked in at ${at.site_name}` : null;
-    return { value: v.id, label: why ? `${label} (${why})` : label, disabled: Boolean(why) };
+    // notIn: free for a job opened before the vehicle comes ("Not here yet").
+    return { value: v.id, label: why ? `${label} (${why})` : label, disabled: Boolean(why), notIn: why === 'not checked in' };
   });
 }
 
@@ -192,7 +195,7 @@ export async function createJob(input, actor) {
       const owner = await trx('vehicles').where({ id: input.vehicle_id }).first('customer_id');
       if (owner?.customer_id !== input.customer_id) throw err(422, 'Choose one of this customer’s vehicles', 'vehicle_id');
       // One running job per vehicle, opened at the site the vehicle is checked in at.
-      await refuseIfBlocked(trx, input.vehicle_id, { siteId: actor.site.id });
+      await refuseIfBlocked(trx, input.vehicle_id, { siteId: actor.site.id, notHere: Boolean(input.vehicle_not_here) });
     }
     const checkin = await openCheckin(trx, input.vehicle_id);
     const siteId = checkin?.site_id ?? actor.site.id;
@@ -207,7 +210,7 @@ export async function createJob(input, actor) {
     });
     await writeLines(trx, id, input.lines);
     await copySteps(trx, id, typeId);
-    await audit(trx, actor, { entity: 'job', id, action: 'create', summary: stock ? 'Stock build: no customer yet; stores can issue materials' : 'No proforma' });
+    await audit(trx, actor, { entity: 'job', id, action: 'create', summary: stock ? 'Stock build: no customer yet; stores can issue materials' : `No proforma${input.vehicle_id && !checkin ? '; vehicle not here yet' : ''}` });
     return { id, number };
   });
 }
@@ -235,7 +238,7 @@ async function registerTrailer(trx, input, kind, actor) {
  * One click on an accepted proforma. Asking twice (a double click, two people) gives the same job.
  * @returns {Promise<{ id: number, number: string, site_id: number, existed: boolean }>}
  */
-export async function createFromProforma(proformaId, jobTypeId, actor, chosenVehicleId = null) {
+export async function createFromProforma(proformaId, jobTypeId, actor, chosenVehicleId = null, notHere = false) {
   return db.transaction(async (trx) => {
     const p = await trx('proformas').where({ id: proformaId }).forUpdate().first();
     if (!p) throw httpError(404, 'That proforma doesn’t exist.');
@@ -251,7 +254,7 @@ export async function createFromProforma(proformaId, jobTypeId, actor, chosenVeh
     if (!p.vehicle_id && !(await trx('vehicles').where({ id: vehicleId, customer_id: p.customer_id }).first('id'))) {
       throw httpError(422, 'Choose one of this customer’s vehicles.');
     }
-    await refuseIfBlocked(trx, vehicleId, { siteId: actor.site.id });
+    await refuseIfBlocked(trx, vehicleId, { siteId: actor.site.id, notHere });
 
     const checkin = await openCheckin(trx, vehicleId);
     const siteId = checkin?.site_id ?? actor.site.id;
@@ -265,7 +268,7 @@ export async function createFromProforma(proformaId, jobTypeId, actor, chosenVeh
     });
     await writeLines(trx, id, await trx('proforma_lines').where({ proforma_id: p.id }).orderBy('sort_order'));
     await copySteps(trx, id, typeId);
-    await audit(trx, actor, { entity: 'job', id, action: 'create', summary: `From proforma ${p.number}` });
+    await audit(trx, actor, { entity: 'job', id, action: 'create', summary: `From proforma ${p.number}${checkin ? '' : '; vehicle not here yet'}` });
     await audit(trx, actor, { entity: 'proforma', id: p.id, action: 'job_created', summary: `Job ${number}` });
     return { id, number, site_id: siteId, existed: false };
   });
@@ -398,7 +401,7 @@ export async function updateJob(id, input, actor) {
     const vehicleChanged = input.vehicle_id !== before.vehicle_id;
     if (before.vehicle_id && !input.vehicle_id) throw err(422, 'A job’s vehicle can be changed to another checked-in vehicle, not removed', 'vehicle_id');
     // The new vehicle must be checked in, with no other job running on it.
-    if (vehicleChanged) await refuseIfBlocked(trx, input.vehicle_id, { exceptJobId: id });
+    if (vehicleChanged) await refuseIfBlocked(trx, input.vehicle_id, { exceptJobId: id, notHere: Boolean(input.vehicle_not_here) });
     const checkin = vehicleChanged ? await openCheckin(trx, input.vehicle_id) : null;
     const siteId = checkin?.site_id ?? before.site_id;
     await checkLinks(trx, { ...input, customer_id: customerId }, { siteId, currentSupervisor: before.supervisor_id });
@@ -725,7 +728,7 @@ export async function listJobs({ siteId, searchSiteIds = [siteId], tab = 'active
     .leftJoin('vehicles as v', 'v.id', 'j.vehicle_id')
     .leftJoin('users as sup', 'sup.id', 'j.supervisor_id')
     .limit(200)
-    .select('j.id', 'j.number', 'j.status', 'j.due_on', 'j.vehicle_description', 'j.completed_at', 'j.created_at',
+    .select('j.id', 'j.number', 'j.status', 'j.due_on', 'j.vehicle_description', 'j.completed_at', 'j.created_at', 'j.vehicle_id', 'j.checkin_id',
       'c.name as customer_name', 'v.reg_no', 'v.chassis_no', 'v.temp_tag', 'v.make', 'v.model', 's.name as site_name', 'sup.name as supervisor_name',
       db('job_lines').where('job_id', db.ref('j.id')).orderBy('sort_order').limit(1).select('description').as('first_line'),
       db('job_steps').where({ job_id: db.ref('j.id'), status: 'pending' }).orderBy('sort_order').limit(1).select('name').as('current_step'),

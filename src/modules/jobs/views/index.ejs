@@ -74,7 +74,7 @@
                 <span class="d-block mt-1"><%- include('partials/pill', { text: j.status === 'in_progress' && j.current_step ? j.current_step : st.label, tone: st.tone }) %></span>
                 <% if (j.status === 'in_progress' && Number(j.steps_total)) { %><span class="jt-sub"><%= j.steps_finished %> of <%= j.steps_total %> steps done</span><% } %></td>
               <td><%= j.customer_name %><% if (j.supervisor_name) { %><span class="jt-sub"><%= j.supervisor_name %></span><% } %><% if (q && manySites) { %><span class="jt-sub"><%= j.site_name %></span><% } %></td>
-              <td class="text-nowrap"><%= j.vehicle_label ?? j.vehicle_description ?? '—' %></td>
+              <td class="text-nowrap"><%= j.vehicle_label ?? j.vehicle_description ?? '—' %><% if (j.vehicle_id && !j.checkin_id && ['open', 'in_progress'].includes(j.status)) { %><span class="jt-sub">Not here yet</span><% } %></td>
               <td><span class="jt-clamp"><%= String(j.first_line ?? '').split('\n')[0] %></span></td>
               <td class="d-none d-md-table-cell text-nowrap">
                 <%= j.due_on ? fmt.date(`${j.due_on}T12:00:00Z`) : '—' %>

@@ -120,9 +120,14 @@
             <% } else { %>
             <form class="d-grid gap-2" method="post" action="/proformas/<%= proforma.id %>/job">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <% if (locals.startNotHere || !proforma.vehicle_id) { %><input type="hidden" name="vehicle_not_here" value="1"><% } %>
+              <% if (locals.startNotHere) { %>
+                <div class="jt-info-box"><i class="bi bi-hourglass-split"></i><span><%= startNotHere %></span></div>
+                <% if (locals.checkInHref) { %><a class="small" href="<%= checkInHref %>">It has arrived? Check it in first</a><% } %>
+              <% } %>
               <% if (!proforma.vehicle_id) { %>
                 <div>
-                  <label class="form-label small mb-1" for="job-vehicle">Vehicle, checked in here</label>
+                  <label class="form-label small mb-1" for="job-vehicle">Their vehicle, here or coming later</label>
                   <select class="form-select" id="job-vehicle" name="vehicle_id" required>
                     <% startVehicles.forEach((v) => { %><option value="<%= v.value %>"<%= v.disabled ? ' disabled' : '' %>><%= v.label %></option><% }) %>
                   </select>

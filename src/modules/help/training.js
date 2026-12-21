@@ -110,8 +110,8 @@ export const SHEETS = {
         'Wants changes: make a **revision**. The old one is kept.',
         'No: tap **Declined** and say why.'] },
       { title: 'Open the job', where: 'Proformas', steps: [
-        'The vehicle must be checked in first.',
         'On the accepted proforma, choose the job type, then tap **Start the job**.',
+        'Vehicle not here yet? The job can start now and waits for it.',
         'Job already open? Use **Make proforma** on the job instead.'] },
       { title: 'Extra work is agreed later', where: 'Jobs', steps: [
         'Open the job and tap **Add extra work**.',
@@ -130,7 +130,7 @@ export const SHEETS = {
         'Save, then the driver signs on the screen.',
         'Add photos of its condition.'] },
       { title: 'Run the job', where: 'Jobs', steps: [
-        'Open it from the accepted proforma, or tap **New job**.',
+        'Open it from the accepted proforma, or tap **New job**. Vehicle coming later? Tick **Not here yet**.',
         'Choose the job type (it must be set), and the promised date. Print the **Job card**.',
         'Move it on each time a step is done.'] },
       { title: 'Get materials', where: 'Purchasing → Requests', steps: [

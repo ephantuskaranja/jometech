@@ -13,14 +13,14 @@
 <%- include('partials/page-header', {
   crumb: [{ label: 'Jobs', href: '/jobs' }, job ? job.number : 'New'],
   heading: job ? `Edit ${job.number}` : 'New job',
-  sub: fixed ? `From proforma ${job.proforma_number}: the customer and work stay as agreed.` : (job ? 'Change it until it is completed.' : stock ? 'A stock build: what is being built, and the work. It gets an SB number.' : 'For a vehicle checked in here: choose the customer, their vehicle and the work.'),
+  sub: fixed ? `From proforma ${job.proforma_number}: the customer and work stay as agreed.` : (job ? 'Change it until it is completed.' : stock ? 'A stock build: what is being built, and the work. It gets an SB number.' : 'Choose the customer, their vehicle (checked in here, or coming later) and the work.'),
 }) %>
 
 <%# What stops the job being opened (another job running, the vehicle at another site), with what to do. Outside the form: its buttons are forms too. %>
 <% if (locals.notice) { %><%- include('partials/notice', notice) %><% } %>
 
 <form method="post" action="<%= job ? `/jobs/${job.id}` : '/jobs' %>" novalidate
-      x-data="jobForm(<%= JSON.stringify({ rows, vehicles: vehicleOptions, hasCustomer: Boolean(values.customer_id) }) %>)">
+      x-data="jobForm(<%= JSON.stringify({ rows, vehicles: vehicleOptions, hasCustomer: Boolean(values.customer_id), notHere: ['1', 'on', true].includes(values.vehicle_not_here) }) %>)" @focus.window="refreshVehicles()">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
   <section class="card mb-4">
@@ -54,14 +54,20 @@
         <%# Full width like the customer above it; beside the description only on an older job (legacy). %>
         <div x-show="hasCustomer" x-cloak<%- legacy ? '' : ' class="jt-full"' %>>
           <div class="jt-field">
-            <label class="form-label" for="f-vehicle_id"><%= stock ? 'Chassis checked in here (optional)' : 'Their vehicle, checked in here' %><% if (!stock && !legacy) { %><span class="jt-req" aria-hidden="true">*</span><% } %></label>
+            <label class="form-label" for="f-vehicle_id"><% if (stock) { %>Chassis checked in here (optional)<% } else { %><span x-text="notHere ? 'Their vehicle, coming later' : 'Their vehicle, checked in here'">Their vehicle, checked in here</span><% } %><% if (!stock && !legacy) { %><span class="jt-req" aria-hidden="true">*</span><% } %></label>
             <select class="form-select<%= errors.vehicle_id ? ' is-invalid' : '' %>" id="f-vehicle_id" name="vehicle_id">
               <option value=""><%= stock ? 'None: built from scratch' : legacy ? 'Not here yet' : 'Choose the vehicle' %></option>
-              <template x-for="v in vehicles" :key="v.value"><option :value="v.value" x-text="v.label" :disabled="v.disabled" :selected="String(v.value) === <%= JSON.stringify(String(values.vehicle_id ?? '')) %>"></option></template>
+              <template x-for="v in vehicles" :key="v.value"><option :value="v.value" x-text="notHere && v.notIn ? v.label.replace(' (not checked in)', ' (not here yet)') : v.label" :disabled="v.disabled && !(notHere && v.notIn)" :selected="String(v.value) === <%= JSON.stringify(String(values.vehicle_id ?? '')) %>"></option></template>
             </select>
             <% if (errors.vehicle_id) { %><div class="invalid-feedback d-block"><%= errors.vehicle_id %></div><% } %>
             <% if (stock) { %><div class="form-text">A stock trailer’s own record; a body only has none until it is fitted to a buyer’s truck.</div><% } else { %>
-            <div class="form-text" x-show="!vehicles.some((v) => !v.disabled)">None of their vehicles is checked in here. The gate logs it in, then it is checked in<% if (canCheckIn) { %> under <a href="/check-in">Vehicles</a><% } %>; then open its job.</div><% } %>
+            <div class="form-text" x-show="!notHere && !vehicles.some((v) => !v.disabled)">None of their vehicles is checked in here. The gate logs it in, then it is checked in<% if (canCheckIn) { %> under <a href="/check-in">Vehicles</a><% } %>; or tick “Not here yet” below.</div>
+            <%# Tester's request: body work can start before the vehicle comes. The job waits; checking the vehicle in links it. %>
+            <label class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" name="vehicle_not_here" value="1" x-model="notHere">
+              <span class="form-check-label">Not here yet: open the job now, it waits for the vehicle</span>
+            </label>
+            <div class="form-text" x-show="notHere" x-cloak>When it is checked in, the job links to it by itself and its Vehicle received step is ticked. Not on the list? <a :href="`/vehicles/new?customer_id=${$root.querySelector('[name=customer_id]')?.value ?? ''}`" target="_blank" rel="noopener">Add the vehicle</a> (a chassis number is enough), then come back and choose it.</div><% } %>
           </div>
         </div>
         <% if (legacy) { %>

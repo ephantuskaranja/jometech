@@ -38,6 +38,7 @@ const jobSchema = z.object({
   job_type_id: optionalId(),
   customer_id: optionalId().refine((v) => v !== null, 'Choose the customer'),
   vehicle_id: optionalId(),
+  vehicle_not_here: z.any().optional().transform((v) => v === '1' || v === 'on'),
   vehicle_description: optionalText(150),
   // A stock build: body, tanker, semi-trailer or pulling (jobs.STOCK_KINDS).
   build_kind: z.enum(Object.keys(jobs.STOCK_KINDS)).optional().catch(undefined),
@@ -431,7 +432,7 @@ router.post('/proformas/:id/job', fromProforma, async (req, res) => {
   needSite(req);
   let job;
   try {
-    job = await jobs.createFromProforma(Number(req.params.id), Number(req.body.job_type_id) || null, req, Number(req.body.vehicle_id) || null);
+    job = await jobs.createFromProforma(Number(req.params.id), Number(req.body.job_type_id) || null, req, Number(req.body.vehicle_id) || null, req.body.vehicle_not_here === '1');
   } catch (err) {
     if (!err.blocker) throw err;
     const notice = ['no_vehicle', 'no_type'].includes(err.blocker.kind) ? { text: err.blocker.message, actions: [] } : blockerNotice(req, err.blocker, `/proformas/${req.params.id}`);

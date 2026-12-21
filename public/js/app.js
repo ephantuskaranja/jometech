@@ -782,11 +782,11 @@ document.addEventListener('alpine:init', () => {
   });
 
   // Job form (jobs/views/form.ejs): work rows and the customer's vehicles.
-  Alpine.data('jobForm', ({ rows = [], vehicles = [], hasCustomer = false } = {}) => {
+  Alpine.data('jobForm', ({ rows = [], vehicles = [], hasCustomer = false, notHere = false } = {}) => {
     let next = 0;
     const row = (r = {}) => ({ key: next++, quantity: '1', unit: 'Unit', description: '', ...r });
     return {
-      rows: rows.map(row), vehicles, hasCustomer,
+      rows: rows.map(row), vehicles, hasCustomer, notHere,
       addRow() {
         this.rows.push(row());
         this.$nextTick(() => this.$root.querySelector('.jt-lines-row:last-child textarea')?.focus());
@@ -798,6 +798,14 @@ document.addEventListener('alpine:init', () => {
       async customerChanged(id) {
         this.hasCustomer = Boolean(id);
         this.vehicles = id ? await getJson(`/api/jobs/vehicles?customer_id=${id}`).catch(() => []) : [];
+      },
+      // Back from adding a vehicle in another tab ("Not here yet"): the new one joins the list.
+      async refreshVehicles() {
+        const id = this.$root.querySelector('[name=customer_id]')?.value;
+        if (!this.notHere || !id) return;
+        const keep = this.$root.querySelector('[name=vehicle_id]')?.value;
+        this.vehicles = await getJson(`/api/jobs/vehicles?customer_id=${id}`).catch(() => this.vehicles);
+        this.$nextTick(() => { const sel = this.$root.querySelector('[name=vehicle_id]'); if (sel && keep) sel.value = keep; });
       },
     };
   });
