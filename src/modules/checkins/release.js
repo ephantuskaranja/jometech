@@ -14,6 +14,13 @@ import { vehicleLabel } from '../../core/vehicle-format.js';
 
 const round = (n) => Math.round(n * 100) / 100;
 
+/** What the Delivery Note says the vehicle is handed over in, before the staff releasing it change it (the paper note's lines). */
+export const DEFAULT_CONDITIONS = [
+  'The unit is in good working condition',
+  'All tools as per receiving record',
+  'Body work and paint done as per customer’s specifications',
+];
+
 /**
  * What stands between this vehicle and the gate.
  * @returns {Promise<{ jobs: object[], items: { key: string, ok: boolean, label: string, detail: string }[], ok: boolean }>}
@@ -90,7 +97,7 @@ export async function blockedBecause(c, trx = db) {
 
 /**
  * The collector signed: the vehicle leaves and the check-in is closed.
- * @param {{ collector_name: string, collector_phone: string|null, collector_id_no: string|null, signature: Buffer }} input
+ * @param {{ collector_name: string, collector_phone: string|null, collector_id_no: string|null, conditions: string[], signature: Buffer }} input
  * @returns {Promise<{ number: string }>}
  */
 export async function releaseVehicle(checkinId, input, actor) {
@@ -106,6 +113,7 @@ export async function releaseVehicle(checkinId, input, actor) {
       const number = await nextNumber(trx, 'release');
       await trx('vehicle_releases').insert({
         number, checkin_id: checkinId, collector_name: input.collector_name, collector_phone: input.collector_phone, collector_id_no: input.collector_id_no,
+        conditions: input.conditions.length ? input.conditions.join('\n') : null,
         signature_path: rel, checklist: JSON.stringify(list.items), on_approval: !list.ok, released_by: actor.user.id,
       });
       // Still inside: it is checked out when the gate clears it (clearAtGate).
@@ -147,12 +155,6 @@ export function waitingAtGate(siteId) {
     .orderBy('r.created_at')
     .select('c.id', 'c.number', 'v.reg_no', 'v.chassis_no', 'v.temp_tag', 'v.make', 'v.model', 'v.colour', 'cu.name as customer_name',
       'r.number as release_number', 'r.collector_name', 'r.collector_phone', 'r.collector_id_no', 'r.created_at as released_at', 'u.name as released_by_name');
-}
-
-/** The checklist's jobs with their work lines, for the release note. */
-export async function withWork(jobs) {
-  const lines = await db('job_lines').whereIn('job_id', jobs.map((j) => j.id)).orderBy('sort_order').select('job_id', 'quantity', 'unit', 'description');
-  return jobs.map((j) => ({ ...j, lines: lines.filter((l) => l.job_id === j.id) }));
 }
 
 /** The release of a check-in, if it has left. */

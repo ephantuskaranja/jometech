@@ -1,14 +1,13 @@
 <%#
-  Vehicle Release Note: one A4 page, in the style of the Truck Receiving Document (print.ejs).
-  Money only as a status ("Paid in full", "Released on credit"): the driver and the gate see this page.
-  Payment status is as of printing, so a reprint after the balance is paid says so.
+  Delivery Note (the release note): one A4 page laid out like the paper one Jome-Tech used (2026-12-21):
+  To the customer, the vehicle and what is handed back, its condition (written at release), who released it
+  with the company stamp, and the collector's name, ID, phone and signature. No money and no job numbers:
+  the customer keeps this copy. A box for the customer's own stamp (their gate or security).
 %>
 <%
   const blank = '—';
-  const status = (j) => {
-    if (!j.invoice) return j.status === 'completed' ? 'Not invoiced' : 'Work not finished';
-    return j.invoice.balance > 0 ? `Invoice ${j.invoice.number} · Released on credit` : `Invoice ${j.invoice.number} · Paid in full`;
-  };
+  const conditions = String(record.conditions ?? '').split('\n').filter(Boolean);
+  const describe = [checkin.make, checkin.model].filter(Boolean).join(' ') || typeLabel(checkin.type);
 %>
 <!doctype html>
 <html lang="en">
@@ -30,92 +29,73 @@
     <button type="button" data-print>Print or save as PDF</button>
   </div>
 
-  <main class="sheet">
-    <header class="letterhead">
-      <img class="doc-logo" src="/img/brand/logo.svg?v=<%= assetVersion %>" alt="Jome-Tech">
-      <div class="company">
-        <div class="company-name"><%= company.name %></div>
-        <div><%= company.address.join(' · ') %></div>
-        <div>Tel: <%= company.phone %> · <%= company.email %></div>
+  <main class="sheet proforma delivery-note">
+    <header class="pf-head">
+      <div class="pf-company-name"><%= company.name %></div>
+      <div class="pf-head-row">
+        <img class="doc-logo" src="/img/brand/logo.svg?v=<%= assetVersion %>" alt="Jome-Tech">
+        <div class="pf-address">
+          <% company.address.forEach((line) => { %><div><%= line %></div><% }) %>
+          <div>Tel: <%= company.phone %></div>
+          <div>Email: <%= company.email %></div>
+          <div>PIN: <%= company.kraPin %></div>
+        </div>
       </div>
     </header>
 
-    <div class="title-row">
-      <h1>Vehicle Release Note</h1>
-      <div class="doc-meta">
-        <div><span>No:</span> <strong><%= record.number %></strong></div>
-        <div><span>Released:</span> <%= fmt.dateTime(record.created_at) %></div>
+    <h1 class="dn-title">Delivery Note</h1>
+
+    <div class="dn-top">
+      <div class="dn-to"><span class="label">To:</span> <span class="dn-fill"><%= checkin.customer_name %></span></div>
+      <div class="dn-meta">
+        <div><span class="label">No:</span> <span class="mono"><%= record.number %></span></div>
+        <div><span class="label">Date:</span> <%= fmt.date(record.created_at) %></div>
       </div>
     </div>
 
-    <table class="grid">
-      <tr>
-        <td colspan="2"><span class="label">Client name:</span> <%= checkin.customer_name %> <span class="muted">(<%= checkin.customer_number %>)</span></td>
-        <td colspan="2"><span class="label">Received:</span> <%= fmt.dateTime(checkin.checked_in_at) %> <span class="muted">(<%= checkin.number %>)</span></td>
-      </tr>
-      <tr>
-        <td><span class="label">Make:</span> <%= checkin.make ?? blank %></td>
-        <td><span class="label">Model:</span> <%= checkin.model ?? blank %></td>
-        <td colspan="2"><span class="label">Chassis no:</span> <span class="mono"><%= checkin.chassis_no ?? blank %></span></td>
-      </tr>
-      <tr>
-        <td><span class="label"><%= checkin.reg_no || !checkin.temp_tag ? 'Reg no:' : 'Tag no:' %></span> <span class="mono"><%= checkin.reg_no ?? checkin.temp_tag ?? blank %></span></td>
-        <td><span class="label">Type:</span> <%= typeLabel(checkin.type) %></td>
-        <td colspan="2"><span class="label">Engine no:</span> <span class="mono"><%= checkin.engine_no ?? blank %></span></td>
-      </tr>
+    <div class="dn-receive">Receive the undermentioned in good condition and order</div>
+    <table class="dn-box">
+      <tr><td><span class="label">Vehicle:</span> <%= describe %><%= checkin.make || checkin.model ? ` (${typeLabel(checkin.type)})` : '' %></td></tr>
+      <tr><td><span class="label"><%= checkin.reg_no || !checkin.temp_tag ? 'Reg no:' : 'Tag no:' %></span> <span class="mono"><%= checkin.reg_no ?? checkin.temp_tag ?? blank %></span></td></tr>
+      <tr><td><span class="label">Chassis no:</span> <span class="mono"><%= checkin.chassis_no ?? blank %></span></td></tr>
+      <tr><td><span class="label">Engine no:</span> <span class="mono"><%= checkin.engine_no ?? blank %></span></td></tr>
+      <% checkin.items.forEach((i) => { %>
+        <tr><td><%= i.description %>: <strong><%= i.quantity %></strong></td></tr>
+      <% }) %>
+      <% conditions.forEach((line) => { %>
+        <tr><td>- <%= line %></td></tr>
+      <% }) %>
     </table>
 
-    <table class="items">
-      <thead><tr><th class="rn-job">Job</th><th>Work done</th><th class="rn-status">Invoice</th></tr></thead>
-      <tbody>
-        <% jobs.forEach((j) => { %>
-          <tr>
-            <td class="rn-job mono"><%= j.number %></td>
-            <td><% j.lines.forEach((l) => { %><div><%= fmt.qty(l.quantity) %> <%= l.unit %> · <%= String(l.description).split('\n')[0] %></div><% }) %></td>
-            <td class="rn-status"><%= status(j) %></td>
-          </tr>
-        <% }) %>
-        <% if (!jobs.length) { %><tr><td colspan="3" class="muted">No work was done on this visit.</td></tr><% } %>
-      </tbody>
-    </table>
-
-    <% if (checkin.items.length) { %>
-      <h2>Items handed back</h2>
-      <div class="remarks rn-items"><%= checkin.items.map((i) => `${i.description} (${i.quantity})`).join(' · ') %></div>
-    <% } %>
-    <% if (record.on_approval) { %><p class="small">Released with the approval of <%= checkin.release_allowed_by_name ?? 'the management' %>.</p><% } %>
-
-    <div class="signatures">
-      <div class="sig-row">
-        <div class="sig-name"><span class="label">Released by:</span> <%= record.released_by_name ?? blank %></div>
+    <div class="dn-sign">
+      <h2>Release authorization</h2>
+      <div class="dn-sign-row">
+        <div class="dn-lines">
+          <div><span class="label">Name:</span> <span class="dn-fill"><%= record.released_by_name ?? blank %></span></div>
+          <div><span class="label">Sign/stamp:</span></div>
+        </div>
         <% const staff = locals.signs?.released; %>
         <%# Jome-Tech's side: the company stamp, dated, with their saved signature on it (blank to sign by hand). %>
-        <div class="sig-box"><%- include('partials/stamp', { date: fmt.date(record.created_at), signer: staff }) %></div>
+        <div class="dn-stamp"><%- include('partials/stamp', { date: fmt.date(record.created_at), signer: staff }) %></div>
       </div>
-      <div class="sig-row">
-        <div class="sig-name">
-          <span class="label">Collected by:</span> <%= record.collector_name %>
-          <% if (record.collector_phone || record.collector_id_no) { %>
-            <div class="muted small"><%= [record.collector_phone && fmt.phone(record.collector_phone), record.collector_id_no && `ID ${fmt.mask(record.collector_id_no)}`].filter(Boolean).join(' · ') %></div>
-          <% } %>
+
+      <h2>&#10070; Received the above in good condition</h2>
+      <div class="dn-sign-row">
+        <div class="dn-lines">
+          <div><span class="label">Receiver’s name:</span> <span class="dn-fill"><%= record.collector_name %></span></div>
+          <div><span class="label">ID no:</span> <span class="dn-fill mono"><%= record.collector_id_no ? fmt.mask(record.collector_id_no) : '' %></span></div>
+          <div><span class="label">Tel:</span> <span class="dn-fill"><%= record.collector_phone ? fmt.phone(record.collector_phone) : '' %></span></div>
+          <div class="dn-sig"><span class="label">Sign:</span>
+            <span class="sig-line has-sig"><img src="/check-in/<%= checkin.id %>/release-signature.png" alt="Signature of <%= record.collector_name %>"></span>
+          </div>
+          <div class="muted small">Signed on the device <%= fmt.dateTime(record.created_at) %></div>
         </div>
-        <div class="sig-box">
-          <span class="label">Sign</span>
-          <span class="sig-line has-sig"><img src="/check-in/<%= checkin.id %>/release-signature.png" alt="Signature of <%= record.collector_name %>"></span>
-        </div>
-      </div>
-      <div class="muted small signed-at">Signed on the device <%= fmt.dateTime(record.created_at) %></div>
-      <div class="sig-row">
-        <div class="sig-name">
-          <span class="label">Cleared at the gate by:</span> <%= checkin.status === 'checked_out' ? checkin.checked_out_by_name ?? blank : '' %>
-          <% if (checkin.status === 'checked_out') { %><div class="muted small"><%= fmt.dateTime(checkin.checked_out_at) %></div><% } %>
-        </div>
-        <div class="sig-box"><span class="label">Sign</span><span class="sig-line"></span></div>
+        <div class="dn-customer-stamp"><span class="label">Customer’s stamp</span></div>
       </div>
     </div>
 
     <footer class="muted small">
-      <span><%= checkin.site_name %></span>
+      <span><%= checkin.site_name %> · <%= checkin.number %></span>
       <span>Printed <%= fmt.dateTime(new Date()) %></span>
     </footer>
   </main>

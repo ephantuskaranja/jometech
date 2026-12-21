@@ -78,12 +78,16 @@ test('the balance owing is red; only managers see the amount and can allow the r
   assert.match((await supervisor.get(`/check-in/${owing.checkin}`)).text, /allowed the release .*On credit: paying by 30 Nov/);
 });
 
-test('allowed: the collector signs and the vehicle leaves; the note says “on credit” with no amounts', async () => {
-  await supervisor.get(`/check-in/${owing.checkin}/release`).expect(200);
+test('allowed: the collector signs and the vehicle leaves; the delivery note shows no money', async () => {
+  const form = (await supervisor.get(`/check-in/${owing.checkin}/release`).expect(200)).text;
+  assert.match(form, /The unit is in good working condition\r?\nAll tools as per receiving record/, 'the paper note’s lines, ready to change');
   let res = await release(supervisor, owing.checkin, { signature: '' });
   assert.equal(res.status, 422);
   assert.match(res.text, /Sign in the box above/);
-  res = await release(supervisor, owing.checkin);
+  res = await release(supervisor, owing.checkin, { conditions: 'x'.repeat(151) });
+  assert.equal(res.status, 422);
+  assert.match(res.text, /150 characters or fewer/);
+  res = await release(supervisor, owing.checkin, { collector_id_no: '31234567', conditions: 'The unit is in good working condition\r\n\r\n  Body repair and paint done as per customer’s specifications  ' });
   assert.equal(res.status, 302, res.text);
 
   const c = await db('checkins').where({ id: owing.checkin }).first();
@@ -93,27 +97,33 @@ test('allowed: the collector signs and the vehicle leaves; the note says “on c
   assert.match(r.number, /^RN-\d{4}-\d{4}$/);
   assert.equal(r.collector_phone, '+254700000852');
   assert.equal(Boolean(r.on_approval), true);
+  assert.equal(r.conditions, 'The unit is in good working condition\nBody repair and paint done as per customer’s specifications', 'one a line, empty ones dropped');
   assert.equal((await release(supervisor, owing.checkin)).status, 409, 'once only');
 
   const note = (await supervisor.get(`/check-in/${owing.checkin}/release-note`).expect(200)).text;
-  assert.match(note, /Vehicle Release Note/);
+  assert.match(note, /<h1 class="dn-title">Delivery Note<\/h1>/);
+  assert.match(note, new RegExp(`<title>Delivery note ${r.number} - KEB 851C</title>`), 'the PDF’s file name');
   assert.match(note, new RegExp(r.number));
-  assert.match(note, /Released on credit/);
-  assert.doesNotMatch(note, /100,000|60,000|40,000/, 'status only, no amounts');
+  assert.match(note, /Receive the undermentioned in good condition and order/);
+  assert.doesNotMatch(note, /100,000|60,000|40,000|on credit|Paid in full|Invoice|approval of/i, 'no money, invoices or approvals on the customer’s copy');
+  assert.doesNotMatch(note, /Dropside body 14 ft/, 'no job lines');
   assert.match(note, /Peter Kamau/);
   assert.match(note, /ENG851/, 'engine number');
-  assert.match(note, /Dropside body 14 ft/);
   assert.match(note, /Spare wheel/);
-  assert.match(note, /approval of Test manager/);
+  assert.match(note, /<td>- The unit is in good working condition<\/td>/);
+  assert.match(note, /<td>- Body repair and paint done as per customer’s specifications<\/td>/);
+  assert.doesNotMatch(note, /31234567/, 'the ID number partly hidden');
+  assert.match(note, /4567/);
+  assert.match(note, /class="jt-stamp"/, 'released with the company stamp');
+  assert.match(note, /Customer’s stamp/);
   assert.match(note, new RegExp(`/check-in/${owing.checkin}/release-signature.png`));
   await supervisor.get(`/check-in/${owing.checkin}/release-signature.png`).expect(200);
   const page = (await supervisor.get(`/check-in/${owing.checkin}`)).text;
   assert.match(page, /Collected by <strong>Peter Kamau/);
   assert.match(page, /Released: waiting at the gate/);
-  assert.match(note, /Cleared at the gate by:<\/span> \r?\n/, 'blank until the gate clears it');
 });
 
-test('the gate sees released vehicles, clears them out, and is named on the release note', async () => {
+test('the gate sees released vehicles and clears them out', async () => {
   const sales = await loginAs(app, await makeUser(90, ['sales']));
   await sales.get('/check-in/gate').expect(403);
   let res = await gate.get('/check-in/gate');
@@ -140,15 +150,13 @@ test('the gate sees released vehicles, clears them out, and is named on the rele
   assert.equal((await gate.post(`/check-in/${owing.checkin}/clear`).type('form').send({ _csrf: csrf })).status, 409, 'once only');
   assert.equal((await gate.post(`/check-in/${paidUp.checkin}/clear`).type('form').send({ _csrf: csrf })).status, 409, 'not released yet');
 
-  const note = (await supervisor.get(`/check-in/${owing.checkin}/release-note`)).text;
-  assert.match(note, /Cleared at the gate by:<\/span> Test gate/);
   assert.match((await supervisor.get(`/check-in/${owing.checkin}`)).text, /Cleared at the gate by Test gate/);
 });
 
-test('all green: released without anyone’s approval, the note says “paid in full”', async () => {
+test('all green: released without anyone’s approval', async () => {
   const page = (await supervisor.get(`/check-in/${paidUp.checkin}`)).text;
   assert.match(page, />Ready</);
-  assert.equal((await release(supervisor, paidUp.checkin)).status, 302);
+  assert.equal((await release(supervisor, paidUp.checkin, { conditions: 'All tools as per receiving record' })).status, 302);
   // A supervisor can clear it out too, when no guard is on duty.
   assert.match((await supervisor.get(`/check-in/${paidUp.checkin}`)).text, /Clear out at the gate/);
   assert.equal((await post(supervisor, `/check-in/${paidUp.checkin}/clear`, { back: 'checkin' })).headers.location, `/check-in/${paidUp.checkin}`);
@@ -156,6 +164,5 @@ test('all green: released without anyone’s approval, the note says “paid in 
   const r = await db('vehicle_releases').where({ checkin_id: paidUp.checkin }).first();
   assert.equal(Boolean(r.on_approval), false);
   const note = (await supervisor.get(`/check-in/${paidUp.checkin}/release-note`)).text;
-  assert.match(note, /Paid in full/);
-  assert.doesNotMatch(note, /approval of/);
+  assert.match(note, /<td>- All tools as per receiving record<\/td>/, 'the lines as sent');
 });

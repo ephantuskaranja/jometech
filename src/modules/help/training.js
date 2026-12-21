@@ -144,7 +144,7 @@ export const SHEETS = {
       { title: 'Hand over and release', where: 'Jobs, then Vehicles', steps: [
         'The customer looks at the work and signs.',
         'Once it is invoiced and paid, open its check-in.',
-        'All green: the collector signs. Tap **Sign and release**.'] },
+        'All green: check its condition lines, then the collector signs. Tap **Sign and release**, then print the delivery note.'] },
       { title: 'Attendance, each day', where: 'Staff → Attendance', steps: [
         'Tap **Import punches** and upload the clock machine’s file.',
         'Correct anyone the machine got wrong. No clock-out? Type their paid hours.',

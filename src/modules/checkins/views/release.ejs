@@ -52,8 +52,11 @@
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="signature" x-ref="output">
     <div class="card-body d-grid gap-3">
+      <%# Filled in by the staff releasing it before handing over the device; printed on the Delivery Note. %>
+      <%- include('partials/field', { name: 'conditions', label: 'Its condition, on the delivery note (one a line)', type: 'textarea', rows: 4, value: values.conditions, error: errors.conditions,
+            hint: 'Change a line if it doesn’t fit, e.g. “Body repair and paint done as per customer’s specifications”. Clear a line to leave it off.' }) %>
       <p class="jt-sign-statement mb-0">
-        I have collected this vehicle<%= checkin.items.length ? ' and the items listed above' : '' %> from <%= checkin.site_name %>.
+        I have received this vehicle<%= checkin.items.length ? ' and the items listed above' : '' %> from <%= checkin.site_name %> in good condition, as described above.
       </p>
       <div class="jt-fields">
         <%- include('partials/field', { name: 'collector_name', label: 'Your full name', value: values.collector_name, error: errors.collector_name, required: true, autocomplete: 'off', class: 'jt-full' }) %>

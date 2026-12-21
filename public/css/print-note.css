@@ -84,10 +84,23 @@ footer { display: flex; justify-content: space-between; margin-top: 16px; paddin
 .pf-sign { margin-top: 16px; line-height: 2.1; }
 .pf-sign-line { width: 60mm; height: 14mm; border-bottom: 1px dotted #111827; }
 
-/* ---------- Vehicle release note (checkins/views/release-note.ejs) ---------- */
-.rn-job { width: 34mm; white-space: nowrap; }
-.rn-status { width: 58mm; }
-.rn-items { min-height: 0; }
+/* ---------- Delivery Note (checkins/views/release-note.ejs): the release note, like the paper one ---------- */
+.delivery-note h1.dn-title { margin: 14px 0 12px; text-align: center; color: #b42318; font: 700 13pt Georgia, 'Times New Roman', serif; letter-spacing: .02em; }
+.dn-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.dn-to { flex: 1; }
+.dn-meta { line-height: 1.8; }
+.dn-fill { display: inline-block; min-width: 60mm; border-bottom: 1px dotted #111827; text-transform: uppercase; }
+.dn-meta .dn-fill { min-width: 35mm; }
+.dn-receive { margin: 14px 0 4px; font-weight: 700; text-transform: uppercase; text-decoration: underline; font-size: 10pt; }
+.dn-box td { height: 9mm; padding: 4px 12px; vertical-align: middle; }
+.dn-sign h2 { text-align: left; margin: 14px 0 6px; text-decoration: underline; }
+.dn-sign-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.dn-lines { flex: 1; display: grid; gap: 8px; }
+.dn-sig { display: flex; align-items: flex-end; gap: 8px; }
+.dn-sig .sig-line { max-width: 80mm; }
+.dn-stamp { flex: none; }
+.dn-customer-stamp { flex: none; width: 60mm; height: 34mm; border: 1px dashed #98a2b3; padding: 4px 6px; }
+.dn-customer-stamp .label { color: #98a2b3; }
 
 /* ---------- Final invoice (invoices/views/print.ejs): the proforma's layout, plus what has been paid ---------- */
 .proforma.is-cancelled::after { content: "CANCELLED"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 90pt Archivo, Arial, sans-serif; color: rgb(180 35 24 / .14); transform: rotate(-30deg); pointer-events: none; }

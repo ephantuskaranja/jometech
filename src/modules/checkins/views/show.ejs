@@ -110,7 +110,7 @@
             <% if (releaseRecord) { %>
               <div class="small mt-2">Collected by <strong><%= releaseRecord.collector_name %></strong><%= releaseRecord.collector_phone ? `, ${fmt.phone(releaseRecord.collector_phone)}` : '' %>.
                 <%= releaseRecord.on_approval ? `Released with ${checkin.release_allowed_by_name ?? 'a manager'}’s approval: ${checkin.release_allowed_reason ?? ''}` : '' %></div>
-              <a class="btn btn-outline-primary btn-sm mt-2" href="/check-in/<%= checkin.id %>/release-note"><i class="bi bi-printer"></i>Release note <%= releaseRecord.number %></a>
+              <a class="btn btn-outline-primary btn-sm mt-2" href="/check-in/<%= checkin.id %>/release-note"><i class="bi bi-printer"></i>Delivery note <%= releaseRecord.number %></a>
             <% } %>
             <% if (canClear) { %>
               <form method="post" action="/check-in/<%= checkin.id %>/clear" class="mt-3">

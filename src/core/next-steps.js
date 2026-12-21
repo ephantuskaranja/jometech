@@ -70,7 +70,7 @@ export async function forCheckin(user, checkin, { jobs, list, release }) {
   if (checkin.status === 'released') {
     return {
       tone: 'info', text: 'Released to the customer. The gate checks it out as it leaves.',
-      actions: release ? [{ label: `Print release note ${release.number}`, href: `/check-in/${id}/release-note`, icon: 'printer' }] : [],
+      actions: release ? [{ label: `Print delivery note ${release.number}`, href: `/check-in/${id}/release-note`, icon: 'printer' }] : [],
     };
   }
   if (checkin.status !== 'in_workshop' || checkin.move) return null; // a move shows its own card

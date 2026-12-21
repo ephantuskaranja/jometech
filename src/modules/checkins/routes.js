@@ -246,6 +246,10 @@ const releaseSchema = z.object({
   collector_name: z.string().trim().min(2, 'Type the full name').max(100, 'Use 100 characters or fewer'),
   collector_phone: optionalPhone(),
   collector_id_no: optionalIdNo(),
+  // The Delivery Note's lines on the vehicle's condition: one a line, empty ones dropped.
+  conditions: z.string().optional().default('')
+    .transform((s) => s.split(/\r?\n/).map((l) => l.trim().replace(/\s+/g, ' ')).filter(Boolean))
+    .pipe(z.array(z.string().max(150, 'Keep each line to 150 characters or fewer')).max(8, 'Use 8 lines or fewer')),
   signature: z.string().min(1, 'Sign in the box above').max(400_000, 'The signature is too large. Clear it and sign again.'),
 });
 
@@ -273,6 +277,7 @@ router.get('/check-in/:id/release', manage, async (req, res) => {
   const phone = checkin.driver_phone ?? checkin.contact_phone ?? checkin.brought_by_phone;
   await renderRelease(res, checkin, { values: {
     collector_name: checkin.driver_name ?? checkin.contact_name ?? checkin.brought_by_name ?? '', collector_phone: phone ? fmt.phone(phone) : '', collector_id_no: '',
+    conditions: release.DEFAULT_CONDITIONS.join('\n'),
   } });
 });
 
@@ -287,7 +292,7 @@ router.post('/check-in/:id/release', manage, async (req, res) => {
   if (Object.keys(allErrors).length) return renderRelease(res, checkin, { status: 422, values: { ...req.body, signature: '' }, errors: allErrors });
 
   const { number } = await release.releaseVehicle(checkin.id, { ...data, signature: png }, req);
-  req.session.flash = { type: 'success', text: `${vehicleLabel(checkin)} released to ${data.collector_name}. Release note ${number} is ready to print. The gate clears it out as it leaves.` };
+  req.session.flash = { type: 'success', text: `${vehicleLabel(checkin)} released to ${data.collector_name}. Delivery note ${number} is ready to print. The gate clears it out as it leaves.` };
   res.redirect(`/check-in/${checkin.id}`);
 });
 
@@ -397,18 +402,16 @@ router.post('/check-in/:id/clear', gate, async (req, res) => {
   res.redirect(req.body.back === 'checkin' ? `/check-in/${c.id}` : '/check-in/gate');
 });
 
-// The release note: an A4 page to print or save as PDF. Money only as "paid" or "on credit": the gate and driver see it.
+// The Delivery Note (the release note): an A4 page to print or save as PDF, laid out like the paper one. No money on it.
 router.get('/check-in/:id/release-note', view, async (req, res) => {
   const checkin = await loadCheckin(req);
   const record = await release.releaseOf(checkin.id);
   if (!record) throw httpError(404, `${checkin.number} hasn’t been released yet.`);
-  const list = await release.checklist(checkin.id);
   res.render('checkins/views/release-note', {
     layout: false,
-    title: `Release note ${record.number} - ${vehicleLabel(checkin)}`,
+    title: `Delivery note ${record.number} - ${vehicleLabel(checkin)}`,
     checkin, record, vehicleLabel, typeLabel, company: config.company,
     signs: await staffSignatures({ released: record.released_by }),
-    jobs: await release.withWork(list.jobs),
   });
 });
 
