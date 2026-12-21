@@ -11,12 +11,14 @@ import * as deliveries from '../gate/deliveries.js';
 import { getOrder, itemOptions } from '../purchasing/service.js';
 import { listCategories } from '../items/service.js';
 import { sheetSize, SHEET_UNITS } from '../../core/sheet.js';
+import { fmt } from '../../core/format.js';
 
 // Goods received against a purchase order, and the stock page.
 
 export const router = Router();
 const seeReceipts = canAny('purchasing.manage', 'purchasing.approve', 'inventory.manage');
 const receive = canAny('purchasing.manage');
+const approveExtras = canAny('purchasing.approve'); // managers: goods received beyond the order
 const seeStock = canAny('inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve');
 
 const receiptSchema = z.object({
@@ -25,6 +27,7 @@ const receiptSchema = z.object({
   invoice_ref: optionalText(60),
   transport_cost: optionalAmount(),
   notes: optionalText(2000),
+  extra_reason: optionalText(255),
 });
 
 const number = (v) => Number(String(v ?? '').replace(/[,\s]/g, ''));
@@ -86,7 +89,9 @@ async function loadOrder(req) {
 }
 
 function renderForm(res, { status = 200, order, arrivals, values, rows, errors = {} }) {
-  res.status(status).render('stock/views/receive', { title: `Receive ${order.number}`, order, arrivals, values, rows, errors });
+  res.status(status).render('stock/views/receive', {
+    title: `Receive ${order.number}`, order, arrivals, values, rows, errors, canApproveExtra: res.locals.user?.can('purchasing.approve') ?? false,
+  });
 }
 
 /** Arrivals the gate logged in for this order at this site: goods are received only against one of them. */
@@ -115,7 +120,7 @@ router.post('/purchase-orders/:id/receive', receive, async (req, res) => {
   const order = await loadOrder(req);
   canReceive(req, order);
   const arrivals = await arrivalsFor(req, order);
-  const values = { delivery_id: '', received_on: '', delivery_note: '', invoice_ref: '', transport_cost: '', notes: '', ...req.body };
+  const values = { delivery_id: '', received_on: '', delivery_note: '', invoice_ref: '', transport_cost: '', notes: '', extra_reason: '', approve_extra: '', ...req.body };
   const { data, errors } = check(receiptSchema, req.body);
   const { shown, lines, error } = readLines(req.body, rowsFor(order));
   const all = { ...errors, ...(error ? { lines: error } : {}) };
@@ -123,8 +128,11 @@ router.post('/purchase-orders/:id/receive', receive, async (req, res) => {
   if (!arrivals.some((d) => d.id === deliveryId)) all.delivery_id = 'Choose the delivery the gate logged in';
   if (Object.keys(all).length) return renderForm(res, { status: 422, order, arrivals, values, rows: shown, errors: all });
   try {
-    const { id, number: receiptNumber, changes } = await stock.receiveGoods(order.id, { ...data, delivery_id: deliveryId, lines }, req);
-    req.session.flash = changes.length
+    const approveExtra = req.body.approve_extra === '1' && req.user.can('purchasing.approve');
+    const { id, number: receiptNumber, changes, extraWaiting } = await stock.receiveGoods(order.id, { ...data, delivery_id: deliveryId, lines, approve_extra: approveExtra }, req);
+    req.session.flash = extraWaiting
+      ? { type: 'warning', text: `${receiptNumber} saved. What was ordered is in stock; keep the extra aside until a manager approves it on ${receiptNumber}.` }
+      : changes.length
       ? { type: 'warning', text: `${receiptNumber} saved and stock updated. Big price change: ${changes.join(', ')}.` }
       : { type: 'success', text: `${receiptNumber} saved and stock updated.` };
     res.redirect(`/goods-received/${id}`);
@@ -259,7 +267,32 @@ router.get('/goods-received/:id', seeReceipts, async (req, res) => {
     title: receipt.number, receipt,
     entries: await history('goods_receipt', receipt.id),
     canReverse: req.user.can('purchasing.manage') && !receipt.reversed_at,
+    canDecideExtra: req.user.can('purchasing.approve') && !receipt.reversed_at,
   });
+});
+
+// Goods received beyond the order: a manager approves them into stock (their cost joins the GRN) or refuses them.
+router.post('/goods-received/:id/extra/:line/approve', approveExtras, async (req, res) => {
+  const receipt = await loadReceipt(req);
+  const line = receipt.lines.find((l) => l.id === Number(req.params.line));
+  if (!line) throw httpError(404, 'That line isn’t on this goods received note.');
+  const r = await stock.approveExtra(line.id, req);
+  req.session.flash = { type: 'success', text: `${r.extra} more ${r.item} approved: in stock, and KES ${fmt.money(r.value)} added to ${r.number}.` };
+  res.redirect(`/goods-received/${receipt.id}`);
+});
+
+router.post('/goods-received/:id/extra/:line/refuse', approveExtras, async (req, res) => {
+  const receipt = await loadReceipt(req);
+  const line = receipt.lines.find((l) => l.id === Number(req.params.line));
+  if (!line) throw httpError(404, 'That line isn’t on this goods received note.');
+  const reason = String(req.body.reason ?? '').trim().replace(/\s+/g, ' ');
+  if (reason.length < 3 || reason.length > 255) {
+    req.session.flash = { type: 'warning', text: 'Say why the extra is refused (3 to 255 characters), e.g. “Not needed: send it back”.' };
+    return res.redirect(`/goods-received/${receipt.id}`);
+  }
+  const r = await stock.refuseExtra(line.id, reason, req);
+  req.session.flash = { type: 'warning', text: `${r.extra} more ${r.item} refused on ${r.number}: it goes back to the supplier.` };
+  res.redirect(`/goods-received/${receipt.id}`);
 });
 
 router.post('/goods-received/:id/reverse', receive, async (req, res) => {

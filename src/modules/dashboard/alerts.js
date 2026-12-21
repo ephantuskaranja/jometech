@@ -6,6 +6,7 @@ import { categoryLabel, monthLabel, REGULAR } from '../costing/running-costs.js'
 import { openRequests } from '../purchasing/requests.js';
 import { waitingAt as arrivalsAt, WAIT_WARN_HOURS } from '../checkins/arrivals.js';
 import { autoClearedToday } from '../visitors/service.js';
+import { extrasWaiting } from '../stock/service.js';
 
 // "Needs attention" at the top of the dashboard: the actual things that are late or waiting, named,
 // each with a link. Only what this person deals with (by permission); nothing shows when all is well.
@@ -98,6 +99,14 @@ async function requestsToApprove(siteIds, today) {
   })), '/purchase-requests?show=pending');
 }
 
+/** For managers: goods received beyond the order, kept aside until approved or refused. */
+async function extrasToApprove(siteIds) {
+  const rows = await extrasWaiting(siteIds);
+  return group('extras', 'warn', 'box-seam', `${plural(rows.length, 'delivery line')} with more than was ordered`, rows.map((l) => ({
+    text: `${l.number} · ${fmt.qty(l.extra_qty)} more ${l.item_name}`, sub: `${l.supplier_name}, received ${fmt.dateTime(l.created_at)}: approve or refuse`, href: `/goods-received/${l.receipt_id}#extra`,
+  })), '/goods-received');
+}
+
 /** For stores: approved, so it can go to the supplier. */
 async function ordersToSend(siteIds) {
   const rows = await db('purchase_orders as o').join('suppliers as s', 's.id', 'o.supplier_id').whereIn('o.site_id', siteIds).where('o.status', 'approved')
@@ -176,6 +185,7 @@ export async function alertsFor(user, site) {
     can(user, 'payroll.approve') ? payrollToApprove(siteIds) : null,
     can(user, 'inventory.approve') ? adjustmentsToApprove(siteIds) : null,
     can(user, 'purchasing.approve') ? requestsToApprove(siteIds, today) : can(user, 'purchasing.manage') ? ordersToSend(siteIds) : null,
+    can(user, 'purchasing.approve') ? extrasToApprove(siteIds) : null,
     can(user, 'inventory.manage', 'stores.issue', 'purchasing.manage', 'purchasing.approve') ? lowStock() : null,
     site && can(user, 'attendance.manage') ? attendanceNotConfirmed(site, state) : null,
     site && can(user, 'costing.view') ? runningCostsMissing(site, today, state) : null,

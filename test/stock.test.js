@@ -103,7 +103,7 @@ test('only an approved order can receive goods; those who can’t buy can’t re
   await store.get('/goods-received').expect(200);
 });
 
-test('a price is needed for what arrived, and you can’t receive more than is left', async () => {
+test('a price is needed for what arrived, and more than is left needs a reason', async () => {
   const id = await approvedOrder([plate, 9, 12, 4, 'ft']);
   let res = await receive(id, [[9, '']]);
   assert.equal(res.status, 422);
@@ -114,7 +114,7 @@ test('a price is needed for what arrived, and you can’t receive more than is l
   assert.match(res.text, /whole pieces/);
   res = await receive(id, [[10, '300']]);
   assert.equal(res.status, 422);
-  assert.match(res.text, /Only 9 left/);
+  assert.match(res.text, /More than was ordered: say why it came/);
   assert.equal(num((await item(plate.name)).on_hand_qty), 0, 'nothing went into stock');
   assert.equal(await orderStatus(id), 'approved');
   await db('purchase_orders').where({ id }).update({ status: 'cancelled' });
@@ -148,7 +148,7 @@ test('a plate goes in by sq ft and by sheet; the average follows each delivery; 
 
   // Only 4 left, and the price went up to 330: (72,000 + 63,360) ÷ 432 = 313.3333
   res = await receive(id, [[5, '330']]);
-  assert.match(res.text, /Only 4 left/);
+  assert.match(res.text, /More than was ordered: say why it came/);
   res = await receive(id, [[4, '330']]);
   assert.equal(res.status, 302, res.text);
   p = await item(plate.name);
@@ -281,4 +281,87 @@ test('an item’s stock figures can’t be typed over from its form', async () =
   const after = await item(plate.name);
   assert.equal(num(after.on_hand_qty), num(before.on_hand_qty));
   assert.equal(num(after.avg_cost), num(before.avg_cost));
+});
+
+test('more than ordered: the extra waits out of stock until a manager approves it, then its cost joins the GRN', async () => {
+  await post(store, '/items', { name: 'Test Washer', category: 'Other', priced_by: 'unit', unit: 'Pc' });
+  const washer = await item('Test Washer');
+  const onHand = async () => num((await item('Test Washer')).on_hand_qty);
+
+  // 13 came for an order of 10, at 50 each
+  const id = await approvedOrder([washer, 10]);
+  await arrive(id);
+  let res = await receive(id, [[13, '50']], { extra_reason: 'Supplier sent a full box of 13' });
+  assert.equal(res.status, 302, res.text);
+  const grnId = idOf(res.headers.location);
+  assert.equal(await onHand(), 10, 'only what was ordered goes in');
+  let [line] = await db('goods_receipt_lines').where({ receipt_id: grnId });
+  assert.equal(num(line.quantity), 10);
+  assert.equal(num(line.extra_qty), 3);
+  assert.equal(line.extra_status, 'waiting');
+  assert.equal(num((await db('goods_receipts').where({ id: grnId }).first()).goods_total), 500);
+  assert.equal(await orderStatus(id), 'received');
+
+  let page = (await store.get(`/goods-received/${grnId}`)).text;
+  assert.match(page, /Supplier sent a full box of 13/);
+  assert.match(page, /Waiting for a manager/);
+  assert.doesNotMatch(page, /Approve into stock/, 'stores can’t approve it');
+  assert.equal((await post(store, `/goods-received/${grnId}/extra/${line.id}/approve`)).status, 403);
+  assert.match((await manager.get('/')).text, /with more than was ordered/, 'on the manager’s dashboard');
+
+  res = await post(manager, `/goods-received/${grnId}/extra/${line.id}/approve`);
+  assert.equal(res.status, 302);
+  assert.equal(await onHand(), 13);
+  [line] = await db('goods_receipt_lines').where({ receipt_id: grnId });
+  assert.equal(num(line.quantity), 13);
+  assert.equal(num(line.goods_amount), 650);
+  assert.equal(line.extra_status, 'accepted');
+  assert.equal(num((await db('goods_receipts').where({ id: grnId }).first()).goods_total), 650, 'the extra’s cost joins the GRN');
+  assert.equal(num((await orderLines(id))[0].received_qty), 13);
+  assert.equal(num((await item('Test Washer')).avg_cost), 50);
+  assert.equal((await post(manager, `/goods-received/${grnId}/extra/${line.id}/approve`)).status, 409, 'once only');
+  page = (await manager.get(`/goods-received/${grnId}`)).text;
+  assert.match(page, /Approved/);
+  assert.match(page, /650\.00/);
+
+  // Refused: back to the supplier, never in stock
+  const id2 = await approvedOrder([washer, 2]);
+  await arrive(id2);
+  res = await receive(id2, [[3, '50']], { extra_reason: 'One too many' });
+  const grn2 = idOf(res.headers.location);
+  const [line2] = await db('goods_receipt_lines').where({ receipt_id: grn2 });
+  assert.equal(await onHand(), 15);
+  assert.equal((await post(manager, `/goods-received/${grn2}/extra/${line2.id}/refuse`, { reason: '' })).status, 302);
+  assert.equal((await db('goods_receipt_lines').where({ id: line2.id }).first()).extra_status, 'waiting', 'a reason is needed');
+  await post(manager, `/goods-received/${grn2}/extra/${line2.id}/refuse`, { reason: 'Not needed: send it back' });
+  assert.equal((await db('goods_receipt_lines').where({ id: line2.id }).first()).extra_status, 'refused');
+  assert.equal(await onHand(), 15);
+  assert.match((await manager.get(`/goods-received/${grn2}`)).text, /Back to the supplier: Not needed: send it back/);
+
+  // A manager receiving it approves it on the spot
+  const id3 = await approvedOrder([washer, 4]);
+  await arrive(id3);
+  const ids = (await orderLines(id3)).map((l) => l.id);
+  res = await post(manager, `/purchase-orders/${id3}/receive`, {
+    delivery_id: (await waitingArrival(id3)).id, received_on: localDay(), line_id: ids, line_quantity: ['5'], line_price: ['50'], line_rejected: [''],
+    extra_reason: 'Bonus washer', approve_extra: '1',
+  });
+  assert.equal(res.status, 302, res.text);
+  assert.equal(await onHand(), 20);
+  const [line3] = await db('goods_receipt_lines').where({ receipt_id: idOf(res.headers.location) });
+  assert.equal(line3.extra_status, 'accepted');
+  assert.equal(num(line3.goods_amount), 250);
+
+  // Stores can't approve on the spot by sending the box anyway
+  const id4 = await approvedOrder([washer, 1]);
+  res = await receive(id4, [[2, '50']], { extra_reason: 'Extra', approve_extra: '1' });
+  const grn4 = idOf(res.headers.location);
+  const [line4] = await db('goods_receipt_lines').where({ receipt_id: grn4 });
+  assert.equal(line4.extra_status, 'waiting');
+  assert.equal(await onHand(), 21);
+  // Reversing the GRN takes the waiting extra back with it
+  await post(store, `/goods-received/${grn4}/reverse`, { reason: 'Wrong order' });
+  assert.equal((await db('goods_receipt_lines').where({ id: line4.id }).first()).extra_status, 'refused');
+  assert.equal(await onHand(), 20);
+  assert.equal((await post(manager, `/goods-received/${grn4}/extra/${line4.id}/approve`)).status, 409);
 });

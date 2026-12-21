@@ -1291,11 +1291,16 @@ document.addEventListener('alpine:init', () => {
 
   // Receiving goods (stock/views/receive.ejs): running totals, and transport shared by value.
   // The sums here are only for showing; the server works out what is saved.
-  Alpine.data('receiveForm', ({ rows = [], transport = '' } = {}) => {
+  // More than is left on a line: the extra is shown apart, and waits for a manager unless one approves it here.
+  Alpine.data('receiveForm', ({ rows = [], transport = '', approve = false } = {}) => {
     const num = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
     return {
-      rows, transport,
-      stockQty(r) { return num(r.quantity) * (r.area ?? 1); },
+      rows, transport, approve,
+      extra(r) { return Math.max(0, Math.round((num(r.quantity) - r.left) * 1000) / 1000); },
+      get anyExtra() { return this.rows.some((r) => this.extra(r) > 0); },
+      extraCost(r) { return Math.round(this.extra(r) * (r.area ?? 1) * num(r.price) * 100) / 100; },
+      get extraTotal() { return this.rows.reduce((sum, r) => sum + this.extraCost(r), 0); },
+      stockQty(r) { return (this.approve ? num(r.quantity) : num(r.quantity) - this.extra(r)) * (r.area ?? 1); },
       goods(r) { return Math.round(this.stockQty(r) * num(r.price) * 100) / 100; },
       get goodsTotal() { return this.rows.reduce((sum, r) => sum + this.goods(r), 0); },
       get transportNum() { return num(this.transport); },

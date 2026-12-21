@@ -37,7 +37,8 @@
               <tr>
                 <td><%= l.item_name %>
                   <% if (l.size_unit) { %><span class="jt-sub"><%= Number(l.length) %> × <%= Number(l.width) %> <%= l.size_unit %></span><% } %>
-                  <% if (Number(l.rejected_qty) > 0) { %><span class="jt-sub text-danger"><%= fmt.qty(l.rejected_qty) %> rejected or damaged: not in stock</span><% } %></td>
+                  <% if (Number(l.rejected_qty) > 0) { %><span class="jt-sub text-danger"><%= fmt.qty(l.rejected_qty) %> rejected or damaged: not in stock</span><% } %>
+                  <% if (l.extra_status) { %><span class="jt-sub<%= l.extra_status === 'waiting' ? ' text-warning-emphasis' : l.extra_status === 'refused' ? ' text-danger' : '' %>"><%= fmt.qty(l.extra_qty) %> more than ordered: <%= { waiting: 'waiting for a manager, not in stock', accepted: 'approved, included', refused: 'refused, back to the supplier' }[l.extra_status] %></span><% } %></td>
                 <td class="text-end text-nowrap"><%= fmt.qty(l.quantity) %> <%= l.priced_by === 'area' ? 'pcs' : l.item_unit %>
                   <% if (l.priced_by === 'area') { %><span class="jt-sub"><%= fmt.money(stockQty) %> sq ft</span><% } %></td>
                 <td class="text-end jt-num text-nowrap"><%= l.unit_price === null ? '—' : fmt.money(l.unit_price) %>
@@ -55,6 +56,46 @@
       </div>
       <% if (receipt.notes) { %><div class="card-body border-top small" style="white-space: pre-line"><%= receipt.notes %></div><% } %>
 </section>
+
+<%# Goods received beyond the order: out of stock until a manager approves them; their cost then joins this note. %>
+<% const extras = receipt.lines.filter((l) => l.extra_status); %>
+<% if (extras.length) { %>
+  <section class="card mb-4" id="extra">
+    <div class="card-header"><h2 class="h6 mb-0">More than was ordered</h2></div>
+    <div class="card-body d-grid gap-3">
+      <% if (receipt.extra_reason) { %><p class="small mb-0"><span class="text-body-secondary">Why, from <%= receipt.received_name ?? 'stores' %>:</span> <%= receipt.extra_reason %></p><% } %>
+      <% extras.forEach((l) => {
+           const unit = l.priced_by === 'area' ? 'pcs' : l.item_unit;
+           const value = Number(l.extra_qty) * (l.area_sq_ft === null ? 1 : Number(l.area_sq_ft)) * Number(l.unit_price); %>
+        <div class="border rounded p-3 d-grid gap-2" x-data="{ refusing: false }">
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <strong><%= fmt.qty(l.extra_qty) %> <%= unit %> <%= l.item_name %></strong>
+            <span class="text-body-secondary small">at <%= fmt.money(l.unit_price) %>: KES <%= fmt.money(value) %></span>
+            <span class="ms-auto"><%- include('partials/pill', { text: { waiting: 'Waiting for a manager', accepted: 'Approved', refused: 'Refused' }[l.extra_status], tone: { waiting: 'warn', accepted: 'ok', refused: 'bad' }[l.extra_status] }) %></span>
+          </div>
+          <% if (l.extra_status !== 'waiting') { %>
+            <div class="small text-body-secondary"><%= l.extra_status === 'accepted' ? 'Into stock, its cost included above' : `Back to the supplier: ${l.extra_note}` %>. <%= l.extra_decided_name ?? '' %>, <%= fmt.dateTime(l.extra_decided_at) %></div>
+          <% } else if (canDecideExtra) { %>
+            <div class="d-flex flex-wrap gap-2" x-show="!refusing">
+              <form method="post" action="/goods-received/<%= receipt.id %>/extra/<%= l.id %>/approve">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-check2"></i>Approve into stock</button>
+              </form>
+              <button type="button" class="btn btn-outline-secondary btn-sm" @click="refusing = true"><i class="bi bi-x-circle"></i>Refuse</button>
+            </div>
+            <form method="post" action="/goods-received/<%= receipt.id %>/extra/<%= l.id %>/refuse" class="d-grid gap-2" x-show="refusing" x-cloak>
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <%- include('partials/field', { name: 'reason', id: `refuse-${l.id}`, label: 'Why refuse it?', placeholder: 'e.g. Not needed: send it back', required: true }) %>
+              <div class="d-flex gap-2"><button class="btn btn-danger btn-sm" type="submit">Refuse: back to the supplier</button><button class="btn btn-link btn-sm" type="button" @click="refusing = false">Cancel</button></div>
+            </form>
+          <% } else { %>
+            <div class="small text-body-secondary">Keep it aside: a manager approves it here before it goes into stock.</div>
+          <% } %>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+<% } %>
 
 <div class="row g-4">
   <div class="col-lg-8 d-grid gap-4 align-content-start">

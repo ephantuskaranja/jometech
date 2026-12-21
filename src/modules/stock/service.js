@@ -56,7 +56,9 @@ export async function changeBalance(trx, { siteId, itemId, line, by }) {
 
 /**
  * Goods arrive. `input.lines`: { line_id, quantity, rejected, unit_price }.
- * @returns {Promise<{ id: number, number: string, changes: string[] }>}
+ * More than is left on a line: the extra needs `input.extra_reason`. It is kept on the GRN, out of stock,
+ * until a manager approves it (approveExtra), unless `input.approve_extra` (the person receiving is a manager).
+ * @returns {Promise<{ id: number, number: string, changes: string[], extraWaiting: boolean }>}
  */
 export async function receiveGoods(orderId, input, actor) {
   return db.transaction(async (trx) => {
@@ -68,13 +70,17 @@ export async function receiveGoods(orderId, input, actor) {
     const rows = input.lines.map((row) => {
       const line = orderLines.find((l) => l.id === row.line_id);
       if (!line) throw err(422, 'That line isn’t on this order.', 'lines');
-      const left = Number(line.quantity) - Number(line.received_qty);
-      if (row.quantity > left + 1e-9) throw err(422, `Only ${left} left to receive on one of the lines. Check the quantity, or change the order first.`, 'lines');
+      const left = Math.max(0, round3(Number(line.quantity) - Number(line.received_qty)));
+      const extra = Math.max(0, round3(row.quantity - left));
+      // The extra waits for a manager, out of stock, unless the person receiving approves it.
+      const quantity = extra && !input.approve_extra ? left : row.quantity;
       // Rounded as the database stores it, so what goes in is exactly what a reversal takes out.
-      const stockQty = round3(line.area_sq_ft === null ? row.quantity : row.quantity * Number(line.area_sq_ft));
-      return { ...row, line, stockQty, goods: row.quantity > 0 ? round2(stockQty * row.unit_price) : 0 };
+      const stockQty = round3(line.area_sq_ft === null ? quantity : quantity * Number(line.area_sq_ft));
+      return { ...row, quantity, extra, line, stockQty, goods: quantity > 0 ? round2(stockQty * row.unit_price) : 0 };
     });
-    if (!rows.some((r) => r.quantity > 0)) throw err(422, 'Enter what arrived.', 'lines');
+    if (!rows.some((r) => r.quantity > 0 || r.extra > 0)) throw err(422, 'Enter what arrived.', 'lines');
+    const extras = rows.filter((r) => r.extra > 0);
+    if (extras.length && !input.extra_reason) throw err(422, 'More than was ordered: say why it came, e.g. “Supplier sent a full bundle of 12”.', 'extra_reason');
     // Only against a delivery the gate logged in for this order (step 26b): one arrival, one GRN.
     const arrival = await claimForReceipt(trx, { deliveryId: input.delivery_id, orderId, siteId: actor.site.id });
 
@@ -84,6 +90,7 @@ export async function receiveGoods(orderId, input, actor) {
     const [id] = await trx('goods_receipts').insert({
       number, order_id: orderId, site_id: actor.site.id, received_on: input.received_on, delivery_note: input.delivery_note ?? arrival.delivery_note, invoice_ref: input.invoice_ref,
       goods_total: goodsTotal, transport_cost: input.transport_cost ?? 0, notes: input.notes, received_by: actor.user.id,
+      extra_reason: extras.length ? input.extra_reason : null,
     });
 
     const changes = [];
@@ -94,7 +101,11 @@ export async function receiveGoods(orderId, input, actor) {
       const accepted = r.quantity > 0;
       await trx('goods_receipt_lines').insert({
         receipt_id: id, order_line_id: r.line.id, item_id: item.id, quantity: r.quantity, rejected_qty: r.rejected, stock_qty: r.stockQty,
-        unit_price: accepted ? r.unit_price : null, previous_price: accepted ? item.current_price : null, goods_amount: r.goods, transport_share: share,
+        unit_price: accepted || r.extra ? r.unit_price : null, previous_price: accepted ? item.current_price : null, goods_amount: r.goods, transport_share: share,
+        extra_qty: r.extra,
+        ...(r.extra ? input.approve_extra
+          ? { extra_status: 'accepted', extra_decided_by: actor.user.id, extra_decided_at: trx.fn.now() }
+          : { extra_status: 'waiting' } : {}),
       });
       if (!accepted) continue;
 
@@ -118,9 +129,74 @@ export async function receiveGoods(orderId, input, actor) {
     await trx('gate_deliveries').where({ id: arrival.id }).update({ status: 'received', receipt_id: id });
     await audit(trx, actor, { entity: 'gate_delivery', id: arrival.id, action: 'received', summary: number });
     await audit(trx, actor, { entity: 'goods_receipt', id, action: 'create', summary: `Against ${order.number}, ${arrival.number}` });
+    if (extras.length) {
+      const what = extras.map((r) => `${r.extra} more ${r.line.area_sq_ft === null ? '' : 'pcs '}than ordered`).join(', ');
+      await audit(trx, actor, { entity: 'goods_receipt', id, action: input.approve_extra ? 'extra_accepted' : 'extra_received', summary: `${what}: ${input.extra_reason}` });
+    }
     await audit(trx, actor, { entity: 'purchase_order', id: orderId, action: 'po_received', summary: number });
-    return { id, number, changes };
+    return { id, number, changes, extraWaiting: extras.length > 0 && !input.approve_extra };
   });
+}
+
+/** What a waiting extra on a GRN line adds, as it goes into stock. */
+async function lockedExtra(trx, lineId) {
+  const l = await trx('goods_receipt_lines as gl').join('goods_receipts as g', 'g.id', 'gl.receipt_id')
+    .where('gl.id', lineId).forUpdate().first('gl.*', 'g.number', 'g.site_id', 'g.reversed_at', 'g.order_id');
+  if (!l || l.extra_status === null) throw httpError(404, 'That line has no extra goods.');
+  if (l.reversed_at) throw httpError(409, `${l.number} was reversed: nothing to decide.`);
+  if (l.extra_status !== 'waiting') throw httpError(409, `The extra on ${l.number} has already been ${l.extra_status === 'accepted' ? 'approved' : 'refused'}.`);
+  return l;
+}
+
+/**
+ * A manager approves goods received beyond the order: they go into stock at the line's price, and their
+ * cost joins the GRN (line and total). The order line shows them as received.
+ */
+export async function approveExtra(lineId, actor) {
+  return db.transaction(async (trx) => {
+    const l = await lockedExtra(trx, lineId);
+    const orderLine = await trx('purchase_order_lines').where({ id: l.order_line_id }).forUpdate().first();
+    const item = await trx('items').where({ id: l.item_id }).forUpdate().first();
+    const extra = Number(l.extra_qty);
+    const stockQty = round3(orderLine.area_sq_ft === null ? extra : extra * Number(orderLine.area_sq_ft));
+    const value = round2(stockQty * Number(l.unit_price));
+    const qty = round3(Number(item.on_hand_qty) + stockQty);
+    const stockValue = Number(item.stock_value) + value;
+    await trx('items').where({ id: item.id }).update({ on_hand_qty: qty, stock_value: round4(stockValue), avg_cost: round4(stockValue / qty) });
+    const key = await changeBalance(trx, { siteId: l.site_id, itemId: item.id, line: orderLine, by: extra });
+    await trx('stock_movements').insert({
+      type: 'receive', site_id: l.site_id, item_id: item.id, size_key: key, quantity: extra, stock_qty: stockQty, value: round4(value), receipt_id: l.receipt_id, created_by: actor.user.id,
+    });
+    await trx('goods_receipt_lines').where({ id: l.id }).update({
+      quantity: round3(Number(l.quantity) + extra), stock_qty: round3(Number(l.stock_qty) + stockQty), goods_amount: round2(Number(l.goods_amount) + value),
+      previous_price: l.previous_price ?? item.current_price,
+      extra_status: 'accepted', extra_decided_by: actor.user.id, extra_decided_at: trx.fn.now(),
+    });
+    await trx('goods_receipts').where({ id: l.receipt_id }).increment('goods_total', value);
+    await trx('purchase_order_lines').where({ id: orderLine.id }).update({ received_qty: round3(Number(orderLine.received_qty) + extra) });
+    await trx('purchase_orders').where({ id: l.order_id }).update({ status: await statusFromLines(trx, l.order_id) });
+    await audit(trx, actor, { entity: 'goods_receipt', id: l.receipt_id, action: 'extra_accepted', summary: `${extra} more ${item.name}: KES ${value.toFixed(2)} into stock` });
+    return { number: l.number, receiptId: l.receipt_id, item: item.name, extra, value };
+  });
+}
+
+/** A manager refuses the extra: it never goes into stock, and goes back to the supplier. */
+export async function refuseExtra(lineId, reason, actor) {
+  return db.transaction(async (trx) => {
+    const l = await lockedExtra(trx, lineId);
+    const item = await trx('items').where({ id: l.item_id }).first('name');
+    await trx('goods_receipt_lines').where({ id: l.id }).update({ extra_status: 'refused', extra_note: reason, extra_decided_by: actor.user.id, extra_decided_at: trx.fn.now() });
+    await audit(trx, actor, { entity: 'goods_receipt', id: l.receipt_id, action: 'extra_refused', summary: `${Number(l.extra_qty)} more ${item.name}: ${reason}` });
+    return { number: l.number, receiptId: l.receipt_id, item: item.name, extra: Number(l.extra_qty) };
+  });
+}
+
+/** Extras waiting for a manager at these sites, oldest first (dashboard). */
+export function extrasWaiting(siteIds) {
+  return db('goods_receipt_lines as gl').join('goods_receipts as g', 'g.id', 'gl.receipt_id').join('items as i', 'i.id', 'gl.item_id')
+    .join('purchase_orders as o', 'o.id', 'g.order_id').join('suppliers as s', 's.id', 'o.supplier_id')
+    .whereIn('g.site_id', siteIds).where('gl.extra_status', 'waiting').whereNull('g.reversed_at').orderBy('gl.id')
+    .select('gl.id', 'gl.extra_qty', 'g.id as receipt_id', 'g.number', 'g.created_at', 'i.name as item_name', 's.name as supplier_name');
 }
 
 /**
@@ -162,6 +238,8 @@ export async function reverseReceipt(id, reason, actor) {
     }
 
     await trx('goods_receipts').where({ id }).update({ reversed_at: trx.fn.now(), reversed_by: actor.user.id, reversed_reason: reason });
+    // An extra still waiting goes back with the rest.
+    await trx('goods_receipt_lines').where({ receipt_id: id, extra_status: 'waiting' }).update({ extra_status: 'refused', extra_note: 'The goods received note was reversed', extra_decided_by: actor.user.id, extra_decided_at: trx.fn.now() });
     // The arrival it came from waits for stores again, to be received properly.
     const arrival = await trx('gate_deliveries').where({ receipt_id: id }).forUpdate().first('id');
     if (arrival) {
@@ -260,8 +338,9 @@ export async function getReceipt(id) {
   r.lines = await db('goods_receipt_lines as gl')
     .join('items as i', 'i.id', 'gl.item_id')
     .join('purchase_order_lines as ol', 'ol.id', 'gl.order_line_id')
+    .leftJoin('users as xu', 'xu.id', 'gl.extra_decided_by')
     .where('gl.receipt_id', id).orderBy('ol.sort_order')
-    .select('gl.*', 'i.name as item_name', 'i.unit as item_unit', 'i.priced_by', 'ol.length', 'ol.width', 'ol.size_unit');
+    .select('gl.*', 'i.name as item_name', 'i.unit as item_unit', 'i.priced_by', 'ol.length', 'ol.width', 'ol.size_unit', 'ol.area_sq_ft', 'xu.name as extra_decided_name');
   return r;
 }
 

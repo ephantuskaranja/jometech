@@ -192,7 +192,7 @@ export const SHEETS = {
         'Find the truck under **At the gate**.',
         'Tap **Receive** and count everything.',
         'Type what really came, the real prices, and what you rejected.',
-        'Save. The goods are in stock.'] },
+        'More than ordered? Say why. Keep the extra aside until a manager approves it.'] },
       { title: 'Offcuts and bending', where: 'Stock', steps: [
         'Usable piece left? Tap **Record offcuts** and choose the job.',
         'Plates going to be bent? Tap **Send to bending**.',
@@ -222,7 +222,8 @@ export const SHEETS = {
         'Tap **Review**, check who gets what, then approve. The orders are made for you.'] },
       { title: 'Approve the rest', where: 'Purchasing, Stock', steps: [
         'Orders written by stores: check the items and prices, then approve or send back.',
-        'Stock adjustments and count differences: approve or reject with a reason.'] },
+        'Stock adjustments and count differences: approve or reject with a reason.',
+        'More delivered than ordered: on the goods received note, **Approve into stock** or **Refuse**.'] },
       { title: 'Invoice a job', where: 'Invoices', steps: [
         'Make the invoice on the job. Its lines come from the proforma and extra work.',
         'Check the draft, then issue it. Issuing locks it.',

@@ -5,7 +5,7 @@
   sub: `From ${order.supplier_name}, into stock at ${site.name}. Prices come from the eTIMS receipt, excluding VAT.`,
 }) %>
 
-<form method="post" action="/purchase-orders/<%= order.id %>/receive" novalidate x-data="receiveForm(<%= JSON.stringify({ rows, transport: values.transport_cost ?? '' }) %>)">
+<form method="post" action="/purchase-orders/<%= order.id %>/receive" novalidate x-data="receiveForm(<%= JSON.stringify({ rows, transport: values.transport_cost ?? '', approve: values.approve_extra === '1' }) %>)">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
   <%# The arrival the gate logged in: one GRN per arrival. %>
@@ -54,6 +54,10 @@
             <div><label class="form-label" :for="`g-r-${row.line_id}`">Rejected or damaged</label><input class="form-control text-end jt-num" :id="`g-r-${row.line_id}`" name="line_rejected" inputmode="decimal" data-number="decimal" x-model="row.rejected"></div>
             <div><label class="form-label" :for="`g-p-${row.line_id}`" x-text="`Price per ${row.price_unit}`"></label><input class="form-control text-end jt-num" :id="`g-p-${row.line_id}`" name="line_price" inputmode="decimal" data-number="decimal" x-model="row.price"></div>
           </div>
+          <div class="jt-warn-box small" x-show="extra(row) > 0" x-cloak>
+            <i class="bi bi-exclamation-triangle"></i>
+            <span x-text="`${extra(row)} ${row.unit} more than ordered (${row.left} left). ${approve ? 'You approve it: it goes into stock with the rest.' : 'It stays out of stock until a manager approves it: keep it aside.'}`"></span>
+          </div>
           <div class="jt-po-sums small text-body-secondary">
             <span x-show="row.area && stockQty(row)" x-text="`${money(stockQty(row))} sq ft`"></span>
             <span x-show="share(row)" x-text="`Transport ${money(share(row))}`"></span>
@@ -61,6 +65,24 @@
           </div>
         </div>
       </template>
+    </div>
+  </section>
+
+  <%# Only when more than ordered came: why, and (a manager receiving) approving it now. %>
+  <section class="card mb-4" x-show="anyExtra || <%= errors.extra_reason ? 'true' : 'false' %>" x-cloak>
+    <div class="card-header"><h2 class="h6 mb-0">More than was ordered</h2></div>
+    <div class="card-body d-grid gap-3">
+      <%- include('partials/field', { name: 'extra_reason', label: 'Why did more come?', value: values.extra_reason, error: errors.extra_reason, required: true,
+            placeholder: 'e.g. Supplier sent a full bundle of 12', hint: 'The manager sees this when approving the extra.' }) %>
+      <% if (canApproveExtra) { %>
+        <label class="form-check">
+          <input class="form-check-input" type="checkbox" name="approve_extra" value="1" x-model="approve">
+          <span class="form-check-label">I approve the extra: put it into stock now, its cost on this goods received note</span>
+        </label>
+      <% } else { %>
+        <p class="small text-body-secondary mb-0">A manager approves it on the goods received note, then it goes into stock and its cost is added. Until then keep it aside.</p>
+      <% } %>
+      <div class="small" x-show="!approve && extraTotal">Extra worth <strong x-text="`KES ${money(extraTotal)}`"></strong> waiting for a manager.</div>
     </div>
   </section>
 
