@@ -10,6 +10,7 @@ export const VEHICLE_TYPES = [
   { value: 'pickup', label: 'Pickup' },
   { value: 'van', label: 'Van' },
   { value: 'bus', label: 'Bus' },
+  { value: 'tipper', label: 'Tipper' },
   { value: 'other', label: 'Other' },
 ];
 export const typeLabel = (value) => VEHICLE_TYPES.find((t) => t.value === value)?.label ?? value;

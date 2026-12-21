@@ -234,3 +234,28 @@ test('a proforma to a new customer (no enquiry): they are added only when they a
   // No "Vehicle (if not registered)" box: the lines describe the vehicle.
   assert.doesNotMatch((await sales.get('/proformas/new')).text, /Vehicle \(if not registered\)/);
 });
+
+test('"Mark as sent and print" sends it, then opens the stamped copy with the print dialog', async () => {
+  let res = await post('/proformas', { customer_id: other.id, proforma_date: localDay(), ...bowser });
+  assert.equal(res.status, 302, res.text);
+  const id = idOf(res.headers.location);
+  assert.match((await sales.get(`/proformas/${id}`)).text, /Mark as sent and print/);
+  const draft = (await sales.get(`/proformas/${id}/print?print=1`)).text;
+  assert.match(draft, /Mark as sent and print/, 'the draft printout offers it too');
+  assert.doesNotMatch(draft, /data-autoprint/, 'a draft never opens the print dialog by itself');
+
+  res = await post(`/proformas/${id}/send`, { then: 'print' });
+  assert.equal(res.headers.location, `/proformas/${id}/print?print=1`);
+  assert.equal((await db('proformas').where({ id }).first()).status, 'sent');
+  const print = (await sales.get(res.headers.location).expect(200)).text;
+  assert.match(print, /<body data-autoprint>/);
+  assert.match(print, /class="jt-stamp"/, 'the customer’s copy carries the stamp');
+  assert.doesNotMatch(print, /is-draft/);
+  assert.doesNotMatch((await sales.get(`/proformas/${id}/print`)).text, /data-autoprint/, 'only straight after sending');
+});
+
+test('a vehicle can be a tipper', async () => {
+  await post('/vehicles', { reg_no: 'KZW 802A', customer_id: other.id, type: 'tipper', make: 'Isuzu' });
+  assert.equal((await db('vehicles').where({ reg_no: 'KZW 802A' }).first()).type, 'tipper');
+  assert.match((await sales.get('/vehicles/new')).text, /Tipper/);
+});

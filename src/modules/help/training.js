@@ -104,7 +104,7 @@ export const SHEETS = {
         'Tap **New proforma** and choose the customer.',
         'Add the lines: quantity, unit, and price including VAT.',
         'Save, then print it or save it as PDF.',
-        'Send it to the customer and tap **Mark as sent**.'] },
+        'Checked it? Tap **Mark as sent and print**: the customer’s copy prints with the stamp.'] },
       { title: 'The customer answers', where: 'Proformas', steps: [
         'Yes: tap **Accepted**.',
         'Wants changes: make a **revision**. The old one is kept.',

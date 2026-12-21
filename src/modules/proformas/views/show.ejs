@@ -72,10 +72,11 @@
       <div class="card-header"><h2 class="h6 mb-0">Next step</h2></div>
       <div class="card-body d-grid gap-3">
         <% if (proforma.status === 'draft') { %>
-          <p class="small mb-0">Check it and print it. Once the customer has it, mark it as sent: it is then locked, and changes go in a revision.</p>
-          <form method="post" action="/proformas/<%= proforma.id %>/send">
+          <p class="small mb-0">Checked it? Mark it as sent and print the customer’s copy, with the company stamp. It is then locked, and changes go in a revision.</p>
+          <form method="post" action="/proformas/<%= proforma.id %>/send" class="d-grid gap-2">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button class="btn btn-primary w-100" type="submit"><i class="bi bi-send"></i>Mark as sent</button>
+            <button class="btn btn-primary w-100" type="submit" name="then" value="print"><i class="bi bi-printer"></i>Mark as sent and print</button>
+            <button class="btn btn-outline-secondary w-100" type="submit"><i class="bi bi-send"></i>Mark as sent</button>
           </form>
 
         <% } else if (proforma.status === 'sent') { %>

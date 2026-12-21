@@ -2,6 +2,13 @@
 // the "Print or save as PDF" button.
 document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
 
+// Just marked as sent from "Mark as sent and print": the print dialog opens by itself, once
+// (the address loses ?print=1, so a refresh or Back doesn't open it again).
+if (document.body.hasAttribute('data-autoprint')) {
+  history.replaceState(null, '', location.pathname);
+  window.addEventListener('load', () => setTimeout(() => window.print(), 300));
+}
+
 // Training sheets: ticking a role shows its page straight away.
 document.querySelector('form[data-autosubmit]')?.addEventListener('change', (e) => e.currentTarget.submit());
 

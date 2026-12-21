@@ -206,6 +206,8 @@ router.post('/proformas/:id', manage, async (req, res) => {
 router.post('/proformas/:id/send', manage, async (req, res) => {
   const proforma = await loadProforma(req);
   await proformas.markSent(proforma.id, req);
+  // "Mark as sent and print": straight to the stamped copy, with the print dialog open.
+  if (req.body.then === 'print') return res.redirect(`/proformas/${proforma.id}/print?print=1`);
   req.session.flash = { type: 'success', text: `${proforma.number} marked as sent. It can’t be changed now; use “Revise” if the customer wants changes.` };
   res.redirect(`/proformas/${proforma.id}`);
 });
@@ -255,6 +257,7 @@ router.get('/proformas/:id/print', manage, async (req, res) => {
     proforma, company: config.company,
     vat: proformas.vatIn(proforma.total), vatRate: config.vatRate,
     signs: await staffSignatures({ by: proforma.created_by }), // who prepared it
+    autoPrint: req.query.print === '1' && proforma.status !== 'draft',
   });
 });
 
