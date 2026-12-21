@@ -841,15 +841,21 @@ details.jt-report-section > summary:hover h3 { text-decoration: underline; }
 .jt-guide.is-narrow .jt-guide-jobs li { flex-wrap: wrap; }
 .jt-guide.is-narrow .jt-guide-jobs .text-nowrap { white-space: normal !important; width: 100%; }
 
-/* Dashboard: Needs attention, one tinted card per kind of problem (amber: waiting; red: late or short). */
-.jt-alert-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem; }
-.jt-alert-group { padding: .75rem .95rem; border-radius: var(--bs-border-radius-lg); background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
-.jt-alert-group.is-bad { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
-.jt-alert-title { font-weight: 700; display: flex; align-items: center; gap: .5rem; margin-bottom: .25rem; }
-.jt-alert-group li { padding: .2rem 0; }
-.jt-alert-group li + li { border-top: 1px dashed currentColor; border-top-color: color-mix(in srgb, currentColor 25%, transparent); }
-.jt-alert-group a { color: inherit; font-weight: 600; }
-.jt-alert-sub { display: block; font-size: .8125rem; opacity: .85; }
+/* Dashboard: Needs attention, one card; each kind of problem a titled list with a dot (amber: waiting; red: late or short). */
+.jt-attn-group { padding: .8rem 1.1rem .9rem; }
+.jt-attn-group + .jt-attn-group { border-top: 1px solid var(--bs-border-color-translucent); }
+.jt-attn-title { display: flex; align-items: center; gap: .5rem; font-weight: 700; margin-bottom: .35rem; }
+.jt-attn-title .bi { color: var(--bs-secondary-color); }
+.jt-attn-dot { flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--bs-warning); }
+.is-bad .jt-attn-dot { background: var(--bs-danger); }
+.is-bad .jt-attn-title { color: var(--bs-danger-text-emphasis); }
+.jt-attn-list { list-style: none; margin: 0; padding: 0 0 0 1.1rem; }
+.jt-attn-list li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1rem; padding: .3rem 0; }
+.jt-attn-list li + li { border-top: 1px dashed var(--bs-border-color-translucent); }
+.jt-attn-list a { font-weight: 600; }
+.jt-attn-sub { color: var(--bs-secondary-color); font-size: .8125rem; }
+@media (min-width: 768px) { .jt-attn-sub { margin-left: auto; text-align: right; } }
+.jt-attn-more { display: inline-block; margin: .25rem 0 0 1.1rem; }
 
 /* Dashboard charts (item 5): plain HTML bars; colours by job, never by rank. */
 .jt-dash-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .75rem; margin: -.25rem 0 1.5rem; }

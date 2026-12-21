@@ -192,5 +192,7 @@ export async function alertsFor(user, site) {
     site && can(user, 'visitors.gate', 'visitors.receive', 'visitors.view') ? visitorsAutoCleared(site) : null,
   ]);
   const done = list.flat().filter(Boolean);
-  return { groups: done.filter((g) => g.total > 0 && !g.hidden), totals: Object.fromEntries(done.map((g) => [g.key, g.total])) };
+  // Late or short (red) first, then what is waiting (amber), each kept in the order above.
+  const shown = done.filter((g) => g.total > 0 && !g.hidden);
+  return { groups: [...shown.filter((g) => g.tone === 'bad'), ...shown.filter((g) => g.tone !== 'bad')], totals: Object.fromEntries(done.map((g) => [g.key, g.total])) };
 }

@@ -13,22 +13,25 @@
 </div>
 
 <% if (alerts.length) { %>
-  <%# Needs attention: what is late or waiting, named, each a link. Only shown when there is something. %>
-  <section class="jt-alerts mb-4" aria-labelledby="attention-title">
-    <h2 class="visually-hidden" id="attention-title">Needs attention</h2>
-    <div class="jt-alert-groups">
-      <% alerts.forEach((a) => { %>
-        <div class="jt-alert-group is-<%= a.tone %>">
-          <div class="jt-alert-title"><i class="bi bi-<%= a.icon %>"></i><%= a.title %></div>
-          <ul class="list-unstyled mb-0">
-            <% a.rows.forEach((r) => { %>
-              <li><a href="<%= r.href %>"><%= r.text %></a><span class="jt-alert-sub"><%= r.sub %></span></li>
-            <% }) %>
-          </ul>
-          <% if (a.more) { %><a class="small" href="<%= a.more.href %>">and <%= a.more.count %> more →</a><% } %>
-        </div>
-      <% }) %>
+  <%# Needs attention: one card listing what is late (red dot) or waiting (amber dot), each a link. Only shown when there is something. %>
+  <% const bad = alerts.some((a) => a.tone === 'bad'); %>
+  <section class="card jt-attention mb-4" aria-labelledby="attention-title">
+    <div class="card-header d-flex align-items-center gap-2">
+      <i class="bi bi-bell<%= bad ? ' text-danger' : ' text-warning' %>" aria-hidden="true"></i>
+      <h2 class="h6 mb-0" id="attention-title">Needs attention</h2>
+      <span class="badge rounded-pill <%= bad ? 'text-bg-danger' : 'text-bg-warning' %> ms-auto" title="Kinds of things waiting"><%= alerts.length %></span>
     </div>
+    <% alerts.forEach((a) => { %>
+      <div class="jt-attn-group is-<%= a.tone %>">
+        <div class="jt-attn-title"><span class="jt-attn-dot" aria-hidden="true"></span><i class="bi bi-<%= a.icon %>" aria-hidden="true"></i><span><%= a.title %></span><span class="visually-hidden"><%= a.tone === 'bad' ? '(late)' : '(waiting)' %></span></div>
+        <ul class="jt-attn-list">
+          <% a.rows.forEach((r) => { %>
+            <li><a href="<%= r.href %>"><%= r.text %></a><span class="jt-attn-sub"><%= r.sub %></span></li>
+          <% }) %>
+        </ul>
+        <% if (a.more) { %><a class="jt-attn-more small" href="<%= a.more.href %>">and <%= a.more.count %> more <i class="bi bi-arrow-right"></i></a><% } %>
+      </div>
+    <% }) %>
   </section>
 <% } %>
 
