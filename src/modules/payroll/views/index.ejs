@@ -10,7 +10,7 @@
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', 'Payroll'],
   heading: 'Weekly payroll',
-  sub: 'Monday to Saturday, paid on the Saturday: paid hours × hourly rate, less late penalties, from confirmed attendance.',
+  sub: 'Monday to Saturday, paid on the Saturday, with the Sunday before if it was opened for work: paid hours × hourly rate, less late penalties, from confirmed attendance.',
   sort: 'Latest week first',
   actions: canSetRules ? [{ label: 'Pay rules', href: '/payroll/rules', icon: 'sliders' }] : [],
 }) %>
@@ -21,7 +21,7 @@
     <div class="d-flex align-items-center gap-1">
       <a class="btn btn-outline-secondary" href="<%= href(prev) %>" aria-label="Week before"><i class="bi bi-chevron-left"></i></a>
       <input type="hidden" name="week" value="<%= week %>">
-      <span class="fw-semibold px-2 text-nowrap"><%= label(confirmed[0].day, { day: 'numeric', month: 'short' }) %> – <%= label(confirmed[5].day, { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
+      <span class="fw-semibold px-2 text-nowrap"><%= label(confirmed.at(-6).day, { day: 'numeric', month: 'short' }) %> – <%= label(confirmed.at(-1).day, { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
       <% if (next) { %><a class="btn btn-outline-secondary" href="<%= href(next) %>" aria-label="Week after"><i class="bi bi-chevron-right"></i></a><% } %>
     </div>
     <% if (sites.length > 1) { %>

@@ -18,7 +18,7 @@
         <h1 class="h3"><%= p.number %> <%- include('partials/pill', { text: st.label, tone: st.tone }) %></h1>
         <div class="jt-meta">
           <span><i class="bi bi-geo-alt"></i><%= p.site_name %></span>
-          <span><i class="bi bi-calendar-week"></i><%= label(p.days[0], { day: 'numeric', month: 'short' }) %> – <%= label(p.days[5], { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
+          <span><i class="bi bi-calendar-week"></i><%= label(p.days[0], { day: 'numeric', month: 'short' }) %> – <%= label(p.days.at(-1), { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
           <span><i class="bi bi-people"></i><%= p.slips.length %> <%= p.slips.length === 1 ? 'person' : 'people' %></span>
           <% if (canSeePay) { %><span><i class="bi bi-cash"></i>KES <%= fmt.money(p.total) %></span><% } %>
         </div>

@@ -76,7 +76,7 @@ const rulesPage = async (res, values, errors = {}, status = 200) => {
   const now = await payRules();
   res.status(status).render('payroll/views/rules', {
     title: 'Pay rules', rules: RULES, values, errors,
-    full: { weekday: fullHours('2026-12-14', now), saturday: fullHours('2026-12-19', now) }, // a Monday, a Saturday
+    full: { weekday: fullHours('2026-12-14', now), saturday: fullHours('2026-12-19', now), sunday: fullHours('2026-12-20', now) }, // a Monday, Saturday, Sunday
   });
 };
 
@@ -184,7 +184,7 @@ router.post('/payroll/:id/adjustments/:adj/delete', manage, async (req, res) => 
 
 // ---------- files ----------
 
-const slipName = (p, slip) => fileTitle(`Payslip ${p.days[0]}`, slip.name);
+const slipName = (p, slip) => fileTitle(`Payslip ${p.week_start}`, slip.name);
 
 /** Payslips exist once the payroll is approved: before that, the figures can still change. */
 function payslipReady(p) {

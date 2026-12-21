@@ -148,7 +148,7 @@ export const SHEETS = {
       { title: 'Attendance, each day', where: 'Staff → Attendance', steps: [
         'Tap **Import punches** and upload the clock machine’s file.',
         'Correct anyone the machine got wrong. No clock-out? Type their paid hours.',
-        'Tap **Save and confirm**.'] },
+        'Tap **Save and confirm**. Sunday worked? First **Open this Sunday for work**, with the reason.'] },
       { title: 'Our own vehicles', where: 'Vehicles → Trips', steps: [
         'Tap **Record a trip** the same day.',
         'Choose the vehicle and driver. Add each place and the reason.'] },

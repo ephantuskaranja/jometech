@@ -15,7 +15,7 @@ const printer = new PdfPrinter({
 
 const money = (n) => Number(n).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dayName = (day, opts) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
-const weekLabel = (p) => `${dayName(p.days[0], { day: 'numeric', month: 'short' })} – ${dayName(p.days[5], { day: 'numeric', month: 'short', year: 'numeric' })}`;
+const weekLabel = (p) => `${dayName(p.days[0], { day: 'numeric', month: 'short' })} – ${dayName(p.days.at(-1), { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
 const hrs = (n) => `${Number(Number(n).toFixed(2))} h`;
 const noRate = (slip) => (slip.hourly ? slip.hourly_rate === null : slip.daily_rate === null);
@@ -44,7 +44,7 @@ export function payslipPdf(payroll, slip, company) {
   const doc = printer.createPdfKitDocument({
     pageSize: 'A6',
     pageMargins: [22, 22, 22, 22],
-    info: { title: `Payslip ${slip.name} ${payroll.days[0]}` },
+    info: { title: `Payslip ${slip.name} ${payroll.week_start}` },
     defaultStyle: { font: 'Helvetica', fontSize: 8, lineHeight: 1.15 },
     content: [
       { text: company.name, bold: true, fontSize: 10, color: '#1d3fbf' },
@@ -112,7 +112,8 @@ export async function registerXlsx(payroll, company) {
   total.font = { bold: true };
   ws.addRow([]);
   ws.addRow(['', '* clocked in late: the late penalty is taken off']);
-  ws.columns.forEach((c, i) => { c.width = i === 1 ? 26 : i < 2 ? 12 : i < 8 ? 7 : 13; });
-  for (const col of [10, 11, 12, 13, 14]) ws.getColumn(col).numFmt = '#,##0.00';
+  const n = payroll.days.length; // 6, or 7 with a Sunday worked before the week
+  ws.columns.forEach((c, i) => { c.width = i === 1 ? 26 : i < 2 ? 12 : i < 2 + n ? 7 : 13; });
+  for (let col = 4 + n; col <= 8 + n; col++) ws.getColumn(col).numFmt = '#,##0.00'; // rate, late, base, adjustments, to pay
   return Buffer.from(await book.xlsx.writeBuffer());
 }

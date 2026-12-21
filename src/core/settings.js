@@ -23,6 +23,11 @@ export const DEFAULTS = {
   'pay.late_until': '08:30', // by then: the full day less the penalty; after: the hours worked
   'pay.late_penalty': 100, // KES
   'pay.rounding_minutes': 10, // hours are rounded down to these blocks
+  // Sundays opened for work (special occasions, decided by managers and supervisors), same break and penalty.
+  'pay.sunday_start': '08:00',
+  'pay.sunday_end': '17:00',
+  'pay.sunday_grace_until': '08:05',
+  'pay.sunday_late_until': '08:45',
 };
 
 const cache = new Map();

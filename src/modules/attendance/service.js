@@ -3,7 +3,9 @@ import { audit } from '../../core/audit.js';
 import { httpError } from '../../core/validate.js';
 import { config } from '../../config.js';
 import { summarize } from './day.js';
-import { payForDay, payRules } from './pay.js';
+import { payForDay, payRules, isSunday } from './pay.js';
+import { opening } from './sundays.js';
+import { nextDay } from '../../core/dates.js';
 import { createEmployee } from '../employees/service.js';
 
 // Attendance: punches from the clock-in machines, and each day's attendance per site.
@@ -218,6 +220,10 @@ export async function dayGrid(siteId, day) {
   const covered = Boolean(await db('attendance_punches as p').join('clock_devices as d', 'd.id', 'p.device_id').where({ 'p.day': day, 'd.site_id': siteId }).first('p.id'));
   const rules = config.attendance;
   const payRule = await payRules();
+  // A Sunday counts only once opened for work: until then, punches on it are flagged and nothing is suggested.
+  const sunday = isSunday(day) ? { open: null } : null;
+  if (sunday) sunday.open = (await opening(siteId, day)) ?? null;
+  const closedSunday = Boolean(sunday && !sunday.open);
   const rows = people.map((e) => {
     const summary = summarize(punches.filter((p) => p.employee_id === e.id), rules);
     const record = saved.find((s) => s.employee_id === e.id) ?? null;
@@ -229,14 +235,15 @@ export async function dayGrid(siteId, day) {
     const latePenalty = record ? Number(record.late_penalty) : pay.late_penalty;
     // Once saved it stays where it was saved; before that, the first punch decides, else their home site.
     const owner = record?.site_id ?? first.get(`${e.id}|${day}`) ?? e.site_id;
-    const suggestion = summary ? summary.status : covered ? 'absent' : null;
+    const suggestion = closedSunday ? null : summary ? summary.status : sunday ? 'off' : covered ? 'absent' : null; // nobody owes a Sunday
+    if (closedSunday && summary) summary.flag = 'sunday_closed';
     return {
       ...e, summary, record, suggestion, status: record?.status ?? suggestion ?? '', note: record?.note ?? '',
       pay, paid_hours: paidHours, late_penalty: latePenalty,
       visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner),
     };
   });
-  return { rows, confirmation: confirmation ?? null, covered, fullHours: payForDayFull(day, payRule) };
+  return { rows, confirmation: confirmation ?? null, covered, fullHours: payForDayFull(day, payRule), sunday };
 }
 
 async function lockedCheck(trx, siteId, day) {
@@ -258,6 +265,7 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
   return db.transaction(async (trx) => {
     await lockedCheck(trx, siteId, day);
     const grid = await dayGrid(siteId, day);
+    if (grid.sunday && !grid.sunday.open) throw httpError(409, 'This Sunday isn’t open for work. Open it first, with the reason.');
     const allowed = new Map(grid.rows.map((r) => [r.id, r]));
     let saved = 0;
     for (const r of rows) {
@@ -296,7 +304,9 @@ export async function reopenDay(siteId, day, actor) {
   await db.transaction(async (trx) => {
     // Approved payroll can't change, so neither can the days it was worked out from.
     // That is this site's own payroll, and any other site's that pays someone who worked here that day.
-    const paidFrom = await trx('payrolls as p').where('p.week_start', '<=', day).where('p.pay_day', '>=', day)
+    // A Sunday is paid with the following week's payroll.
+    const paidFrom = await trx('payrolls as p')
+      .where((w) => (isSunday(day) ? w.where('p.week_start', nextDay(day)) : w.where('p.week_start', '<=', day).where('p.pay_day', '>=', day)))
       .whereIn('p.status', ['approved', 'paid', 'closed'])
       .where((w) => w.where('p.site_id', siteId).orWhereExists(trx('payslips as s').join('attendance_days as a', 'a.employee_id', 's.employee_id')
         .whereRaw('s.payroll_id = p.id').where({ 'a.site_id': siteId, 'a.day': day })))

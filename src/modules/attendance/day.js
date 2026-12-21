@@ -18,6 +18,7 @@ const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String
 export const FLAGS = {
   no_out: 'No evening punch',
   short: 'Short day',
+  sunday_closed: 'Sunday not opened for work',
 };
 
 /**

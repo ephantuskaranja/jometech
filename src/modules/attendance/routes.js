@@ -6,6 +6,7 @@ import { isDay, localDay } from '../../core/dates.js';
 import * as attendance from './service.js';
 import { FLAGS } from './day.js';
 import { payRules, ARRIVAL } from './pay.js';
+import { openSunday, closeSunday } from './sundays.js';
 import { readPunchFile } from './read-punches.js';
 import { listEmployees } from '../employees/service.js';
 
@@ -55,7 +56,7 @@ router.get('/attendance', manage, async (req, res) => {
     statuses: attendance.STATUSES, flags: FLAGS, rules: await payRules(), arrival: ARRIVAL,
     canSetRules: canSetPayRules(req),
     sites: req.user.sites,
-    last: grid.confirmation ? null : await attendance.lastDayBefore(site.id, day),
+    last: grid.confirmation || grid.sunday ? null : await attendance.lastDayBefore(site.id, day), // never Saturday's statuses onto a Sunday
     canReopen: req.user.can('payroll.manage') || req.user.can('payroll.approve'),
     unknown: (await attendance.unknownClockIds()).length,
   });
@@ -70,6 +71,25 @@ router.post('/attendance', manage, async (req, res) => {
   try {
     const { saved } = await attendance.saveDay(site.id, day, rows, req, { confirm });
     req.session.flash = { type: 'success', text: confirm ? `${site.name}, ${res.locals.fmt.date(`${day}T12:00:00Z`)}: confirmed. It is now ready for payroll.` : `Saved ${saved} ${saved === 1 ? 'person' : 'people'}. Confirm the day when everyone is marked.` };
+  } catch (err) {
+    if (!err.expose) throw err;
+    req.session.flash = { type: 'warning', text: err.message };
+  }
+  res.redirect(`/attendance?site=${site.id}&day=${day}`);
+});
+
+// Sunday work (special occasions): a supervisor or manager opens the site's Sunday, with the reason; closed again
+// only while nobody is marked as working it.
+router.post('/attendance/sunday', manage, async (req, res) => {
+  const { site, day } = choice(req, req.body);
+  try {
+    if (req.body.action === 'close') {
+      await closeSunday(site.id, day, req);
+      req.session.flash = { type: 'success', text: 'This Sunday is closed again: not a working day.' };
+    } else {
+      await openSunday(site.id, day, req.body.reason, req);
+      req.session.flash = { type: 'success', text: 'Sunday opened for work. Mark it like any other day and confirm it; it is paid with next week’s payroll.' };
+    }
   } catch (err) {
     if (!err.expose) throw err;
     req.session.flash = { type: 'warning', text: err.message };

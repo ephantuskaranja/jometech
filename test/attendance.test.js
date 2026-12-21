@@ -8,7 +8,14 @@ import { makeUser, loginAs, csrfFrom, cleanup } from './helpers.js';
 
 const app = createApp();
 let supervisor, manager, sales, home, siteB;
-const day = localDay(new Date(Date.now() - 86_400_000)); // yesterday: a whole day of punches
+// A recent day with a whole day of punches, and the day after it (no punches): neither a Sunday, which is only
+// worked when opened for work.
+const back = (n) => localDay(new Date(Date.now() - n * 86_400_000));
+const sunday = (d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0;
+let ago = 2;
+while (sunday(back(ago)) || sunday(back(ago - 1))) ago++;
+const day = back(ago);
+const dayAfter = back(ago - 1);
 
 before(async () => {
   // A site of its own: marking a whole day touches everyone at the site, and real staff must never be among them.
@@ -168,7 +175,7 @@ test('the day is filled in from the punches; the supervisor changes it, saves an
 });
 
 test('a day with no punches imported suggests nothing; the last day marked can fill it', async () => {
-  const page = (await supervisor.get(`/attendance?site=${home.id}`)).text; // today: after the day marked above
+  const page = (await supervisor.get(`/attendance?site=${home.id}&day=${dayAfter}`)).text; // after the day marked above
   assert.match(page, /No punches imported for this day/);
   assert.match(page, /Fill the empty ones from it/);
   assert.match((await supervisor.get(`/attendance?day=2099-01-01&site=${home.id}`)).text, /\(today\)/, 'no future days');

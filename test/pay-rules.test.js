@@ -12,13 +12,26 @@ import { makeUser, loginAs, csrfFrom, cleanup } from './helpers.js';
 const app = createApp();
 const MONDAY = '2026-01-12';
 const SATURDAY = '2026-01-17';
-const rules = { day_start: '07:45', day_end: '18:30', saturday_end: '17:00', break_start: '13:00', break_end: '13:45', grace_until: '07:50', late_until: '08:30', late_penalty: 100, rounding: 10 };
+const SUNDAY = '2026-01-11'; // the Sunday before MONDAY: paid with that week
+const rules = { day_start: '07:45', day_end: '18:30', saturday_end: '17:00', break_start: '13:00', break_end: '13:45', grace_until: '07:50', late_until: '08:30', late_penalty: 100, rounding: 10,
+  sunday_start: '08:00', sunday_end: '17:00', sunday_grace_until: '08:05', sunday_late_until: '08:45' };
 const pay = (inAt, outAt, day = MONDAY) => payForDay(day, inAt, outAt, rules);
 let manager, supervisor, site, managerId, amina, brian, cate, keptSettings;
 
-test('a full day is 10 hours, 8.5 on Saturday: the break isn’t paid', () => {
+test('a full day is 10 hours, 8.5 on Saturday, 8.25 on a Sunday worked: the break isn’t paid', () => {
   assert.equal(fullHours(MONDAY, rules), 10);
   assert.equal(fullHours(SATURDAY, rules), 8.5);
+  assert.equal(fullHours(SUNDAY, rules), 8.25);
+});
+
+test('Sunday: 08:00–17:00; in by 08:05 the full day, to 08:45 less 100/-, later the hours worked', () => {
+  assert.deepEqual([pay('08:00', '17:00', SUNDAY).paid_hours, pay('08:05', '17:00', SUNDAY).late_penalty], [8.25, 0]);
+  assert.deepEqual([pay('07:30', '17:00', SUNDAY).paid_hours], [8.25], 'nothing extra for coming early');
+  const late = pay('08:06', '17:00', SUNDAY);
+  assert.deepEqual([late.paid_hours, late.late_penalty, late.arrival], [8.25, 100, 'late']);
+  const later = pay('08:46', '17:00', SUNDAY);
+  assert.deepEqual([later.paid_hours, later.late_penalty, later.arrival], [7.33, 0, 'hours'], '08:46–17:00 less the break: 7 h 29 → 7 h 20');
+  assert.equal(pay('08:00', '18:30', SUNDAY).paid_hours, 8.25);
 });
 
 test('clocking in: by 07:50 the full day; to 08:30 the full day less 100/-; later, the hours worked', () => {
@@ -50,6 +63,9 @@ test('the rules are checked before they are saved', () => {
   assert.match(checkRules({ ...rules, late_until: '07:48' }).late_until, /No earlier/);
   assert.match(checkRules({ ...rules, rounding: '0' }).rounding, /1 to 60/);
   assert.match(checkRules({ ...rules, late_penalty: '-5' }).late_penalty, /amount/);
+  assert.match(checkRules({ ...rules, sunday_end: '08:00' }).sunday_end, /end after it starts/);
+  assert.match(checkRules({ ...rules, sunday_start: '13:30' }).break_start, /Sunday too/);
+  assert.match(checkRules({ ...rules, sunday_late_until: '08:01' }).sunday_late_until, /No earlier/);
 });
 
 before(async () => {
@@ -69,6 +85,7 @@ before(async () => {
     punch('T691', '07:58:00'), punch('T691', '13:00:00'), punch('T691', '13:45:00'), punch('T691', '18:30:00'), // late: 100/- off
     punch('T692', '08:40:00'), punch('T692', '18:30:00'), // after 08:30: 9 h
     punch('T693', '07:40:00'), // no clock-out
+    { ...punch('T691', '08:00:00'), day: SUNDAY }, { ...punch('T691', '17:00:00'), day: SUNDAY }, // Amina works the Sunday before
   ]);
 });
 
@@ -78,6 +95,7 @@ after(async () => {
   await db('audit_log').where({ entity: 'setting' }).whereIn('user_id', db('users').where('phone', 'in', ['+254700000065', '+254700000066']).select('id')).delete();
   clearSettingsCache();
   await db('attendance_confirmations').where({ site_id: site.id }).delete();
+  await db('working_sundays').where({ site_id: site.id }).delete();
   await cleanup();
 });
 
@@ -119,7 +137,8 @@ test('managers change the pay rules on their own page; supervisors can’t; days
   assert.match(page, /A full day is <strong>10 hours<\/strong> Monday to Friday and <strong>8\.5 hours<\/strong> on Saturday/);
   assert.match((await manager.get('/payroll').expect(200)).text, /href="\/payroll\/rules"/);
 
-  const values = { day_start: '07:45', day_end: '18:30', saturday_end: '16:00', break_start: '13:00', break_end: '13:45', grace_until: '07:50', late_until: '08:30', late_penalty: '150', rounding: '15' };
+  const values = { day_start: '07:45', day_end: '18:30', saturday_end: '16:00', break_start: '13:00', break_end: '13:45', grace_until: '07:50', late_until: '08:30', late_penalty: '150', rounding: '15',
+    sunday_start: '08:00', sunday_end: '17:00', sunday_grace_until: '08:05', sunday_late_until: '08:45' };
   let res = await post(manager, '/payroll/rules', { ...values, late_until: '07:00' });
   assert.equal(res.status, 422);
   assert.match(res.text, /No earlier than the full-day time above/);
@@ -131,4 +150,50 @@ test('managers change the pay rules on their own page; supervisors can’t; days
   assert.match(page, /<strong>7\.5 hours<\/strong> on Saturday/);
   assert.ok(await db('audit_log').where({ entity: 'setting' }).where('changes', 'like', '%pay.late_penalty%').first(), 'the change is in the history');
   assert.equal(Number((await day(amina)).late_penalty), 100, 'a saved day keeps its penalty');
+  await db('settings').where('key', 'like', 'pay.%').delete(); // back to the defaults for the Sunday tests
+  clearSettingsCache();
+});
+
+test('a Sunday is worked only once a supervisor opens it, with the reason; it is paid with the following week', async () => {
+  let page = (await supervisor.get(`/attendance?site=${site.id}&day=${SUNDAY}`).expect(200)).text;
+  assert.match(page, /Sunday: not a working day at Test Pay Site/);
+  assert.match(page, /Sunday not opened for work/, 'Amina clocked in: flagged');
+  assert.doesNotMatch(page, /Save and confirm the day/, 'nothing to mark yet');
+  const rows = { site: site.id, day: SUNDAY, row_employee: [amina, brian, cate], row_status: ['present', 'off', 'off'], row_note: ['', '', ''], row_hours: ['', '', ''] };
+  await post(supervisor, '/attendance', { ...rows, action: 'save' });
+  assert.equal(await day(amina).then(() => db('attendance_days').where({ employee_id: amina, day: SUNDAY }).first()), undefined, 'refused while closed');
+
+  await post(supervisor, '/attendance/sunday', { site: site.id, day: SUNDAY, reason: '' });
+  assert.match((await supervisor.get(`/attendance?site=${site.id}&day=${SUNDAY}`)).text, /Say why this Sunday is worked/);
+  await post(supervisor, '/attendance/sunday', { site: site.id, day: MONDAY, reason: 'Not a Sunday' });
+  assert.equal(await db('working_sundays').where({ site_id: site.id, day: MONDAY }).first(), undefined);
+  await post(supervisor, '/attendance/sunday', { site: site.id, day: SUNDAY, reason: 'Urgent bus body for KBX 123A' });
+  await post(supervisor, '/attendance/sunday', { site: site.id, day: SUNDAY, action: 'close' });
+  assert.equal(await db('working_sundays').where({ site_id: site.id, day: SUNDAY }).first(), undefined, 'closed again while nobody is marked');
+  await post(supervisor, '/attendance/sunday', { site: site.id, day: SUNDAY, reason: 'Urgent bus body for KBX 123A' });
+
+  page = (await supervisor.get(`/attendance?site=${site.id}&day=${SUNDAY}`)).text;
+  assert.match(page, /Sunday opened for work by .*Urgent bus body for KBX 123A/);
+  assert.match(page, /08:00–17:00, break 13:00–13:45, so 8\.25 hours/);
+  assert.match(page, /name="row_hours" value="8\.25"/);
+  assert.doesNotMatch(page, /Fill the empty ones from it/, 'Saturday’s statuses never copied onto a Sunday');
+  await post(supervisor, '/attendance', { ...rows, action: 'confirm' });
+  assert.ok(await db('attendance_confirmations').where({ site_id: site.id, day: SUNDAY }).first(), 'confirmed');
+  assert.equal(Number((await db('attendance_days').where({ employee_id: amina, day: SUNDAY }).first()).paid_hours), 8.25);
+  await post(supervisor, '/attendance/sunday', { site: site.id, day: SUNDAY, action: 'close' });
+  assert.ok(await db('working_sundays').where({ site_id: site.id, day: SUNDAY }).first(), 'can’t close once worked');
+
+  // The week after: Monday was confirmed above; the rest of the week nobody worked.
+  const rest = ['2026-01-13', '2026-01-14', '2026-01-15', '2026-01-16', SATURDAY];
+  await db('attendance_confirmations').insert(rest.map((d) => ({ site_id: site.id, day: d, confirmed_by: managerId })));
+  const res = await post(manager, '/payroll', { site: site.id, week: MONDAY });
+  const payroll = await db('payrolls').where({ site_id: site.id, week_start: MONDAY }).first();
+  assert.ok(payroll, res.headers.location);
+  const slip = await db('payslips').where({ payroll_id: payroll.id, employee_id: amina }).first();
+  assert.equal(Number(slip.hours), 18.25, 'Sunday 8.25 + Monday 10');
+  assert.equal(Number(slip.net), 1725, '18.25 h × 100, less 100 for Monday');
+  assert.equal(JSON.parse(slip.days_detail)[SUNDAY].hours, 8.25);
+  const shown = (await manager.get(`/payroll/${payroll.id}`)).text;
+  assert.match(shown, /11 Jan – 17 Jan 2026/, 'the week starts at the Sunday worked');
+  assert.match(shown, />Sun</);
 });

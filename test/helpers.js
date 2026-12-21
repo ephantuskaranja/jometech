@@ -139,6 +139,7 @@ export async function cleanup() {
   await db('audit_log').whereIn('entity', ['attendance', 'attendance_import', 'clock_device']).whereIn('user_id', ids).delete();
   await db('audit_log').where({ entity: 'user' }).whereIn('entity_id', ids).delete();
   await db('users').whereIn('id', ids).delete();
+  await db('working_sundays').whereIn('opened_by', ids).delete();
   await db('sites').whereIn('code', ['TSTATT', 'TSTAT2', 'TSTAT3']).delete(); // the attendance tests' own sites
   if (enquiriesSetting) await db('settings').where({ key: 'features.enquiries' }).update({ value: enquiriesSetting.value });
   else await db('settings').where({ key: 'features.enquiries' }).delete();

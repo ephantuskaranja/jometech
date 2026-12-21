@@ -4,6 +4,7 @@ import { nextNumber } from '../../core/numbering.js';
 import { httpError } from '../../core/validate.js';
 import { STATUSES as ATTENDANCE, WORKED, firstPunchSites } from '../attendance/service.js';
 import { fullHours, payRules } from '../attendance/pay.js';
+import { sitesOpen } from '../attendance/sundays.js';
 
 // Weekly payroll: one per site per week, Monday to Saturday, paid on the Saturday. Staff criss-cross the
 // sites: each day is recorded where it was worked, and a person is paid once, on their home site's payroll.
@@ -44,9 +45,19 @@ export function weekDays(weekStart) {
   return { days, payDay: days[5], weekEnd: days[5] };
 }
 
-/** Which of the week's days are confirmed at the site (payroll needs all six). */
-export async function confirmedDays(siteId, weekStart, trx = db) {
+/** The Sunday before a week: worked only when opened for it, and then paid with this week. */
+export const sundayBefore = (weekStart) => addDays(weekStart, -1);
+
+/** The days a week's payroll counts at a site: the Sunday before (if this site opened it), then Monday to Saturday. */
+async function payDays(siteId, weekStart, trx) {
   const { days } = weekDays(weekStart);
+  const sunday = sundayBefore(weekStart);
+  return (await sitesOpen(sunday, trx)).includes(siteId) ? [sunday, ...days] : days;
+}
+
+/** Which of the week's days are confirmed at the site (payroll needs all six, and an opened Sunday before them). */
+export async function confirmedDays(siteId, weekStart, trx = db) {
+  const days = await payDays(siteId, weekStart, trx);
   const done = new Set(await trx('attendance_confirmations').where({ site_id: siteId }).whereIn('day', days).pluck('day'));
   return days.map((day) => ({ day, confirmed: done.has(day) }));
 }
@@ -59,13 +70,16 @@ export async function confirmedDays(siteId, weekStart, trx = db) {
  * @returns {Promise<{ day: string, site_id: number, site_name: string }[]>}
  */
 export async function waitingOnOtherSites(siteId, weekStart, trx = db) {
-  const { days } = weekDays(weekStart);
+  const sunday = sundayBefore(weekStart);
+  const sundaySites = await sitesOpen(sunday, trx);
+  const days = [sunday, ...weekDays(weekStart).days];
   const staff = await trx('employees').where({ site_id: siteId }).pluck('id');
   const saved = await trx('attendance_days').whereIn('employee_id', staff).whereIn('day', days).select('employee_id', 'day', 'site_id');
   const owners = new Map(await firstPunchSites(trx, staff, days));
   for (const s of saved) owners.set(`${s.employee_id}|${s.day}`, s.site_id);
   const needed = new Map();
   for (const [key, owner] of owners) {
+    if (key.endsWith(`|${sunday}`) && !sundaySites.includes(owner)) continue; // a Sunday not opened there isn't worked
     if (owner !== siteId) needed.set(`${owner}|${key.split('|')[1]}`, { site_id: owner, day: key.split('|')[1] });
   }
   if (!needed.size) return [];
@@ -89,7 +103,7 @@ async function requireConfirmed(trx, siteId, weekStart) {
  * Someone already on another payroll that week (their home site changed) stays there, so nobody is paid twice.
  */
 async function workedOut(trx, siteId, weekStart, exceptPayrollId = null) {
-  const { days } = weekDays(weekStart);
+  const days = [sundayBefore(weekStart), ...weekDays(weekStart).days]; // a Sunday is only saved once opened
   const rows = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id').join('sites as s', 's.id', 'a.site_id')
     .where('e.site_id', siteId).whereIn('a.day', days)
     .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'e.hourly_rate', 's.name as site_name');
@@ -277,6 +291,7 @@ export async function getPayroll(id) {
     .first('p.*', 's.name as site_name', 'pu.name as prepared_by_name', 'cu.name as checked_by_name', 'au.name as approved_by_name');
   if (!p) return null;
   p.days = weekDays(p.week_start).days;
+  const sunday = sundayBefore(p.week_start);
   p.slips = await db('payslips as sl').join('employees as e', 'e.id', 'sl.employee_id').leftJoin('users as u', 'u.id', 'sl.paid_by')
     .where('sl.payroll_id', id).orderBy('e.name')
     .select('sl.*', 'e.name', 'e.number as employee_number', 'e.trade', 'e.phone', 'e.mpesa_phone', 'u.name as paid_by_name');
@@ -290,6 +305,8 @@ export async function getPayroll(id) {
     s.worked_at = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.site !== p.site_name).map(([day, d]) => [day, d.site]));
     s.adjustment_lines = adjustments.filter((a) => a.payslip_id === s.id);
   }
+  // A Sunday worked before the week is paid with it: shown as its first column.
+  if (p.slips.some((s) => s.detail[sunday])) p.days = [sunday, ...p.days];
   p.paidCount = p.slips.filter((s) => s.paid_at).length;
   return p;
 }

@@ -3,18 +3,21 @@
   saves, then confirms the day (locked for payroll; a manager can reopen it).
 %>
 <%
-  const locked = Boolean(grid.confirmation);
+  const closedSunday = Boolean(grid.sunday && !grid.sunday.open);
+  const locked = Boolean(grid.confirmation) || closedSunday; // a Sunday not opened for work is only looked at
   const dayLabel = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const here = grid.rows.filter((r) => !r.elsewhere);
   const counts = Object.fromEntries(Object.keys(statuses).map((k) => [k, here.filter((r) => r.status === k).length]));
-  const unmarked = here.filter((r) => !r.status).length;
+  const unmarked = closedSunday ? 0 : here.filter((r) => !r.status).length; // nobody marks a Sunday not opened for work
   const copy = last ? Object.fromEntries(last.rows.map((r) => [r.employee_id, r.status])) : {};
   const href = (extra) => `/attendance?${new URLSearchParams({ site: site.id, day, ...extra })}`;
 %>
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', 'Attendance'],
   heading: `Attendance · ${site.name}`,
-  sub: `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save, then confirm the day.`,
+  sub: grid.sunday
+    ? `Sunday: worked only when opened for work. Then ${rules.sunday_start}–${rules.sunday_end}, break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours. Clocked in after ${rules.sunday_grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.sunday_late_until}: only the hours worked. Paid at the normal hourly rate, with next week’s payroll.`
+    : `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save, then confirm the day.`,
   actions: [...(canSetRules ? [{ label: 'Pay rules', href: '/payroll/rules', icon: 'sliders' }] : []), { label: 'Import punches', href: '/attendance/import', icon: 'upload' }],
 }) %>
 <%- include('partials/staff-tabs', { tab: 'attendance' }) %>
@@ -42,7 +45,32 @@
 <% if (unknown) { %>
   <div class="jt-warn-box mb-4"><i class="bi bi-person-exclamation"></i><span><%= unknown %> clock <%= unknown === 1 ? 'ID isn’t' : 'IDs aren’t' %> linked to an employee, so <%= unknown === 1 ? 'its' : 'their' %> punches don’t count yet. <a href="/attendance/import#unknown">Link them</a>.</span></div>
 <% } %>
-<% if (locked) { %>
+<% if (grid.sunday && !grid.sunday.open) { %>
+  <%# Sunday work is a special occasion: opened by a supervisor or manager, with the reason. %>
+  <section class="card mb-4">
+    <div class="card-body d-grid gap-3">
+      <div class="d-flex gap-2"><i class="bi bi-calendar-x fs-5"></i><div><strong>Sunday: not a working day at <%= site.name %>.</strong>
+        <div class="small text-body-secondary">If work was agreed for today (a special occasion), open it for work. Anyone who clocked in is then paid by the Sunday times, with next week’s payroll. Until then, punches today aren’t paid.</div></div></div>
+      <form method="post" action="/attendance/sunday" class="d-flex flex-wrap align-items-end gap-2">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+        <div class="flex-grow-1"><label class="form-label small mb-1" for="sunday-reason">Why is this Sunday worked?</label>
+          <input class="form-control" id="sunday-reason" name="reason" required minlength="3" maxlength="255" placeholder="e.g. Urgent bus body for KBX 123A"></div>
+        <button class="btn btn-primary" type="submit" name="action" value="open"><i class="bi bi-calendar-check"></i>Open this Sunday for work</button>
+      </form>
+    </div>
+  </section>
+<% } else if (grid.sunday) { %>
+  <div class="jt-info-box mb-4"><i class="bi bi-calendar-check"></i><span>Sunday opened for work by <%= grid.sunday.open.opened_by_name ?? 'a removed user' %>, <%= fmt.dateTime(grid.sunday.open.opened_at) %>: <%= grid.sunday.open.reason %>.</span>
+    <% if (!locked) { %>
+      <form method="post" action="/attendance/sunday" class="ms-auto">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+        <button class="btn btn-link btn-sm p-0" type="submit" name="action" value="close">Not worked after all? Close it</button>
+      </form>
+    <% } %>
+  </div>
+<% } %>
+<% if (closedSunday) { %>
+<% } else if (locked) { %>
   <div class="jt-info-box mb-4"><i class="bi bi-lock"></i><span>Confirmed by <%= grid.confirmation.confirmed_by_name ?? 'a removed user' %>, <%= fmt.dateTime(grid.confirmation.confirmed_at) %>. Ready for payroll.</span>
     <% if (canReopen) { %>
       <form method="post" action="/attendance/reopen" class="ms-auto">
