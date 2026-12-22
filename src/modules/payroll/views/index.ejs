@@ -80,7 +80,7 @@
               <td class="text-nowrap"><%= label(p.week_start, { day: 'numeric', month: 'short' }) %> – <%= label(p.pay_day, { day: 'numeric', month: 'short' }) %></td>
               <td class="d-none d-md-table-cell"><%= p.site_name %></td>
               <td class="text-end jt-num"><%= p.people %></td>
-              <% if (canSeePay) { %><td class="text-end jt-num jt-pay"><%= fmt.money(p.total) %></td><% } %>
+              <% if (canSeePay) { %><td class="text-end jt-num"><span class="jt-amount is-pay"><%= fmt.money(p.total) %></span></td><% } %>
             </tr>
           <% }) %>
         </tbody>
