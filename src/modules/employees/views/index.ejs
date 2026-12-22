@@ -25,7 +25,7 @@
       </select>
     <% } %>
     <nav class="jt-seg" aria-label="Show">
-      <% [['active', 'Working'], ['inactive', 'Left'], ['all', 'All']].forEach(([key, label]) => { %>
+      <% [['active', 'Working'], ['no_clock', 'Don’t clock in'], ['inactive', 'Left'], ['all', 'All']].forEach(([key, label]) => { %>
         <a href="?<%= filters({ status: key }) %>" class="<%= status === key ? 'active' : '' %>"<%- status === key ? ' aria-current="true"' : '' %>><%= label %></a>
       <% }) %>
     </nav>
@@ -34,7 +34,7 @@
 
   <% if (list.length === 0) { %>
     <%- include('partials/empty', q || status !== 'active'
-      ? { icon: 'search', heading: 'Nothing matches', text: 'Try part of the name, the trade or the clock ID.' }
+      ? (status === 'no_clock' && !q ? { icon: 'people', heading: 'Everyone clocks in', text: 'Tick “Doesn’t clock in” on an employee (Edit) for office staff paid without punches.' } : { icon: 'search', heading: 'Nothing matches', text: 'Try part of the name, the trade or the clock ID.' })
       : { icon: 'people', heading: 'No employees yet', text: 'Add them one by one, or import the clock-in machine’s export under Attendance: everyone on it can be added in one go.', action: { label: 'New employee', href: '/employees/new' } }) %>
   <% } else { %>
     <div class="table-responsive">
@@ -45,6 +45,7 @@
             <tr>
               <td><a class="jt-row-link" href="/employees/<%= e.id %>"><%= e.name %></a>
                 <% if (!e.is_active) { %><%- include('partials/pill', { text: 'Left', tone: 'neutral' }) %><% } %>
+                <% if (e.no_clock) { %><%- include('partials/pill', { text: 'Doesn’t clock in', tone: 'info' }) %><% } %>
                 <span class="jt-sub"><span class="font-monospace"><%= e.number %></span> · <%= categories[e.category] %></span></td>
               <td><%= e.trade ?? '—' %></td>
               <td class="d-none d-md-table-cell"><%= e.site_name %></td>

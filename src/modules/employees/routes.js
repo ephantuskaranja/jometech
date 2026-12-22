@@ -27,11 +27,12 @@ const employeeSchema = z.object({
   emergency_phone: optionalPhone(),
   notes: optionalText(2000),
   clock_ids: optionalText(200).transform((v) => employees.parseClockIds(v)),
+  no_clock: z.string().optional().transform((v) => v === '1'), // a tick: missing when unticked
 });
 
 const blank = (req) => ({
   name: '', phone: '', id_no: '', trade: '', site_id: req.site?.id ?? '', category: 'casual', hourly_rate: '', joined_on: '',
-  mpesa_phone: '', emergency_name: '', emergency_phone: '', notes: '', clock_ids: '',
+  mpesa_phone: '', emergency_name: '', emergency_phone: '', notes: '', clock_ids: '', no_clock: false,
 });
 
 const worksAt = (req, siteId) => req.user.sites.some((s) => s.id === siteId);
@@ -117,6 +118,7 @@ router.get('/employees/:id/edit', manage, async (req, res) => {
   for (const k of ['phone', 'mpesa_phone', 'emergency_phone']) if (values[k]) values[k] = res.locals.fmt.phone(values[k]);
   values.clock_ids = employee.clock_ids.join(', ');
   values.hourly_rate = employee.hourly_rate === null ? '' : String(Number(employee.hourly_rate));
+  values.no_clock = Boolean(employee.no_clock);
   renderForm(req, res, { employee, values });
 });
 

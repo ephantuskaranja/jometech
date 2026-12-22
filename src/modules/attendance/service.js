@@ -214,7 +214,7 @@ export async function dayGrid(siteId, day) {
       .orWhereIn('e.id', punchedHere)
       .orWhereIn('e.id', savedHere))
     .orderBy('e.name')
-    .select('e.id', 'e.name', 'e.number', 'e.trade', 'e.site_id', 'e.is_active');
+    .select('e.id', 'e.name', 'e.number', 'e.trade', 'e.site_id', 'e.is_active', 'e.no_clock');
   const ids = people.map((p) => p.id);
   const saved = await db('attendance_days').where({ day }).whereIn('employee_id', ids).select();
   const punches = await db('attendance_punches as p').join('employee_clock_ids as c', 'c.clock_id', 'p.clock_id')
@@ -232,22 +232,25 @@ export async function dayGrid(siteId, day) {
   const rows = people.map((e) => {
     const summary = summarize(punches.filter((p) => p.employee_id === e.id), rules);
     const record = saved.find((s) => s.employee_id === e.id) ?? null;
-    // Pay from the punches under today's rules; once saved, what was saved.
-    const pay = payForDay(day, summary?.first_in, summary?.last_out, payRule);
+    // Pay from the punches under today's rules; once saved, what was saved. Someone who doesn't clock in (office
+    // staff): a full day, no penalty, no overtime, whatever the machine shows.
+    const noClock = Boolean(e.no_clock);
+    const pay = noClock ? { ...payForDay(day, null, null, payRule), paid_hours: payForDayFull(day, payRule) } : payForDay(day, summary?.first_in, summary?.last_out, payRule);
     // Saved before pay by the hour (no paid hours): what payroll counts for it, a full or half day.
     const before = record && record.paid_hours === null && WORKED.has(record.status) ? STATUSES[record.status].days * pay.full_hours : null;
     const paidHours = record ? (record.paid_hours === null ? before : Number(record.paid_hours)) : pay.paid_hours;
     const latePenalty = record ? Number(record.late_penalty) : pay.late_penalty;
     // Once saved it stays where it was saved; before that, the first punch decides, else their home site.
-    const owner = record?.site_id ?? first.get(`${e.id}|${day}`) ?? e.site_id;
-    const suggestion = closedSunday ? null : summary ? summary.status : sunday ? 'off' : covered ? 'absent' : null; // nobody owes a Sunday
+    const owner = record?.site_id ?? (noClock ? e.site_id : first.get(`${e.id}|${day}`)) ?? e.site_id;
+    // Nobody owes a Sunday; someone who doesn't clock in is Present every working day unless the supervisor says not.
+    const suggestion = closedSunday ? null : sunday ? (noClock ? 'off' : summary ? summary.status : 'off') : noClock ? 'present' : summary ? summary.status : covered ? 'absent' : null;
     if (closedSunday && summary) summary.flag = 'sunday_closed';
     return {
       ...e, summary, record, suggestion, status: record?.status ?? suggestion ?? '', note: record?.note ?? '',
       pay, paid_hours: paidHours, late_penalty: latePenalty,
       // Overtime the punches qualify for (or what was saved), and whether the supervisor approved it.
       overtime_offered: summary ? pay.overtime : Number(record?.overtime_offered ?? 0), overtime_hours: Number(record?.overtime_hours ?? 0),
-      visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner),
+      visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner), no_clock: noClock,
     };
   });
   return { rows, confirmation: confirmation ?? null, covered, fullHours: payForDayFull(day, payRule), sunday };
@@ -286,7 +289,7 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
         paid = Number(typed);
         if (!(paid >= 0 && paid <= grid.fullHours)) throw httpError(422, `Paid hours for ${g.name}: from 0 to ${grid.fullHours}.`);
         paid = Math.round(paid * 100) / 100;
-      } else if (worked) paid = g.pay.paid_hours;
+      } else if (worked) paid = g.no_clock && r.status === 'half' ? Math.round((grid.fullHours / 2) * 100) / 100 : g.pay.paid_hours;
       const offered = worked ? g.overtime_offered : 0;
       const approved = offered > 0 && Boolean(r.overtime);
       const values = {

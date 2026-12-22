@@ -15,6 +15,13 @@
         <%- include('partials/field', { name: 'trade', label: 'Trade', value: values.trade, error: errors.trade, placeholder: 'e.g. Welder', attrs: 'list="trades"' }) %>
         <%- include('partials/field', { name: 'clock_ids', label: 'Clock ID', value: values.clock_ids, error: errors.clock_ids, autocomplete: 'off', inputmode: 'numeric',
               placeholder: 'e.g. 70', hint: 'The number on the clock-in machine. Two numbers? Separate them with a comma.' }) %>
+        <div class="jt-field jt-full">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="f-no_clock" name="no_clock" value="1"<%= values.no_clock === true || values.no_clock === '1' ? ' checked' : '' %>>
+            <label class="form-check-label" for="f-no_clock">Doesn’t clock in</label>
+          </div>
+          <div class="form-text">For office staff who don’t use the clock-in machine. Each working day they come already marked Present, a full day, without punches; the supervisor changes it only when they were away.</div>
+        </div>
         <fieldset class="jt-field">
           <legend class="form-label">Employed as</legend>
           <div class="jt-choices" style="--jt-cols: 2">

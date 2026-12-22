@@ -129,3 +129,34 @@ test('the supervisor approves overtime on the attendance day; only what is appro
   assert.ok(cells.some(([a, b]) => a === 'Overtime 2.5 h × KES 100.00 × 1.5' && b === 375));
   assert.ok(cells.some(([, b]) => /^10 h, overtime 1\.5 h$/.test(String(b))), 'Monday says its overtime');
 });
+
+test('someone who doesn’t clock in (office staff) is Present, a full day, without punches; the supervisor can change it', async () => {
+  const MON = '2026-02-09';
+  const SAT = '2026-02-14';
+  const csrf = csrfFrom((await manager.get('/employees/new')).text);
+  const made = await manager.post('/employees').type('form').send({ _csrf: csrf, name: 'Test Office Dana', site_id: site.id, category: 'permanent', hourly_rate: '200', no_clock: '1' });
+  assert.equal(made.status, 302, made.text.slice(0, 300));
+  const dana = await db('employees').where({ name: 'Test Office Dana' }).first();
+  assert.equal(Boolean(dana.no_clock), true);
+  const list = (await manager.get(`/employees?status=no_clock&site=${site.id}`).expect(200)).text;
+  assert.match(list, /Test Office Dana/);
+  assert.doesNotMatch(list, /Test OT Amina/, 'only those who don’t clock in');
+
+  const page = (await supervisor.get(`/attendance?site=${site.id}&day=${MON}`).expect(200)).text;
+  assert.match(page, /doesn’t clock in/);
+  const rows = { site: site.id, row_employee: [amina, brian, cate, dana.id], row_status: ['absent', 'absent', 'absent', ''], row_note: ['', '', '', ''], row_hours: ['', '', '', ''] };
+  const grid = await import('../src/modules/attendance/service.js').then((m) => m.dayGrid(site.id, MON));
+  const row = grid.rows.find((r) => r.id === dana.id);
+  assert.deepEqual([row.status, row.paid_hours, row.late_penalty], ['present', 10, 0], 'no punches, still a full day');
+
+  await post(supervisor, '/attendance', { ...rows, row_status: ['absent', 'absent', 'absent', 'present'], day: MON, action: 'confirm' });
+  assert.deepEqual([(await day(dana.id, MON)).status, Number((await day(dana.id, MON)).paid_hours)], ['present', 10]);
+  await post(supervisor, '/attendance', { ...rows, row_status: ['absent', 'absent', 'absent', 'half'], day: SAT, action: 'save' });
+  assert.equal(Number((await day(dana.id, SAT)).paid_hours), 4.25, 'half of Saturday’s 8.5 hours');
+
+  // Unticked again: back to the punches.
+  const edit = csrfFrom((await manager.get(`/employees/${dana.id}/edit`)).text);
+  const r2 = await manager.post(`/employees/${dana.id}`).type('form').send({ _csrf: edit, name: 'Test Office Dana', site_id: site.id, category: 'permanent', hourly_rate: '200' });
+  assert.equal(r2.status, 302);
+  assert.equal(Boolean((await db('employees').where({ id: dana.id }).first()).no_clock), false);
+});

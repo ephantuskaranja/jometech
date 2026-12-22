@@ -107,7 +107,7 @@
             <% grid.rows.forEach((r) => { const s = r.summary; %>
               <tr>
                 <td><a href="/employees/<%= r.id %>"><%= r.name %></a>
-                  <span class="jt-sub"><%= [r.trade, r.visiting ? 'from another site' : null].filter(Boolean).join(' · ') || r.number %></span>
+                  <span class="jt-sub"><%= [r.trade, r.visiting ? 'from another site' : null, r.no_clock ? 'doesn’t clock in' : null].filter(Boolean).join(' · ') || r.number %></span>
                   <% if (s) { %><span class="jt-sub d-md-none font-monospace"><%= s.first_in %>–<%= s.last_out ?? '?' %><%= s.hours !== null ? ` · ${s.hours} h` : '' %></span><% } %>
                   <% if (s?.flag) { %><span class="d-block mt-1"><%- include('partials/pill', { text: flags[s.flag], tone: 'warn' }) %></span><% } %>
                   <% const late = arrival[r.pay.arrival]; if (late && !r.elsewhere) { %><span class="d-block mt-1"><%- include('partials/pill', { text: r.pay.arrival === 'late' && r.late_penalty ? `${late.label}: ${fmt.money(r.late_penalty)}/- less` : late.label, tone: late.tone }) %></span><% } %></td>
@@ -130,7 +130,7 @@
                       <%# Half day: from before pay by the hour; offered only on a day that already has it. %>
                       <% Object.entries(statuses).filter(([k]) => k !== 'half' || r.status === 'half').forEach(([k, st]) => { %><option value="<%= k %>"<%= r.status === k ? ' selected' : '' %>><%= st.label %></option><% }) %>
                     </select>
-                    <% if (!r.record && r.suggestion) { %><span class="jt-sub">From the punches</span><% } %>
+                    <% if (!r.record && r.suggestion) { %><span class="jt-sub"><%= r.no_clock ? 'Doesn’t clock in' : 'From the punches' %></span><% } %>
                   <% } %>
                   <% } %>
                 </td>

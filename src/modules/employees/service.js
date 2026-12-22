@@ -6,7 +6,7 @@ import { httpError } from '../../core/validate.js';
 // Employees: the people who work in the workshops, most of them paid by the day. Not app users.
 // Each has one or more clock IDs: the number the clock-in machine knows them by.
 
-export const STATUSES = ['active', 'inactive', 'all'];
+export const STATUSES = ['active', 'inactive', 'all', 'no_clock'];
 
 /** Suggestions for the trade box (from the requirements); anything else can be typed. */
 export const TRADES = ['Welder', 'Fabricator', 'Painter', 'Grinder', 'Electrician', 'Mechanic', 'Fitter', 'Storekeeper', 'Driver', 'Supervisor', 'Casual worker', 'Office'];
@@ -16,6 +16,7 @@ export const CATEGORIES = { casual: 'Casual', permanent: 'Permanent' };
 const FIELDS = ['name', 'phone', 'id_no', 'trade', 'site_id', 'category', 'joined_on', 'mpesa_phone', 'emergency_name', 'emergency_phone', 'notes'];
 const pick = (input, { withRate }) => ({
   ...Object.fromEntries(FIELDS.map((k) => [k, input[k] ?? null])),
+  no_clock: Boolean(input.no_clock), // office staff paid without punches
   ...(withRate ? { hourly_rate: input.hourly_rate ?? null } : {}),
 });
 
@@ -74,6 +75,7 @@ async function snapshot(trx, e, clockIds, withRate) {
     name: e.name, phone: e.phone, id_no: e.id_no, trade: e.trade, site: site?.name, category: CATEGORIES[e.category], joined_on: e.joined_on,
     mpesa_phone: e.mpesa_phone, emergency: [e.emergency_name, e.emergency_phone].filter(Boolean).join(', ') || null, notes: e.notes,
     clock_ids: clockIds.join(', ') || null,
+    no_clock: e.no_clock ? 'Doesn’t clock in' : 'Clocks in',
     ...(withRate ? { hourly_rate: e.hourly_rate === null || e.hourly_rate === undefined ? null : Number(e.hourly_rate) } : {}),
   };
 }
@@ -119,7 +121,8 @@ export async function listEmployees({ siteIds, siteId = null, status = 'active',
     .orderBy('e.name').limit(1000)
     .select('e.*', 's.name as site_name',
       db('employee_clock_ids as c').whereRaw('c.employee_id = e.id').select(db.raw("GROUP_CONCAT(c.clock_id ORDER BY c.clock_id SEPARATOR ', ')")).as('clock_ids'));
-  if (status !== 'all') query.where('e.is_active', status === 'active');
+  if (status === 'no_clock') query.where({ 'e.is_active': true, 'e.no_clock': true }); // the list of people paid without clocking
+  else if (status !== 'all') query.where('e.is_active', status === 'active');
   const term = q.trim();
   if (term) {
     query.where((w) => w.where('e.name', 'like', `%${term}%`).orWhere('e.number', 'like', `%${term}%`).orWhere('e.trade', 'like', `%${term}%`)
