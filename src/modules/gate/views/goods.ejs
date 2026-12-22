@@ -19,7 +19,7 @@
 
 <%# One transfer card: what it carries, and the guard's button. %>
 <% const card = (t) => { %>
-  <section class="card">
+  <section class="card" data-filter-row>
     <div class="card-body d-grid gap-3">
       <div class="d-flex align-items-start gap-3 flex-wrap">
         <i class="bi <%= t.leaving ? 'bi-box-arrow-right' : 'bi-box-arrow-in-left' %> fs-3 text-body-secondary" aria-hidden="true"></i>
@@ -96,13 +96,19 @@
   </section>
 <% } %>
 
+<%# One search over every card below (list-filter.js): transfer, job, item, supplier, driver or reg. %>
+<% if (passes.length + leaving.length + arriving.length + today.length > 1) { %>
+  <div class="jt-toolbar px-0 pt-0 mb-3"><%- include('partials/list-filter', { placeholder: 'Transfer, job, item, supplier, driver or reg', label: 'Find goods at the gate', scope: '#goods-lists' }) %></div>
+<% } %>
+<div id="goods-lists">
+<%- include('partials/list-filter-none') %>
 <%# Materials issued to a job that leave the site: the guard checks the load and lets it out. %>
 <% if (passes.length) { %>
   <h2 class="h6 text-uppercase text-body-secondary mb-3">Materials going out (<%= passes.length %>)</h2>
   <div class="row g-4 mb-4">
     <% passes.forEach((m) => { %>
       <div class="col-lg-6">
-        <section class="card">
+        <section class="card" data-filter-row>
           <div class="card-body d-grid gap-3">
             <div class="d-flex align-items-start gap-3">
               <i class="bi bi-box-arrow-right fs-3 text-body-secondary" aria-hidden="true"></i>
@@ -159,7 +165,7 @@
   <% } else { %>
     <ul class="list-group list-group-flush">
       <% today.forEach((d) => { %>
-        <li class="list-group-item d-flex align-items-start gap-2">
+        <li class="list-group-item d-flex align-items-start gap-2" data-filter-row>
           <div class="me-auto">
             <div class="fw-semibold"><%= d.supplier %></div>
             <div class="small text-body-secondary"><span class="font-monospace"><%= d.number %></span> · <%= d.order_number ?? 'No order' %> · <%= fmt.time(d.arrived_at) %><% if (d.visitor_number) { %> · driver signed in <a class="font-monospace" href="/visitors/<%= d.visitor_id %>"><%= d.visitor_number %></a><% } %><% if (d.gate_override) { %> · <%- include('partials/pill', { text: `Logged by stores${d.logged_name ? ` (${d.logged_name})` : ''}: gate override`, tone: 'warn' }) %><% } %></div>
@@ -171,4 +177,5 @@
     </ul>
   <% } %>
 </section>
+</div>
 </div>

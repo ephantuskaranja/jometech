@@ -37,6 +37,7 @@
 <section class="card">
   <form class="jt-toolbar" method="get" action="/trips">
     <input type="hidden" name="month" value="<%= month %>">
+    <% if (list.length > 1) { %><%- include('partials/list-filter', { placeholder: 'Driver, place, vehicle or trip no.', label: 'Find a trip' }) %><% } %>
     <% if (vehicles.length > 1) { %>
       <div style="min-width: 10rem">
         <select class="form-select" name="vehicle" aria-label="Vehicle" x-data @change="$el.form.submit()">
@@ -65,7 +66,7 @@
         </select>
       </div>
     <% } %>
-    <span class="jt-count"><%= list.length %> <%= list.length === 1 ? 'trip' : 'trips' %><%= list.length === 500 ? ' (first 500: filter to narrow)' : '' %></span>
+    <span class="jt-count" data-filter-count><%= list.length %> <%= list.length === 1 ? 'trip' : 'trips' %><%= list.length === 500 ? ' (first 500: filter to narrow)' : '' %></span>
   </form>
 
   <% if (!list.length) { %>
@@ -74,6 +75,7 @@
       : filtered ? { icon: 'search', heading: 'No trips match', text: 'Try another month, or take a filter off.' }
       : { icon: 'signpost-split', heading: `No trips recorded in ${label}`, text: 'Record each trip on the day: the driver, the places and what for.', action: hasVehicle ? { label: 'Record a trip', href: '/trips/new' } : null }) %>
   <% } else { %>
+    <%- include('partials/list-filter-none') %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">
         <thead><tr><th>Trip</th><th>Vehicle</th><th>Driver</th><th>Where and why</th><th class="d-none d-xl-table-cell">Recorded by</th></tr></thead>

@@ -46,6 +46,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
   addEventListener('load', start);
+  document.addEventListener('jt:content', start); // a list swapped in by live-search.js
   addEventListener('scroll', later, { passive: true });
   addEventListener('resize', () => { sort(); later(); });
   addEventListener('input', later); // a filtered list changes the table's height

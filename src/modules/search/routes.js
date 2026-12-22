@@ -34,6 +34,6 @@ router.get('/search', view, async (req, res) => {
   const found = await globalSearch(q, { limit: 50 });
   // Exactly one hit: go straight to it.
   const results = toResults(found, await findJobs(req, q, 50));
-  if (results.length === 1) return res.redirect(results[0].url);
+  if (results.length === 1 && !req.get('X-Live-Search')) return res.redirect(results[0].url); // not while still typing (live-search.js)
   res.render('search/views/index', { title: q ? `Search: ${q}` : 'Search', q, results });
 });

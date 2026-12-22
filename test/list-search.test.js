@@ -40,3 +40,29 @@ test('record lists search the server: transfers, counts, adjustments, finished q
   assert.match((await admin.get('/inventory/transfers?q=ZZQ').expect(200)).text, /href="\?show=all" class="active"/, 'a search looks through all transfers');
   assert.match((await admin.get('/qc?q=ZZQ').expect(200)).text, /aria-current="true">Done/, 'a search looks through the finished checks');
 });
+
+test('live search: the script loads, and Search shows the list (not the lone match) while still typing', async () => {
+  assert.match((await admin.get('/').expect(200)).text, /\/js\/live-search\.js\?v=/);
+  const { db } = await import('../src/core/db.js');
+  const [id] = await db('customers').insert({ number: 'CUS-T9871', name: 'Zqlive Unique Transporters', phone: '+254711987100' });
+  try {
+    const enter = await admin.get('/search?q=Zqlive Unique');
+    assert.equal(enter.status, 302, 'Enter on one match still goes straight to it');
+    const typing = await admin.get('/search?q=Zqlive Unique').set('X-Live-Search', '1').expect(200);
+    assert.match(typing.text, /Zqlive Unique Transporters/, 'while typing: the list, with the match on it');
+  } finally {
+    await db('customers').where({ id }).del();
+  }
+});
+
+test('the lists added this time get a search box: Trips, Bending, closed days and the gate screens', async () => {
+  const { db } = await import('../src/core/db.js');
+  const days = await db('closed_days').insert([{ day: '2031-12-25', reason: 'Test Christmas' }, { day: '2031-12-26', reason: 'Test Boxing Day' }]).then(() => db('closed_days').where('reason', 'like', 'Test %').pluck('id'));
+  try {
+    assert.match((await admin.get('/admin/closed-days').expect(200)).text, /data-list-filter="#closed-lists"/);
+  } finally {
+    await db('closed_days').whereIn('id', days).del();
+  }
+  // Empty on a fresh database: the pages still render, with the box once there are two or more to search.
+  for (const url of ['/check-in/gate', '/goods-received/gate', '/trips', '/inventory/bending?show=all', '/purchase-orders?show=gate', '/attendance/import']) await admin.get(url).expect(200);
+});

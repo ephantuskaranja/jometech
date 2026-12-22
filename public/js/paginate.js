@@ -41,7 +41,10 @@
     return out;
   }
 
+  const done = new WeakSet();
   function setup(table) {
+    if (done.has(table)) return;
+    done.add(table);
     const optIn = table.dataset.paginate === 'on';
     if (table.dataset.paginate === 'off' || table.tBodies.length !== 1 || (!optIn && table.querySelector('input, select, textarea'))) return;
     const rows = [...table.tBodies[0].rows];
@@ -117,4 +120,5 @@
   const start = () => document.querySelectorAll('table.jt-table').forEach(setup);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
+  document.addEventListener('jt:content', start); // a list swapped in by live-search.js
 })();

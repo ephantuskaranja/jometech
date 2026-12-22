@@ -14,6 +14,8 @@
 <% if (!waiting.length) { %>
   <%- include('partials/empty', { icon: 'truck', heading: 'Nothing at the gate', text: 'When the gate logs a supplier’s delivery in, it waits here until stores receive it.' }) %>
 <% } else { %>
+  <% if (waiting.length > 1) { %><div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Supplier, DLV or order no., driver or reg', label: 'Find a delivery' }) %></div><% } %>
+  <%- include('partials/list-filter-none') %>
   <ul class="list-group list-group-flush">
     <% waiting.forEach((d) => { %>
       <li class="list-group-item d-grid gap-2" x-data="{ step: '' }">

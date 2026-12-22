@@ -34,6 +34,12 @@
 </section>
 <% } %>
 
+<%# One search over every vehicle card below (list-filter.js): reg, owner, driver or collector. %>
+<% if (moves.leaving.length + moves.arriving.length + waiting.length + list.length > 1) { %>
+  <div class="jt-toolbar px-0 pt-0 mb-3"><%- include('partials/list-filter', { placeholder: 'Reg no., owner, driver or collector', label: 'Find a vehicle at the gate', scope: '#gate-lists' }) %></div>
+<% } %>
+<div id="gate-lists">
+<%- include('partials/list-filter-none') %>
 <% const vehicleHead = (v) => { const describe = [v.make, v.model, v.colour].filter(Boolean).join(' · '); return { describe }; }; %>
 
 <%# Moves between sites first: a vehicle sent here is logged in against its move, not as a new arrival. %>
@@ -42,7 +48,7 @@
   <h2 class="h6 text-body-secondary text-uppercase mb-3">To and from other sites</h2>
   <div class="d-grid gap-3 mb-4">
     <% moves.leaving.forEach((m) => { %>
-      <section class="card">
+      <section class="card" data-filter-row>
         <div class="card-body d-grid gap-3">
           <div class="d-flex align-items-center gap-3 flex-wrap">
             <% if (m.reg_no) { %><%- include('partials/plate', { reg: m.reg_no, size: 'lg' }) %><% } else { %><strong class="font-monospace fs-5"><%= vehicleLabel(m) %></strong><% } %>
@@ -68,7 +74,7 @@
       </section>
     <% }) %>
     <% moves.arriving.forEach((m) => { %>
-      <section class="card">
+      <section class="card" data-filter-row>
         <div class="card-body d-grid gap-3">
           <div class="d-flex align-items-center gap-3 flex-wrap">
             <% if (m.reg_no) { %><%- include('partials/plate', { reg: m.reg_no, size: 'lg' }) %><% } else { %><strong class="font-monospace fs-5"><%= vehicleLabel(m) %></strong><% } %>
@@ -110,7 +116,7 @@
 <% } else { %>
   <div class="d-grid gap-3">
     <% list.forEach((v) => { const describe = [v.make, v.model, v.colour].filter(Boolean).join(' · '); %>
-      <section class="card">
+      <section class="card" data-filter-row>
         <div class="card-body d-grid gap-3">
           <div class="d-flex align-items-center gap-3 flex-wrap">
             <% if (v.reg_no) { %><%- include('partials/plate', { reg: v.reg_no, size: 'lg' }) %><% } else { %><strong class="font-monospace fs-5"><%= vehicleLabel(v) %></strong><% } %>
@@ -136,3 +142,4 @@
   </div>
 <% } %>
 <% } %>
+</div>

@@ -25,7 +25,12 @@
     </form>
   </div>
 
-  <div class="col-lg-7 d-grid gap-4 align-content-start">
+  <div class="col-lg-7 d-grid gap-4 align-content-start" id="closed-lists">
+    <% if (coming.length + past.length > 1) { %>
+      <div class="jt-search" role="search"><i class="bi bi-search" aria-hidden="true"></i>
+        <input class="form-control" type="search" data-list-filter="#closed-lists" autocomplete="off" placeholder="A day, month or what it is" aria-label="Find a closed day"></div>
+      <%- include('partials/list-filter-none') %>
+    <% } %>
     <% [['Coming up', coming], ['Past', past]].forEach(([heading, list]) => { %>
       <section class="card">
         <div class="card-header"><h2 class="h6 mb-0"><%= heading %></h2></div>

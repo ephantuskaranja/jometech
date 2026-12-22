@@ -11,6 +11,8 @@
   <% if (!list.length || !others.length) { %>
     <%- include('partials/empty', { icon: 'person-badge', heading: 'Nobody to send', text: 'A gate pass is for someone on site now: sign them in first, then send them.', action: { label: 'Sign a visitor in', href: '/visitors/new' } }) %>
   <% } else { %>
+    <% if (list.length > 1) { %><div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Name, phone, company or vehicle', label: 'Find a visitor' }) %></div><% } %>
+    <%- include('partials/list-filter-none') %>
     <ul class="list-group list-group-flush">
       <% list.forEach((v) => { %>
         <li class="list-group-item d-flex flex-wrap gap-3 align-items-center">

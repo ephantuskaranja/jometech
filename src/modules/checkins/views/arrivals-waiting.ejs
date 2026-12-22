@@ -7,7 +7,7 @@
   <h2 class="h6 text-body-secondary text-uppercase mb-3">Logged in, waiting for check-in</h2>
   <div class="d-grid gap-3 mb-4">
     <% waiting.forEach((a) => { const late = a.hours_waiting >= warnHours; %>
-      <section class="card<%= late ? ' border-warning' : '' %>">
+      <section class="card<%= late ? ' border-warning' : '' %>" data-filter-row>
         <div class="card-body d-grid gap-3">
           <div class="d-flex align-items-center gap-3 flex-wrap">
             <% if (a.reg_no) { %><%- include('partials/plate', { reg: a.reg_no, size: 'lg' }) %><% } else { %><strong class="font-monospace fs-5"><%= a.vehicle_text %></strong><% } %>

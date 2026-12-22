@@ -260,6 +260,11 @@ a.jt-nav-link:hover { background: var(--jt-side-hover); color: #fff; }
 .jt-search { position: relative; flex: 1; max-width: 35rem; }
 .jt-search .form-control { min-height: 2.5rem; height: 2.5rem; padding-left: 2.4rem; padding-right: 2.5rem; background: var(--bs-tertiary-bg); }
 .jt-search .form-control:focus { background: var(--jt-surface); }
+/* Hidden means hidden, also on rows laid out with Bootstrap's display classes (they are !important too):
+   a search hiding a .list-group-item.d-flex, for one. */
+[hidden].d-flex, [hidden].d-grid, [hidden].d-block, [hidden].d-inline-flex, [hidden].d-inline-block { display: none !important; }
+/* A live search on its way (live-search.js): the list under the box fades a little; the box stays as it is. */
+[aria-busy="true"] > :not(.jt-toolbar):not(form) { opacity: .55; transition: opacity .15s .1s; }
 .jt-search > .bi { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: var(--bs-tertiary-color); }
 .jt-search kbd { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); background: none; color: var(--bs-tertiary-color); border: 1px solid var(--bs-border-color); font-size: .7rem; padding: 0 .4rem; }
 .jt-topbar-end { margin-left: auto; display: flex; align-items: center; gap: .5rem; }

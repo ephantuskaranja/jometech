@@ -10,6 +10,8 @@
   <% if (!list.length || !others.length) { %>
     <%- include('partials/empty', { icon: 'truck', heading: 'No vehicle to send', text: others.length ? 'Only vehicles in the workshop here, and not already on their way, can be sent.' : 'Add another site first.', action: { label: 'Back to movements', href: '/check-in?show=moves' } }) %>
   <% } else { %>
+    <% if (list.length > 1) { %><div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Reg no., check-in, owner or driver', label: 'Find a vehicle' }) %></div><% } %>
+    <%- include('partials/list-filter-none') %>
     <ul class="list-group list-group-flush">
       <% list.forEach((c) => { %>
         <li class="list-group-item d-flex flex-wrap gap-3 align-items-center">
