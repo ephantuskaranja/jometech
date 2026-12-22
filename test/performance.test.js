@@ -7,6 +7,10 @@ import { makeUser, loginAs, cleanup, useEnquiries } from './helpers.js';
 // Keeps pages light: each main page may run at most this many database queries
 // (for a manager, who sees the most). If a change goes over, make the page do less
 // work (one query for several counts, no query inside a loop) before raising a limit.
+// The manager's Attendance is every site's day on one list (one accountant for all the sites): each site's day
+// is worked out as for a supervisor (18 for one site, 2 of them the week's days still to confirm), about 8 more
+// queries for each other site. It grows with the sites, never with the people on them.
+const SITES = Number((await db('sites').where({ is_active: true }).count({ n: '*' }).first()).n);
 const BUDGET = {
   '/': 39, // 39: extra goods waiting for a manager (one query). 38: visitors cleared automatically last night (one query). 37: four charts, one query each (item 5; 39 → 37 by joining invoices with payments, and stock with bending). 30 → 32 with Needs attention (8 checks; the number cards reuse their totals; 39 → 32); 33: vehicles at the gate (one list feeds the warning and both cards; 35 → 33)
   '/visitors': 10,
@@ -19,7 +23,7 @@ const BUDGET = {
   '/inventory': 10,
   '/purchase-orders': 8,
   '/employees': 8,
-  '/attendance': 16,
+  '/attendance': 18 + 8 * Math.max(0, SITES - 1),
   // 31: a fixed set of queries, one of them (the jobs that took materials) only when stock was issued in the period.
   '/reports/summary': 31,
 };

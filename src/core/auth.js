@@ -78,6 +78,7 @@ export async function loadUser(id) {
     roles,
     roleNames: roles.map((r) => r.name).join(', ') || 'No role',
     isAdmin,
+    allSites: roles.some((r) => r.all_sites), // admin, manager, sysadmin: every site at once (e.g. one Attendance list)
     isSysAdmin,
     sites,
     // Gate and Reception: choose a site when logging in, then keep it until logout.

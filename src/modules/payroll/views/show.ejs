@@ -92,7 +92,8 @@
     <span class="jt-count"><%= p.slips.length %> <%= p.slips.length === 1 ? 'person' : 'people' %></span>
   </div>
   <div class="table-responsive">
-    <table class="table jt-table mb-0 align-middle">
+    <%# Pages (paginate.js): each payslip stays on the same page as its actions row. %>
+    <table class="table jt-table mb-0 align-middle" data-paginate="on" x-effect="q; $nextTick(() => $el.dispatchEvent(new CustomEvent('jt:filtered')))">
       <thead>
         <tr>
           <th>Name</th>
@@ -117,7 +118,7 @@
             <% } %>
           </tr>
           <% if (canManage) { %>
-            <tr class="jt-slip-actions" x-data="{ adding: false, paying: false }" data-name="<%= [s.name, s.employee_number].join(' ').toLowerCase() %>" x-show="!q.trim() || $el.dataset.name.includes(q.trim().toLowerCase())">
+            <tr class="jt-slip-actions" data-page-with-prev x-data="{ adding: false, paying: false }" data-name="<%= [s.name, s.employee_number].join(' ').toLowerCase() %>" x-show="!q.trim() || $el.dataset.name.includes(q.trim().toLowerCase())">
               <td colspan="<%= p.days.length + 6 %>" class="pt-0 border-top-0">
                 <div class="d-grid gap-2 small">
                   <% s.adjustment_lines.forEach((a) => { %>

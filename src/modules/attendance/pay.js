@@ -136,6 +136,18 @@ export function payForDay(day, firstIn, lastOut, rules) {
   return { paid_hours: Math.min(full, round2(minutes / 60)), late_penalty, arrival, full_hours: full, overtime };
 }
 
+/**
+ * A day with one punch missing, worked out as if the missing one were at the usual time: a forgotten evening
+ * punch as leaving at the end of the day, a forgotten morning one as coming at the start. For To check's
+ * "Same as punches" button. Null when there is no punch to go by.
+ */
+export function hoursFromOnePunch(day, firstIn, lastOut, rules) {
+  const { start, end } = dayTimes(day, rules);
+  if (firstIn && !lastOut) return payForDay(day, firstIn, hhmm(end), rules).paid_hours;
+  if (!firstIn && lastOut) return payForDay(day, hhmm(start), lastOut, rules).paid_hours;
+  return null;
+}
+
 export const ARRIVAL = {
   on_time: null,
   late: { label: 'Late', tone: 'warn' },

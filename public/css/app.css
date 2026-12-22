@@ -464,6 +464,8 @@ button.jt-site-pill:hover { background: var(--bs-tertiary-bg); }
 .jt-table .jt-check-col { width: 1%; }
 /* Headings that follow a long table down the page (public/js/sticky-head.js): solid, above the rows, a soft edge. */
 .jt-content table > thead th { background: var(--jt-surface); }
+.table-responsive.jt-fits { overflow: visible; }
+.jt-sticky > thead th { position: sticky; top: 3.75rem; z-index: 3; box-shadow: inset 0 -1px 0 var(--bs-border-color); } /* 3.75rem: the top bar */
 .jt-head-stuck th { position: relative; z-index: 3; box-shadow: 0 1px 0 var(--bs-border-color), 0 6px 8px -6px rgba(0, 0, 0, .18); }
 @media print { .jt-content table > thead th { transform: none !important; box-shadow: none !important; } }
 /* A list search that found nothing (public/js/list-filter.js). */

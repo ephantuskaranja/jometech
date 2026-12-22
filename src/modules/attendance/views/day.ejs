@@ -1,6 +1,7 @@
 <%#
   One site's day: everyone, filled in from the clock-in punches; the supervisor changes the exceptions,
   saves, then confirms the day (locked for payroll; a manager can reopen it).
+  Admins and managers (all): every site's day on one list, with a Site column; confirming confirms every site.
 %>
 <%
   const closedSunday = Boolean(grid.sunday && !grid.sunday.open);
@@ -9,14 +10,14 @@
   const dayLabel = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const here = grid.rows.filter((r) => !r.elsewhere);
   const counts = Object.fromEntries(Object.keys(statuses).map((k) => [k, here.filter((r) => r.status === k).length]));
-  const attnCount = locked ? 0 : grid.rows.filter((r) => !r.elsewhere && (issues[r.id] || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status)))).length;
-  const unmarked = closedSunday || closedDay ? 0 : here.filter((r) => !r.status).length; // nobody marks a Sunday not opened for work
+  const attnCount = locked ? 0 : grid.rows.filter((r) => !r.elsewhere && !r.locked && (issues[r.id] || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status)))).length;
+  const unmarked = closedSunday || closedDay ? 0 : here.filter((r) => !r.status && !r.locked).length; // nobody marks a Sunday not opened for work
   const copy = last ? Object.fromEntries(last.rows.map((r) => [r.employee_id, r.status])) : {};
-  const href = (extra) => `/attendance?${new URLSearchParams({ site: site.id, day, ...extra })}`;
+  const href = (extra) => `/attendance?${new URLSearchParams({ site: place.id, day, ...extra })}`;
 %>
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', 'Attendance'],
-  heading: `Attendance · ${site.name}`,
+  heading: `Attendance · ${place.name}`,
   sub: grid.sunday
     ? `Sunday: worked only when opened for work. Then ${rules.sunday_start}–${rules.sunday_end}, break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours. Clocked in after ${rules.sunday_grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.sunday_late_until}: only the hours worked. Worked in full it pays a full day; less, its share. Paid with next week’s payroll.`
     : `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day${grid.shortDay ? ': worked in full it pays a full day; less, its share' : ''}. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save, then confirm the day.`,
@@ -31,26 +32,63 @@
       <input class="form-control" type="date" name="day" value="<%= day %>" max="<%= today %>" aria-label="Day" x-data @change="$el.form.requestSubmit()">
       <% if (next) { %><a class="btn btn-outline-secondary" href="<%= href({ day: next }) %>" aria-label="Day after"><i class="bi bi-chevron-right"></i></a><% } %>
     </div>
-    <input type="hidden" name="site" value="<%= site.id %>">
-    <div class="fw-semibold ms-md-2"><%= dayLabel %><%= day === today ? ' (today)' : '' %> · <%= site.name %></div>
+    <input type="hidden" name="site" value="<%= place.id %>">
+    <div class="fw-semibold ms-md-2"><%= dayLabel %><%= day === today ? ' (today)' : '' %> · <%= place.name %></div>
     <div class="ms-auto d-flex flex-wrap gap-2 small">
       <% Object.entries(statuses).filter(([k]) => counts[k]).forEach(([k, s]) => { %><%- include('partials/pill', { text: `${s.label} ${counts[k]}`, tone: s.tone }) %><% }) %>
       <% if (unmarked) { %><%- include('partials/pill', { text: `Not marked ${unmarked}`, tone: 'warn' }) %><% } %>
     </div>
   </form>
+  <% if (waiting.length) { %>
+    <%# This week's other days that payroll is still waiting for. %>
+    <div class="card-body border-top py-2 small d-flex flex-wrap gap-2 align-items-center">
+      <i class="bi bi-hourglass-split text-warning-emphasis"></i><span class="fw-semibold">Not confirmed yet this week:</span>
+      <% waiting.forEach((w, i) => { %>
+        <a href="<%= all ? `/attendance?day=${w.day}` : href({ day: w.day }) %>"><%= new Date(`${w.day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric' }) %></a><% if (all) { %> <span class="text-body-secondary">(<%= w.sites.join(', ') %>)</span><% } %><%= i < waiting.length - 1 ? ' ·' : '' %>
+      <% }) %>
+    </div>
+  <% } %>
 </section>
 
 <% if (unknown) { %>
   <div class="jt-warn-box mb-4"><i class="bi bi-person-exclamation"></i><span><%= unknown %> clock <%= unknown === 1 ? 'ID isn’t' : 'IDs aren’t' %> linked to an employee, so <%= unknown === 1 ? 'its' : 'their' %> punches don’t count yet. <a href="/attendance/import#unknown">Link them</a>.</span></div>
 <% } %>
-<% if (grid.sunday && !grid.sunday.open) { %>
+<% if (all && grid.sunday) { const shut = grid.sites.filter((s) => s.sunday && !s.sunday.open); %>
+  <%# Every site on one list: each site's Sunday is opened (or closed) on its own, with the reason. %>
+  <% grid.sites.filter((s) => s.sunday?.open).forEach((s) => { %>
+    <div class="jt-info-box mb-3"><i class="bi bi-calendar-check"></i><span>Sunday opened for work at <strong><%= s.site.name %></strong> by <%= s.sunday.open.opened_by_name ?? 'a removed user' %>, <%= fmt.dateTime(s.sunday.open.opened_at) %>: <%= s.sunday.open.reason %>.</span>
+      <% if (s.open) { %>
+        <form method="post" action="/attendance/sunday" class="ms-auto">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= s.site.id %>"><input type="hidden" name="day" value="<%= day %>">
+          <button class="btn btn-link btn-sm p-0" type="submit" name="action" value="close">Not worked after all? Close it</button>
+        </form>
+      <% } %>
+    </div>
+  <% }) %>
+  <% if (shut.length) { %>
+    <section class="card mb-4">
+      <div class="card-body d-grid gap-3">
+        <div class="d-flex gap-2"><i class="bi bi-calendar-x fs-5"></i><div><strong>Sunday: not a working day at <%= shut.map((s) => s.site.name).join(', ') %>.</strong>
+          <div class="small text-body-secondary">If work was agreed at a site (a special occasion), open that site’s Sunday for work. Anyone who clocked in there is then paid by the Sunday times, with next week’s payroll.</div></div></div>
+        <form method="post" action="/attendance/sunday" class="d-flex flex-wrap align-items-end gap-2">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="day" value="<%= day %>">
+          <div><label class="form-label small mb-1" for="sunday-site">Site</label>
+            <select class="form-select" id="sunday-site" name="site" required><% shut.forEach((s) => { %><option value="<%= s.site.id %>"><%= s.site.name %></option><% }) %></select></div>
+          <div class="flex-grow-1"><label class="form-label small mb-1" for="sunday-reason">Why is this Sunday worked?</label>
+            <input class="form-control" id="sunday-reason" name="reason" required minlength="3" maxlength="255" placeholder="e.g. Urgent bus body for KBX 123A"></div>
+          <button class="btn btn-primary" type="submit" name="action" value="open"><i class="bi bi-calendar-check"></i>Open this Sunday for work</button>
+        </form>
+      </div>
+    </section>
+  <% } %>
+<% } else if (grid.sunday && !grid.sunday.open) { %>
   <%# Sunday work is a special occasion: opened by a supervisor or manager, with the reason. %>
   <section class="card mb-4">
     <div class="card-body d-grid gap-3">
-      <div class="d-flex gap-2"><i class="bi bi-calendar-x fs-5"></i><div><strong>Sunday: not a working day at <%= site.name %>.</strong>
+      <div class="d-flex gap-2"><i class="bi bi-calendar-x fs-5"></i><div><strong>Sunday: not a working day at <%= place.name %>.</strong>
         <div class="small text-body-secondary">If work was agreed for today (a special occasion), open it for work. Anyone who clocked in is then paid by the Sunday times, with next week’s payroll. Until then, punches today aren’t paid.</div></div></div>
       <form method="post" action="/attendance/sunday" class="d-flex flex-wrap align-items-end gap-2">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= place.id %>"><input type="hidden" name="day" value="<%= day %>">
         <div class="flex-grow-1"><label class="form-label small mb-1" for="sunday-reason">Why is this Sunday worked?</label>
           <input class="form-control" id="sunday-reason" name="reason" required minlength="3" maxlength="255" placeholder="e.g. Urgent bus body for KBX 123A"></div>
         <button class="btn btn-primary" type="submit" name="action" value="open"><i class="bi bi-calendar-check"></i>Open this Sunday for work</button>
@@ -61,7 +99,7 @@
   <div class="jt-info-box mb-4"><i class="bi bi-calendar-check"></i><span>Sunday opened for work by <%= grid.sunday.open.opened_by_name ?? 'a removed user' %>, <%= fmt.dateTime(grid.sunday.open.opened_at) %>: <%= grid.sunday.open.reason %>.</span>
     <% if (!locked) { %>
       <form method="post" action="/attendance/sunday" class="ms-auto">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= place.id %>"><input type="hidden" name="day" value="<%= day %>">
         <button class="btn btn-link btn-sm p-0" type="submit" name="action" value="close">Not worked after all? Close it</button>
       </form>
     <% } %>
@@ -70,6 +108,33 @@
 <% if (closedDay) { %>
   <div class="jt-info-box mb-4"><i class="bi bi-calendar-x"></i><span>The company is closed this day: <strong><%= grid.closed.reason %></strong>. Nothing is marked or paid, and payroll doesn’t wait for it. If work did happen, an admin removes it from Settings → Closed days first.</span></div>
 <% } %>
+<% if (all && !locked && grid.sites.some((s) => s.confirmation || s.closed)) { %>
+  <%# Some sites are done (or closed) while others are still being marked: their rows are only looked at. %>
+  <div class="jt-info-box mb-4"><i class="bi bi-buildings"></i><span class="d-flex flex-wrap gap-2 align-items-center">
+    <% grid.sites.forEach((s) => { %>
+      <span class="text-nowrap"><strong><%= s.site.name %>:</strong> <%= s.closed ? 'closed this day' : s.confirmation ? `confirmed by ${s.confirmation.confirmed_by_name ?? 'a removed user'}` : s.sunday && !s.sunday.open ? 'Sunday not opened' : 'to mark' %></span>
+      <% if (s.confirmation && s.prepared.length) { %><span class="small text-body-secondary">On payroll <%= s.prepared.join(', ') %>.</span><% } %>
+      <% if (s.confirmation && canReopen) { %>
+        <%# Payroll prepared from this day: reopening needs a reason (it then has to be worked out again). %>
+        <form method="post" action="/attendance/reopen" class="d-inline-flex gap-2 align-items-center" x-data="{ open: false }">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= s.site.id %>"><input type="hidden" name="day" value="<%= day %>">
+          <% if (s.prepared.length) { %>
+            <button class="btn btn-link btn-sm p-0" type="button" x-show="!open" @click="open = true; $nextTick(() => $refs.why.focus())">Reopen <%= s.site.name %></button>
+            <template x-if="open">
+              <span class="d-flex gap-2 align-items-center">
+                <input class="form-control form-control-sm" style="min-width: 14rem" name="reason" x-ref="why" required minlength="3" maxlength="150" placeholder="Reason, e.g. Peter’s hours were wrong" aria-label="Reason for reopening <%= s.site.name %>">
+                <button class="btn btn-outline-primary btn-sm text-nowrap" type="submit">Reopen</button>
+              </span>
+            </template>
+          <% } else { %>
+            <button class="btn btn-link btn-sm p-0" type="submit">Reopen <%= s.site.name %></button>
+          <% } %>
+        </form>
+      <% } %>
+      <span class="text-body-tertiary">·</span>
+    <% }) %>
+  </span></div>
+<% } %>
 <% if (closedSunday || closedDay) { %>
 <% } else if (locked) { %>
   <div class="jt-info-box mb-4"><i class="bi bi-lock"></i><span>Confirmed by <%= grid.confirmation.confirmed_by_name ?? 'a removed user' %>, <%= fmt.dateTime(grid.confirmation.confirmed_at) %>. Ready for payroll.</span>
@@ -77,7 +142,7 @@
       <% if (grid.prepared.length) { %>
         <%# Payroll was prepared from this day: locked; reopening needs a reason and sends that payroll back to be worked out again. %>
         <form method="post" action="/attendance/reopen" class="ms-auto d-flex flex-wrap gap-2 align-items-center" x-data="{ open: false }">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= place.id %>"><input type="hidden" name="day" value="<%= day %>">
           <span class="small text-body-secondary">On payroll <%= grid.prepared.join(', ') %>.</span>
           <button class="btn btn-link btn-sm p-0" type="button" x-show="!open" @click="open = true; $nextTick(() => $refs.why.focus())">Reopen to change it</button>
           <template x-if="open">
@@ -89,42 +154,68 @@
         </form>
       <% } else { %>
         <form method="post" action="/attendance/reopen" class="ms-auto">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= place.id %>"><input type="hidden" name="day" value="<%= day %>">
           <button class="btn btn-link btn-sm p-0" type="submit">Reopen to change it</button>
         </form>
       <% } %>
     <% } %>
   </div>
 <% } else if (!grid.covered) { %>
-  <div class="jt-info-box mb-4"><i class="bi bi-info-circle"></i><span>No punches imported for this day at <%= site.name %> yet. <a href="/attendance/import">Import the machine’s export</a>, or mark everyone by hand<%= last ? ', or start from the last day marked' : '' %>.</span></div>
+  <div class="jt-info-box mb-4"><i class="bi bi-info-circle"></i><span>No punches imported for this day at <%= place.name %> yet. <a href="/attendance/import">Import the machine’s export</a>, or mark everyone by hand<%= last ? ', or start from the last day marked' : '' %>.</span></div>
 <% } else if (!grid.confirmation && grid.rows.some((r) => !r.record && !r.elsewhere)) { %>
   <%# Sheet row 56: suggestions from the punches are filled in; nothing counts until it's saved. %>
   <div class="jt-info-box mb-4"><i class="bi bi-info-circle"></i><span>Filled in from the punches: anyone without a punch is marked <strong>Absent</strong>. Check, change what’s wrong (sick, leave), then <strong>Save</strong>.</span></div>
 <% } %>
 
 <%# Rows needing input (not marked, no hours, or not saved) are highlighted; after a save the next one is brought into view. %>
-<form method="post" action="/attendance" x-data="{ copy: <%= JSON.stringify(copy) %>, at: -1, q: '',
+<%# The rows have their own x-data (the excuse tick), where $root is the row: methods find things from the form. %>
+<form method="post" action="/attendance" x-data="{ copy: <%= JSON.stringify(copy) %>, at: -1, q: '', only: '<%= only?.id ?? '' %>', tab: 'all', bump: 0,
+    rows() { return [...this.$root.closest('form').querySelectorAll('tr[data-tags]')]; },
+    untag(id) { const row = this.$root.closest('form').querySelector(`tr[data-row='${id}']`); row.dataset.tags = row.dataset.tags.split(' ').filter((t) => t !== 'check').join(' '); this.bump++; },
+    looksFine(id) { this.$root.closest('form').querySelector(`#chk-${id}`).disabled = false; this.untag(id); },
+    fill(id, hours) { const box = this.$root.closest('form').querySelector(`input[name=row_hours][data-for='${id}']`); box.value = hours; box.classList.remove('is-invalid'); this.looksFine(id); },
+    approveAll() { this.rows().filter((el) => this.shown(el)).forEach((el) => el.querySelectorAll('input[name^=row_overtime_]').forEach((box) => { box.checked = true; })); },
+    n(tag) { this.q; this.only; this.bump; return this.rows().filter((el) => this.inView(el) && (tag === 'all' || el.dataset.tags.split(' ').includes(tag))).length; },
+    inView(el) { const q = this.q.trim().toLowerCase(); return (!q || el.dataset.name.includes(q)) && (!this.only || el.dataset.site === this.only); },
     copyLast() { this.$root.querySelectorAll('select[data-employee]').forEach((el) => { if (!el.value && this.copy[el.dataset.employee]) el.value = this.copy[el.dataset.employee]; }); },
-    shown(el) { const q = this.q.trim().toLowerCase(); return !q || el.dataset.name.includes(q); },
-    nextInput() { this.q = ''; const rows = [...this.$root.querySelectorAll('tr[data-attn]')]; if (!rows.length) return; this.at = (this.at + 1) % rows.length; const row = rows[this.at];
-      rows.forEach((r) => r.classList.remove('jt-row-now')); row.classList.add('jt-row-now'); row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    shown(el) { this.bump; return this.inView(el) && (this.tab === 'all' || el.dataset.tags.split(' ').includes(this.tab)); },
+    nextInput() { this.q = ''; this.only = ''; if (this.tab !== 'fill') this.tab = 'all'; const rows = [...this.$root.querySelectorAll('tr[data-attn]')]; if (!rows.length) return; this.at = (this.at + 1) % rows.length; const row = rows[this.at];
+      rows.forEach((r) => r.classList.remove('jt-row-now')); row.classList.add('jt-row-now'); row.dispatchEvent(new CustomEvent('jt:show-row', { bubbles: true })); row.scrollIntoView({ block: 'center', behavior: 'smooth' });
       (row.querySelector('.is-invalid') ?? row.querySelector('select, input:not([type=hidden])'))?.focus({ preventScroll: true }); } }"
-  <%- focusNext ? 'x-init="$nextTick(() => nextInput())"' : '' %>>
+  x-init="tab = sessionStorage.getItem('jt.attendanceTab') || 'all'; $watch('tab', (v) => sessionStorage.setItem('jt.attendanceTab', v))<%- focusNext ? '; $nextTick(() => nextInput())' : '' %>"
+  @invalid.capture="$event.target.closest('tr')?.dispatchEvent(new CustomEvent('jt:show-row', { bubbles: true }))">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-  <input type="hidden" name="site" value="<%= site.id %>">
+  <input type="hidden" name="site" value="<%= place.id %>">
   <input type="hidden" name="day" value="<%= day %>">
   <section class="card">
     <% if (!grid.rows.length) { %>
-      <%- include('partials/empty', { icon: 'people', heading: `No staff at ${site.name} yet`, text: 'Add employees, or import the clock-in export and add everyone on it in one go.', action: { label: 'Import punches', href: '/attendance/import' } }) %>
+      <%- include('partials/empty', { icon: 'people', heading: `No staff at ${place.name} yet`, text: 'Add employees, or import the clock-in export and add everyone on it in one go.', action: { label: 'Import punches', href: '/attendance/import' } }) %>
     <% } else { %>
       <%# Search: hides the other rows only; everyone is still saved. %>
       <div class="jt-toolbar">
-        <div class="jt-search">
+        <div class="jt-search" style="min-width: 16rem">
           <i class="bi bi-search" aria-hidden="true"></i>
           <input class="form-control" type="search" x-model="q" @keydown.enter.prevent placeholder="Find a name, number or trade" aria-label="Find a person on this day">
         </div>
-        <span class="jt-count"><%= fmt.date(`${day}T12:00:00Z`) %> · <%= site.name %> · <%= grid.rows.length %> <%= grid.rows.length === 1 ? 'person' : 'people' %></span>
+        <% if (all) { %>
+          <%# Narrows the list to one site; Save still saves everyone. %>
+          <select class="form-select w-auto" x-model="only" aria-label="Show one site">
+            <option value="">Every site</option>
+            <% grid.sites.forEach((s) => { %><option value="<%= s.site.id %>"><%= s.site.name %> (<%= s.people %>)</option><% }) %>
+          </select>
+        <% } %>
+        <%# What needs action first: To fill stops Confirm; To check is worth a look (punches, late, overtime). %>
+        <nav class="jt-seg flex-wrap" aria-label="Show">
+          <% [['all', 'All'], ['fill', 'To fill'], ['check', 'To check'], ['present', 'Present'], ['out', 'Not in']].forEach(([k, label]) => { %>
+            <button type="button" :class="tab === '<%= k %>' && 'active'" :aria-current="tab === '<%= k %>'" @click="tab = '<%= k %>'"><%= label %> (<span x-text="n('<%= k %>')"></span>)</button>
+          <% }) %>
+        </nav>
+        <% if (!locked && grid.rows.some((r) => !r.elsewhere && !r.locked && r.overtime_offered > 0)) { %>
+          <button class="btn btn-outline-secondary btn-sm" type="button" x-show="tab === 'check'" x-cloak @click="approveAll()"><i class="bi bi-check2-all"></i>Approve all overtime</button>
+        <% } %>
+        <span class="jt-count"><%= fmt.date(`${day}T12:00:00Z`) %> · <%= place.name %> · <%= grid.rows.length %> <%= grid.rows.length === 1 ? 'person' : 'people' %></span>
       </div>
+      <p class="jt-filter-none" x-show="rows().every((el) => !shown(el))" x-cloak><i class="bi bi-check2-circle" aria-hidden="true"></i><span x-text="tab === 'fill' ? 'Nothing left to fill: everyone is marked, with hours.' : tab === 'check' ? 'Nothing to check.' : 'Nobody here.'"></span></p>
       <% if (last && !locked) { %>
         <div class="card-body border-bottom d-flex align-items-center gap-2 small">
           <span class="me-auto">Last day marked: <%= fmt.date(`${last.day}T12:00:00Z`) %>.</span>
@@ -132,17 +223,42 @@
         </div>
       <% } %>
       <div class="table-responsive">
-        <table class="table jt-table mb-0 align-middle">
-          <thead><tr><th>Name</th><th class="text-nowrap d-none d-md-table-cell">In</th><th class="text-nowrap d-none d-md-table-cell">Out</th><th class="text-end d-none d-md-table-cell">Worked</th><th style="min-width: 9rem">Status</th><th class="text-end" style="width: 6.5rem">Paid hours<span class="jt-sub text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }) %></span></th><th class="d-none d-md-table-cell">Note</th></tr></thead>
+        <%# Pages (paginate.js): made from what the tabs and search leave; Save still sends every page. %>
+        <table class="table jt-table mb-0 align-middle" data-paginate="on" x-effect="q; only; tab; bump; $nextTick(() => $el.dispatchEvent(new CustomEvent('jt:filtered')))">
+          <thead><tr><th>Name</th><% if (all) { %><th>Site</th><% } %><th class="text-nowrap d-none d-md-table-cell">In</th><th class="text-nowrap d-none d-md-table-cell">Out</th><th class="text-end d-none d-md-table-cell">Worked</th><th style="min-width: 9rem">Status</th><th class="text-end" style="width: 6.5rem">Paid hours<span class="jt-sub text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }) %></span></th><th class="d-none d-md-table-cell">Note</th></tr></thead>
           <tbody>
-            <% grid.rows.forEach((r) => { const s = r.summary; const issue = issues[r.id];
-                 const attn = !r.elsewhere && !locked && (Boolean(issue) || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status))); %>
-              <tr data-name="<%= [r.name, r.number, r.trade].filter(Boolean).join(' ').toLowerCase() %>" x-show="shown($el)"<%- attn ? ' data-attn class="jt-row-attn"' : '' %>>
+            <% grid.rows.forEach((r) => { const s = r.summary; const issue = issues[r.id]; const rowLocked = locked || Boolean(r.locked);
+                 const attn = !r.elsewhere && !rowLocked && (Boolean(issue) || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status)));
+                 const excusable = !r.elsewhere && !rowLocked && r.pay.arrival === 'late' && r.pay.late_penalty > 0;
+                 const toCheck = !r.elsewhere && !rowLocked && !r.checked && (Boolean(s?.flag) || (Boolean(arrival[r.pay.arrival]) && !r.late_excused) || (r.overtime_offered > 0 && !(r.overtime_hours > 0)));
+                 const tags = [attn && 'fill', toCheck && 'check', !r.elsewhere && ['present', 'half'].includes(r.status) && 'present', !r.elsewhere && ['absent', 'sick', 'leave', 'off', 'holiday'].includes(r.status) && 'out'].filter(Boolean).join(' '); %>
+              <tr data-row="<%= r.id %>" data-tags="<%= tags %>" x-data="{ excuse: <%= r.late_excused %> }" data-name="<%= [r.name, r.number, r.trade, r.site_name].filter(Boolean).join(' ').toLowerCase() %>" data-site="<%= r.site_id ?? '' %>" x-show="shown($el)"<%- attn ? ' data-attn class="jt-row-attn"' : '' %>>
                 <td><a href="/employees/<%= r.id %>"><%= r.name %></a>
-                  <span class="jt-sub"><%= [r.trade, r.visiting ? 'from another site' : null, r.no_clock ? 'doesn’t clock in' : null].filter(Boolean).join(' · ') || r.number %></span>
+                  <span class="jt-sub"><%= [r.trade, r.visiting && !all ? 'from another site' : null, r.no_clock ? 'doesn’t clock in' : null].filter(Boolean).join(' · ') || r.number %></span>
                   <% if (s) { %><span class="jt-sub d-md-none font-monospace"><%= s.first_in ?? '?' %>–<%= s.last_out ?? '?' %><%= s.hours !== null ? ` · ${s.hours} h` : '' %></span><% } %>
                   <% if (s?.flag) { %><span class="d-block mt-1"><%- include('partials/pill', { text: flags[s.flag], tone: 'warn' }) %></span><% } %>
-                  <% const late = arrival[r.pay.arrival]; if (late && !r.elsewhere) { %><span class="d-block mt-1"><%- include('partials/pill', { text: r.pay.arrival === 'late' && r.late_penalty ? `${late.label}: ${fmt.money(r.late_penalty)}/- less` : late.label, tone: late.tone }) %></span><% } %></td>
+                  <% const late = arrival[r.pay.arrival]; if (late && !r.elsewhere) { %><span class="d-block mt-1"><%- include('partials/pill', { text: r.late_excused ? `${late.label}: excused` : r.pay.arrival === 'late' && r.late_penalty ? `${late.label}: ${fmt.money(r.late_penalty)}/- less` : late.label, tone: r.late_excused ? 'neutral' : late.tone }) %></span><% } %>
+                  <% if (!r.elsewhere && !rowLocked) { %>
+                    <%# To check: a one-tap fix for each reason; Looks fine takes the row off To check (saved with Save). %>
+                    <input type="hidden" name="row_checked_<%= r.id %>" value="1" id="chk-<%= r.id %>"<%= r.checked ? '' : ' disabled' %>>
+                    <% if (toCheck || excusable || r.checked) { %>
+                      <span class="d-flex flex-wrap gap-1 align-items-center mt-1 jt-check-actions">
+                        <% if (s && ['no_out', 'no_in'].includes(s.flag)) { %>
+                          <button class="btn btn-outline-secondary btn-sm py-0" type="button" @click="fill(<%= r.id %>, <%= grid.fullHours %>)" title="Paid hours: the full day">Full day</button>
+                          <% if (r.fill_hours !== null && r.fill_hours !== grid.fullHours) { %><button class="btn btn-outline-secondary btn-sm py-0" type="button" @click="fill(<%= r.id %>, <%= r.fill_hours %>)" title="As if the missing punch were at the usual time">Same as punches (<%= r.fill_hours %> h)</button><% } %>
+                        <% } %>
+                        <% if (excusable) { %>
+                          <label class="form-check small mb-0" title="No <%= fmt.money(r.pay.late_penalty) %>/- late deduction this day; say why in the note">
+                            <input class="form-check-input" type="checkbox" name="row_excuse_<%= r.id %>" value="1" x-model="excuse"<%= r.late_excused ? ' checked' : '' %>>
+                            <span class="form-check-label">Excuse late</span>
+                          </label>
+                        <% } %>
+                        <% if (toCheck) { %><button class="btn btn-link btn-sm p-0" type="button" @click="looksFine(<%= r.id %>)">Looks fine</button>
+                        <% } else if (r.checked) { %><span class="jt-sub text-success-emphasis"><i class="bi bi-check2"></i> Checked</span><% } %>
+                      </span>
+                    <% } %>
+                  <% } %></td>
+                <% if (all) { %><td class="text-nowrap"><%= r.site_name %><% if (r.locked) { %><span class="jt-sub"><%= grid.sites.find((x) => x.site.id === r.site_id)?.confirmation ? 'Confirmed' : 'Not marked here' %></span><% } %></td><% } %>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.first_in ?? '—' %></td>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.last_out ?? '—' %><% if (s && s.punches.length > 2) { %><span class="jt-sub text-nowrap" title="All punches"><%= s.punches.join(' · ') %></span><% } %></td>
                 <td class="text-end jt-num d-none d-md-table-cell"><%= s?.hours ?? '—' %></td>
@@ -153,7 +269,7 @@
                     <span class="jt-sub"><%= r.record ? statuses[r.status].label : `${r.owner_name} marks this day` %></span>
                   <% } else { %>
                   <input type="hidden" name="row_employee" value="<%= r.id %>">
-                  <% if (locked) { %>
+                  <% if (rowLocked) { %>
                     <% if (r.status) { %><%- include('partials/pill', { text: statuses[r.status].label, tone: statuses[r.status].tone }) %><% } else { %>—<% } %>
                     <input type="hidden" name="row_status" value="<%= r.status %>">
                   <% } else { %>
@@ -168,15 +284,15 @@
                 </td>
                 <td class="text-end">
                   <% if (r.elsewhere) { %>—
-                  <% } else if (locked) { %><span class="jt-num"><%= r.paid_hours ?? '—' %></span><input type="hidden" name="row_hours" value="<%= r.paid_hours ?? '' %>">
+                  <% } else if (rowLocked) { %><span class="jt-num"><%= r.paid_hours ?? '—' %></span><input type="hidden" name="row_hours" value="<%= r.paid_hours ?? '' %>">
                   <% } else { %>
-                    <input class="form-control form-control-sm text-end<%= issue || (r.paid_hours === null && ['present', 'half'].includes(r.status)) ? ' is-invalid' : '' %>" name="row_hours" value="<%= issue ? issue.value : (r.paid_hours ?? '') %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong.">
+                    <input class="form-control form-control-sm text-end<%= issue || (r.paid_hours === null && ['present', 'half'].includes(r.status)) ? ' is-invalid' : '' %>" name="row_hours" value="<%= issue ? issue.value : (r.paid_hours ?? '') %>" data-for="<%= r.id %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong.">
                     <% if (issue) { %><span class="jt-sub text-danger-emphasis">Not saved: up to <%= grid.fullHours %> this day<%= grid.fullHours < 10 ? ' (a full day)' : '' %></span>
                     <% } else if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
                   <% } %>
                   <%# Overtime: only offered when they clocked out long enough after the end (pay rules); paid once ticked. %>
                   <% if (!r.elsewhere && r.overtime_offered > 0) { %>
-                    <% if (locked) { %>
+                    <% if (rowLocked) { %>
                       <span class="jt-sub text-nowrap<%= r.overtime_hours > 0 ? ' text-success-emphasis' : '' %>">Overtime <%= fmt.hm(r.overtime_offered) %>: <%= r.overtime_hours > 0 ? 'approved' : 'not approved' %></span>
                       <% if (r.overtime_hours > 0) { %><input type="hidden" name="row_overtime_<%= r.id %>" value="1"><% } %>
                     <% } else { %>
@@ -189,8 +305,8 @@
                 </td>
                 <td class="d-none d-md-table-cell">
                   <% if (r.elsewhere) { %><span class="small"><%= r.note %></span>
-                  <% } else if (locked) { %><span class="small"><%= r.note %></span><input type="hidden" name="row_note" value="<%= r.note %>">
-                  <% } else { %><input class="form-control form-control-sm" name="row_note" value="<%= r.note %>" maxlength="255" placeholder="e.g. Left early, sick" aria-label="Note for <%= r.name %>"><% } %>
+                  <% } else if (rowLocked) { %><span class="small"><%= r.note %></span><input type="hidden" name="row_note" value="<%= r.note %>">
+                  <% } else { %><input class="form-control form-control-sm" name="row_note" value="<%= r.note %>" maxlength="255" placeholder="e.g. Left early, sick" :placeholder="excuse ? 'Why is the lateness excused?' : 'e.g. Left early, sick'" :required="excuse" aria-label="Note for <%= r.name %>"><% } %>
                 </td>
               </tr>
             <% }) %>
@@ -202,11 +318,11 @@
 
   <% if (grid.rows.length && !locked) { %>
     <div class="jt-savebar">
-      <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i><strong class="text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }) %> · <%= site.name %>:</strong>&nbsp;save as you go. Confirm when everyone is marked: it is then ready for payroll.</span>
+      <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i><strong class="text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }) %> · <%= place.name %>:</strong>&nbsp;save as you go. Confirm when everyone is marked: <%= all ? 'every site is then' : 'it is then' %> ready for payroll.</span>
       <div class="jt-savebar-actions">
         <% if (attnCount) { %><button class="btn jt-btn-quiet text-nowrap" type="button" @click="nextInput()" title="Go to the next row that still needs a status or hours"><i class="bi bi-arrow-down-circle"></i>Next to fill (<%= attnCount %>)</button><% } %>
         <button class="btn btn-outline-primary" type="submit" name="action" value="save"><i class="bi bi-check2"></i>Save</button>
-        <button class="btn btn-primary" type="submit" name="action" value="confirm"><i class="bi bi-lock"></i>Save and confirm the day</button>
+        <button class="btn btn-primary" type="submit" name="action" value="confirm"><i class="bi bi-lock"></i><%= all ? 'Save and confirm every site' : 'Save and confirm the day' %></button>
       </div>
     </div>
   <% } %>

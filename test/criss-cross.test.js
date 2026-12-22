@@ -133,13 +133,92 @@ test('someone already on a site payroll made before the company payroll stays th
   assert.deepEqual(await db('payslips').where({ payroll_id: p.id }).pluck('employee_id'), [leon], 'not paid twice');
 });
 
-test('one site picker: opening another site’s day moves the app there, so the top bar and the page agree', async () => {
-  await manager.get(`/attendance?site=${siteA.id}&day=${friday}`).expect(200);
+test('admins and managers mark every site on one list, with a Site column; the app’s site doesn’t change', async () => {
   const page = (await manager.get(`/attendance?site=${siteB.id}&day=${friday}`).expect(200)).text;
-  assert.match(page, /Now working at Test Site B\./);
-  assert.doesNotMatch(page, /<select[^>]*name="site"/, 'no second site picker on the page');
-  assert.match(page, /February 2026 · Test Site B<\/div>/, 'the date line names the site');
-  const next = (await manager.get(`/attendance?day=${friday}`).expect(200)).text;
-  assert.match(next, /<title>[^<]*<\/title>[\s\S]*Attendance · Test Site B/, 'the app stays at Site B');
-  assert.doesNotMatch(next, /Now working at/, 'said once, when it moved');
+  assert.match(page, /Attendance · All sites/);
+  assert.doesNotMatch(page, /Now working at/, 'nothing moves');
+  assert.match(page, /<th>Site<\/th>/);
+  assert.match(page, new RegExp(`<option value="${siteB.id}">Test Site B \\(\\d+\\)</option>`), 'narrow it to one site');
+  assert.match(page, new RegExp(`x-data="[^"]*only: '${siteB.id}'`), 'the site asked for (e.g. from Payroll) is picked');
+  assert.match(page, /Save and confirm every site/);
+  for (const tab of ['All', 'To fill', 'To check', 'Present', 'Not in']) assert.match(page, new RegExp(`@click="tab = '[a-z]+'">${tab} \\(`), `${tab} tab`);
+  assert.match(page, /data-tags="[a-z ]*"/, 'each row tagged for the tabs');
+  assert.match(page, /data-paginate="on" x-effect="q; only; tab; bump;/, 'in pages, made from what the tabs and search leave');
+  assert.equal((page.match(/name="row_employee"/g) ?? []).length, (page.match(/<tr data-row=/g) ?? []).length, 'every row is in the form, whatever page it is on');
+  assert.match(page, /Not confirmed yet this week:/, 'the week’s other days still to confirm');
+  const leonRow = page.slice(page.indexOf('Test Crisscross Leon'));
+  assert.match(leonRow.slice(0, 2000), /Test Site A/, 'Leon on the site of his first punch');
+  assert.equal((page.match(/>Test Crisscross Leon</g) ?? []).length, 1, 'each person once');
+  const sup = (await supervisorA.get(`/attendance?day=${friday}`).expect(200)).text;
+  assert.match(sup, /Attendance · Test Site A/, 'a supervisor still sees their own site');
+  assert.doesNotMatch(sup, /<th>Site<\/th>/);
+});
+
+test('one list, every site: confirming waits for every site, then confirms them all; reopening reopens them all', async () => {
+  const svc = await import('../src/modules/attendance/service.js');
+  const thursday = '2026-02-19'; // a week the tests above don't use
+  const actor = { user: { id: managerId, name: 'Test manager' }, ip: '127.0.0.1' };
+  const sites = [siteA, siteB];
+  const grid = await svc.allSitesGrid(sites, thursday);
+  assert.deepEqual(grid.rows.map((r) => [r.name, r.site_name]).sort(), [['Test Crisscross Leon', 'Test Site B'], ['Test Stays Home', 'Test Site A']], 'each on their own site, once');
+  const confirmedSites = () => db('attendance_confirmations').where({ day: thursday }).whereIn('site_id', [siteA.id, siteB.id]).pluck('site_id');
+
+  let res = await svc.saveAllSites(sites, thursday, [{ employee_id: homeOnly, status: 'absent', note: null }], actor, { confirm: true });
+  assert.equal(res.saved, 1, 'Site A saved');
+  assert.match(res.confirmError, /Test Site B: Mark everyone before confirming: Test Crisscross Leon/);
+  assert.deepEqual(await confirmedSites(), [], 'none confirmed while one site isn’t ready');
+
+  res = await svc.saveAllSites(sites, thursday, [{ employee_id: homeOnly, status: 'absent', note: null }, { employee_id: leon, status: 'present', note: null, paid_hours: '10' }], actor, { confirm: true });
+  assert.equal(res.confirmError, null);
+  assert.deepEqual((await confirmedSites()).sort(), [siteA.id, siteB.id].sort(), 'both confirmed at once');
+  assert.equal((await db('attendance_days').where({ employee_id: leon, day: thursday }).first()).site_id, siteB.id, 'saved to his own site');
+  assert.ok((await svc.allSitesGrid(sites, thursday)).confirmation, 'the list shows it confirmed');
+  const waiting = await svc.unconfirmedThisWeek(sites, '2026-02-20', '2026-02-20');
+  assert.deepEqual(waiting.map((w) => w.day), ['2026-02-16', '2026-02-17', '2026-02-18'], 'Thursday is done; Friday is the day open');
+  assert.deepEqual(waiting[0].sites.sort(), ['Test Site A', 'Test Site B']);
+
+  await svc.reopenAllSites(sites, thursday, actor);
+  assert.deepEqual(await confirmedSites(), [], 'both reopened');
+});
+
+test('To check has actions: fill a missing punch, excuse a late arrival (with the reason), mark a row checked', async () => {
+  const svc = await import('../src/modules/attendance/service.js');
+  const MON2 = '2026-02-23';
+  const actor = { user: { id: managerId, name: 'Test manager' }, ip: '127.0.0.1' };
+  const device = (await db('clock_devices').where({ name: 'TEST-CROSS-A' }).first('id')).id;
+  const importId = (await db('attendance_imports').where({ created_by: managerId }).first('id')).id;
+  await db('attendance_punches').insert([
+    { clock_id: 'T632', day: MON2, time: '07:55:00', device_id: device, import_id: importId }, // late: the deduction
+    { clock_id: 'T632', day: MON2, time: '18:35:00', device_id: device, import_id: importId },
+    { clock_id: 'T631', day: MON2, time: '08:40:00', device_id: device, import_id: importId }, // no evening punch
+  ]);
+  let grid = await svc.dayGrid(siteA.id, MON2);
+  const late = grid.rows.find((r) => r.id === homeOnly);
+  const noOut = grid.rows.find((r) => r.id === leon);
+  assert.ok(late.pay.late_penalty > 0, 'late, with the deduction');
+  assert.equal(noOut.summary.flag, 'no_out');
+  assert.ok(noOut.fill_hours > 0 && noOut.fill_hours < grid.fullHours, `same as punches: from 08:40 to the end (${noOut.fill_hours} h)`);
+
+  const page = (await supervisorA.get(`/attendance?day=${MON2}`).expect(200)).text;
+  assert.match(page, />Excuse late</);
+  assert.match(page, />Full day</);
+  assert.match(page, new RegExp(`Same as punches \\(${noOut.fill_hours} h\\)`));
+  assert.match(page, /Looks fine/);
+
+  let res = await svc.saveDay(siteA.id, MON2, [{ employee_id: homeOnly, status: 'present', note: null, excuse: true }], actor);
+  assert.match(res.problems[0]?.message ?? '', /Say why Test Stays Home’s lateness is excused/, 'a reason is needed');
+  res = await svc.saveDay(siteA.id, MON2, [
+    { employee_id: homeOnly, status: 'present', note: 'Sent to buy paint', excuse: true },
+    { employee_id: leon, status: 'present', note: null, paid_hours: String(noOut.fill_hours), checked: true },
+  ], actor);
+  assert.deepEqual(res.problems, []);
+  const saved = await db('attendance_days').where({ employee_id: homeOnly, day: MON2 }).first();
+  assert.deepEqual([Number(saved.late_penalty), Boolean(saved.late_excused), saved.late_excused_by], [0, true, managerId], 'no deduction; who excused it');
+  const checked = await db('attendance_days').where({ employee_id: leon, day: MON2 }).first();
+  assert.equal(checked.checked_by, managerId);
+  grid = await svc.dayGrid(siteA.id, MON2);
+  assert.ok(grid.rows.find((r) => r.id === leon).checked, 'off To check');
+  const after = (await supervisorA.get(`/attendance?day=${MON2}`).expect(200)).text;
+  assert.match(after, /Late: excused/);
+  assert.match(after, new RegExp(`data-row="${leon}" data-tags="present"`), 'checked: no longer on To check');
 });

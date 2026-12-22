@@ -3,6 +3,11 @@
 // Left alone: tables people type into (inputs), tables with more than one body, and those marked
 // data-paginate="off". Printing shows every row (d-print-table-row). A list search (list-filter.js) hides the rows
 // that don't match (hidden): pages are then made of the matching rows only.
+// Tables people type into can opt in with data-paginate="on" (Attendance, the payroll slips): rows hidden by the
+// page's own tabs or search (x-show: display none) are left out of the pages, a row marked data-page-with-prev
+// stays on the same page as the row before it (a payslip and its actions), a 'jt:filtered' event on the table
+// re-makes the pages, and a 'jt:show-row' event from a row turns to its page. Rows on other pages are only
+// hidden, so a Save still sends them all.
 (() => {
   const KEY = 'jt.pageSize';
   const SIZES = [5, 10, 25, 50, 0]; // 0 = all
@@ -37,9 +42,13 @@
   }
 
   function setup(table) {
-    if (table.dataset.paginate === 'off' || table.tBodies.length !== 1 || table.querySelector('input, select, textarea')) return;
+    const optIn = table.dataset.paginate === 'on';
+    if (table.dataset.paginate === 'off' || table.tBodies.length !== 1 || (!optIn && table.querySelector('input, select, textarea'))) return;
     const rows = [...table.tBodies[0].rows];
-    if (rows.length <= SIZES[0]) return; // nothing to page
+    // Units that page together: a row and the rows after it marked data-page-with-prev.
+    const units = [];
+    for (const r of rows) { if (r.dataset.pageWithPrev !== undefined && units.length) units.at(-1).push(r); else units.push([r]); }
+    if (units.length <= SIZES[0]) return; // nothing to page
     const wrap = table.closest('.table-responsive') ?? table;
     const bar = el('nav', { class: 'jt-pager d-print-none', 'aria-label': 'Table pages' });
     wrap.after(bar);
@@ -47,16 +56,19 @@
 
     function render() {
       const size = saved();
-      const live = rows.filter((r) => !r.hidden); // what a search left
+      const live = units.filter((u) => !u[0].hidden && u[0].style.display !== 'none'); // what a search or tab left
       bar.hidden = !live.length;
       const pages = size ? Math.max(1, Math.ceil(live.length / size)) : 1;
       state.page = Math.min(state.page, pages);
       const from = size ? (state.page - 1) * size : 0;
       const to = size ? Math.min(from + size, live.length) : live.length;
-      live.forEach((r, i) => {
+      units.forEach((u) => u.forEach((r) => r.classList.remove('d-none', 'd-print-table-row')));
+      live.forEach((u, i) => {
         const show = i >= from && i < to;
-        r.classList.toggle('d-none', !show);
-        r.classList.toggle('d-print-table-row', !show);
+        u.forEach((r) => {
+          r.classList.toggle('d-none', !show);
+          r.classList.toggle('d-print-table-row', !show);
+        });
       });
 
       bar.replaceChildren();
@@ -94,6 +106,11 @@
     }
     pagers.push(render);
     table.addEventListener('jt:filtered', () => { state.page = 1; render(); });
+    table.addEventListener('jt:show-row', (e) => {
+      const size = saved();
+      const at = units.filter((u) => !u[0].hidden && u[0].style.display !== 'none').findIndex((u) => u.includes(e.target.closest('tr')));
+      if (size && at >= 0) { state.page = Math.floor(at / size) + 1; render(); }
+    });
     render();
   }
 

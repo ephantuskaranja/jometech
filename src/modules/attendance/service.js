@@ -3,7 +3,7 @@ import { audit } from '../../core/audit.js';
 import { httpError } from '../../core/validate.js';
 import { config } from '../../config.js';
 import { summarize } from './day.js';
-import { payForDay, payRules, isSunday, fullHours as fullHoursOn } from './pay.js';
+import { payForDay, payRules, isSunday, fullHours as fullHoursOn, hoursFromOnePunch } from './pay.js';
 import { opening } from './sundays.js';
 import { nextDay } from '../../core/dates.js';
 import { createEmployee } from '../employees/service.js';
@@ -255,6 +255,9 @@ export async function dayGrid(siteId, day) {
       // Overtime the punches qualify for (or what was saved), and whether the supervisor approved it.
       overtime_offered: summary ? pay.overtime : Number(record?.overtime_offered ?? 0), overtime_hours: Number(record?.overtime_hours ?? 0),
       visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner), no_clock: noClock,
+      // To check: hours for a missing punch taken at the usual time; a late arrival excused; looked at already.
+      fill_hours: summary && ['no_out', 'no_in'].includes(summary.flag) ? hoursFromOnePunch(day, summary.first_in, summary.last_out, payRule) : null,
+      late_excused: Boolean(record?.late_excused), checked: Boolean(record?.checked_by),
     };
   });
   const fullDay = payForDayFull(day, payRule);
@@ -309,8 +312,17 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
       } else if (worked) paid = g.no_clock && r.status === 'half' ? Math.round((grid.fullHours / 2) * 100) / 100 : g.pay.paid_hours;
       const offered = worked ? g.overtime_offered : 0;
       const approved = offered > 0 && Boolean(r.overtime);
+      // Excused lateness (To check): no late deduction that day; the reason goes in the note.
+      const excused = worked && g.pay.late_penalty > 0 && Boolean(r.excuse);
+      if (excused && !r.note) {
+        problems.push({ employee_id: r.employee_id, value: typed, message: `Say why ${g.name}’s lateness is excused, in the note.` });
+        continue;
+      }
+      const checked = Boolean(r.checked);
       const values = {
-        status: r.status, note: r.note, site_id: siteId, paid_hours: worked ? paid : null, late_penalty: worked ? g.pay.late_penalty : 0,
+        status: r.status, note: r.note, site_id: siteId, paid_hours: worked ? paid : null, late_penalty: worked && !excused ? g.pay.late_penalty : 0,
+        late_excused: excused, late_excused_by: excused ? (g.record?.late_excused_by ?? actor.user.id) : null,
+        checked_by: checked ? (g.record?.checked_by ?? actor.user.id) : null, checked_at: checked ? (g.record?.checked_at ?? new Date()) : null,
         overtime_offered: offered, overtime_hours: approved ? offered : 0, overtime_approved_by: approved ? (g.record?.overtime_approved_by ?? actor.user.id) : null, // who first approved it
         first_in: g.summary?.first_in ?? null, last_out: g.summary?.last_out ?? null, hours: g.summary?.hours ?? null, updated_by: actor.user.id,
       };
@@ -320,18 +332,103 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
     let confirmError = null;
     if (confirm && problems.length) confirmError = 'Not confirmed: correct the highlighted hours first.';
     else if (confirm) {
-      const marked = new Set(await trx('attendance_days').where({ site_id: siteId, day }).pluck('employee_id'));
-      const missing = grid.rows.filter((r) => !r.elsewhere && !marked.has(r.id));
-      const noHours = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id')
-        .where({ 'a.site_id': siteId, 'a.day': day }).whereIn('a.status', [...WORKED]).whereNull('a.paid_hours').pluck('e.name');
-      if (missing.length) confirmError = `Mark everyone before confirming: ${missing.slice(0, 5).map((m) => m.name).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}.`;
-      else if (noHours.length) confirmError = `Enter the paid hours before confirming (no clock-out): ${noHours.slice(0, 5).join(', ')}${noHours.length > 5 ? ` and ${noHours.length - 5} more` : ''}.`;
-      else await trx('attendance_confirmations').insert({ site_id: siteId, day, confirmed_by: actor.user.id });
+      confirmError = await whyNotConfirmable(trx, siteId, day, grid);
+      if (!confirmError) await trx('attendance_confirmations').insert({ site_id: siteId, day, confirmed_by: actor.user.id });
     }
     const confirmed = confirm && !confirmError;
     await audit(trx, actor, { entity: 'attendance', id: siteId, action: confirmed ? 'attendance_confirmed' : 'attendance_saved', summary: `${day}: ${saved} people${confirmed ? ', confirmed' : ''}` });
     return { saved, problems, confirmError };
   });
+}
+
+const someNames = (names) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`;
+
+/** Why this site's day can't be confirmed yet (someone not marked, or worked without paid hours), else null. */
+async function whyNotConfirmable(trx, siteId, day, grid) {
+  const marked = new Set(await trx('attendance_days').where({ site_id: siteId, day }).pluck('employee_id'));
+  const missing = grid.rows.filter((r) => !r.elsewhere && !marked.has(r.id)).map((r) => r.name);
+  const noHours = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id')
+    .where({ 'a.site_id': siteId, 'a.day': day }).whereIn('a.status', [...WORKED]).whereNull('a.paid_hours').pluck('e.name');
+  if (missing.length) return `Mark everyone before confirming: ${someNames(missing)}.`;
+  if (noHours.length) return `Enter the paid hours before confirming (no clock-out): ${someNames(noHours)}.`;
+  return null;
+}
+
+// ---------- every site's day on one list (one accountant for all the sites) ----------
+
+/** A site's day can be marked: not confirmed, not a closed day, not a Sunday left closed. */
+const openForMarking = (g) => !g.confirmation && !g.closed && !(g.sunday && !g.sunday.open);
+
+/**
+ * Everyone's day at every site, on one list: each person once, on the site their day belongs to (dayGrid's owner),
+ * with that site's name. `sites` holds each site's state (confirmed, closed, Sunday); a row of a site that can't be
+ * marked now is `locked`. `confirmation` is set only when every site that needs confirming is confirmed.
+ */
+export async function allSitesGrid(sites, day) {
+  const perSite = [];
+  for (const s of sites) perSite.push({ site: s, grid: await dayGrid(s.id, day) });
+  const rows = perSite.flatMap(({ site, grid }) => grid.rows.filter((r) => !r.elsewhere)
+    .map((r) => ({ ...r, site_id: site.id, site_name: site.name, locked: !openForMarking(grid) })))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const states = perSite.map(({ site, grid }) => ({
+    site, confirmation: grid.confirmation, closed: grid.closed, sunday: grid.sunday, prepared: grid.prepared, covered: grid.covered,
+    people: grid.rows.filter((r) => !r.elsewhere).length, open: openForMarking(grid),
+  }));
+  const toConfirm = states.filter((s) => !s.closed && !(s.sunday && !s.sunday.open));
+  const confirmed = toConfirm.length > 0 && toConfirm.every((s) => s.confirmation);
+  const latest = confirmed ? toConfirm.map((s) => s.confirmation).sort((a, b) => new Date(b.confirmed_at) - new Date(a.confirmed_at))[0] : null;
+  const first = perSite[0]?.grid;
+  return {
+    rows, sites: states, confirmation: latest, covered: states.some((s) => s.covered),
+    closed: states.length && states.every((s) => s.closed) ? states[0].closed : null,
+    prepared: [...new Set(states.flatMap((s) => s.prepared))],
+    fullHours: first?.fullHours ?? 0, shortDay: Boolean(first?.shortDay),
+    sunday: first?.sunday ? { open: states.find((s) => s.sunday?.open)?.sunday.open ?? null, sites: states.filter((s) => s.sunday?.open).map((s) => s.site) } : null,
+  };
+}
+
+/**
+ * Saves everyone's day at every site from the one list; each row goes to the site its day belongs to. Sites that
+ * can't be marked now (confirmed, closed, a closed Sunday) are left alone. Confirming confirms every site at once,
+ * and only when every site is ready: otherwise none is confirmed and `confirmError` says what's missing.
+ */
+export async function saveAllSites(sites, day, rows, actor, { confirm = false } = {}) {
+  const before = await allSitesGrid(sites, day);
+  const owner = new Map(before.rows.filter((r) => !r.locked).map((r) => [r.id, r.site_id]));
+  let saved = 0;
+  const problems = [];
+  for (const s of before.sites.filter((x) => x.open)) {
+    const mine = rows.filter((r) => owner.get(r.employee_id) === s.site.id);
+    if (!mine.length) continue;
+    const res = await saveDay(s.site.id, day, mine, actor);
+    saved += res.saved;
+    problems.push(...res.problems);
+  }
+  let confirmError = null;
+  if (confirm && problems.length) confirmError = 'Not confirmed: correct the highlighted hours first.';
+  else if (confirm) {
+    await db.transaction(async (trx) => {
+      const waiting = before.sites.filter((x) => x.open);
+      const reasons = [];
+      for (const s of waiting) {
+        const why = await whyNotConfirmable(trx, s.site.id, day, await dayGrid(s.site.id, day));
+        if (why) reasons.push(`${s.site.name}: ${why}`);
+      }
+      if (reasons.length) { confirmError = `Not confirmed. ${reasons.join(' ')}`; return; }
+      for (const s of waiting) {
+        await trx('attendance_confirmations').insert({ site_id: s.site.id, day, confirmed_by: actor.user.id });
+        await audit(trx, actor, { entity: 'attendance', id: s.site.id, action: 'attendance_confirmed', summary: `${day}: confirmed with every site` });
+      }
+    });
+  }
+  return { saved, problems, confirmError };
+}
+
+/** Reopens every confirmed site's day (the all-sites list): one reason for all; an approved payroll stops it. */
+export async function reopenAllSites(sites, day, actor, { reason = '' } = {}) {
+  for (const s of sites) {
+    if (await db('attendance_confirmations').where({ site_id: s.id, day }).first('day')) await reopenDay(s.id, day, actor, { reason });
+  }
 }
 
 /**
@@ -370,11 +467,32 @@ export async function reopenDay(siteId, day, actor, { reason = '' } = {}) {
   });
 }
 
+/**
+ * This week's days (Monday to Saturday, up to today) still waiting to be confirmed at these sites, other than
+ * `day` itself: what payroll is waiting for. Closed days are left out.
+ * @returns {Promise<{ day: string, sites: string[] }[]>}
+ */
+export async function unconfirmedThisWeek(sites, day, today) {
+  const at = new Date(`${day}T12:00:00Z`);
+  const monday = new Date(at.getTime() - ((at.getUTCDay() + 6) % 7) * 86_400_000);
+  const days = Array.from({ length: 6 }, (_, i) => new Date(monday.getTime() + i * 86_400_000).toISOString().slice(0, 10))
+    .filter((d) => d <= today && d !== day);
+  if (!days.length || !sites.length) return [];
+  const ids = sites.map((s) => s.id);
+  const done = new Set((await db('attendance_confirmations').whereIn('day', days).whereIn('site_id', ids).select('day', 'site_id'))
+    .map((c) => `${String(c.day).slice(0, 10)}|${c.site_id}`));
+  const closed = await db('closed_days').whereIn('day', days).select('day', 'site_id');
+  const isClosed = (d, siteId) => closed.some((c) => String(c.day).slice(0, 10) === d && (c.site_id === null || c.site_id === siteId));
+  return days.map((d) => ({ day: d, sites: sites.filter((s) => !done.has(`${d}|${s.id}`) && !isClosed(d, s.id)).map((s) => s.name) }))
+    .filter((d) => d.sites.length);
+}
+
 /** The statuses of the last saved day before this one, for "Copy the last day". */
 export async function lastDayBefore(siteId, day) {
-  const prev = await db('attendance_days').where({ site_id: siteId }).where('day', '<', day).max({ day: 'day' }).first();
+  const sites = [].concat(siteId); // one site, or every site (the all-sites list)
+  const prev = await db('attendance_days').whereIn('site_id', sites).where('day', '<', day).max({ day: 'day' }).first();
   if (!prev?.day) return null;
-  return { day: prev.day, rows: await db('attendance_days').where({ site_id: siteId, day: prev.day }).select('employee_id', 'status') };
+  return { day: prev.day, rows: await db('attendance_days').whereIn('site_id', sites).where({ day: prev.day }).select('employee_id', 'status') };
 }
 
 /** An employee's attendance for the last few weeks, for their page. */

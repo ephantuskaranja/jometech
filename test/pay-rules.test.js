@@ -129,14 +129,14 @@ test('attendance shows each person’s paid hours and lateness; no clock-out mea
   assert.match(back, /value="11"/, 'what was typed stays, to correct');
   assert.match(back, /Not saved: up to 10 this day/);
   assert.match(back, /data-attn class="jt-row-attn"/, 'highlighted');
-  assert.match(back, /x-init="\$nextTick\(\(\) => nextInput\(\)\)"/, 'brought into view after the save');
+  assert.match(back, /; \$nextTick\(\(\) => nextInput\(\)\)"/, 'brought into view after the save');
   assert.match(back, /Next to fill \(1\)/);
   assert.match(back, /<strong class="text-nowrap">Monday 12 Jan · [^<]+:<\/strong>&nbsp;save as you go/, 'the save bar names the day and site');
   assert.match(back, /Paid hours<span class="jt-sub text-nowrap">Mon 12 Jan<\/span>/);
   assert.match(back, /placeholder="Find a name, number or trade"/, 'a search box');
   assert.equal(Number((await day(brian)).paid_hours), 9);
   assert.equal(await db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first(), undefined);
-  assert.doesNotMatch((await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text, /x-init="\$nextTick/, 'only straight after saving');
+  assert.doesNotMatch((await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text, /\$nextTick\(\(\) => nextInput/, 'only straight after saving');
 
   await post(supervisor, '/attendance', { ...rows, action: 'confirm', row_hours: ['10', '9', '9.5'] });
   assert.ok(await db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first(), 'confirmed');

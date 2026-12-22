@@ -37,9 +37,20 @@ function nextStep(req, status) {
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } }).single('file');
 const receiveFile = (req, res) => new Promise((resolve, reject) => upload(req, res, (err) => (err ? reject(err) : resolve(req.file))));
 
-/** The site and day being looked at: ?site (one of the user's sites, else the current one) and ?day (not in the future). */
+/** Admins and managers (one accountant for every site): every site's day on one list, with a Site column. */
+const seesAllSites = (req) => Boolean(req.user.allSites) && req.user.sites.length > 1;
+const ALL = Object.freeze({ id: 'all', name: 'All sites' });
+const dayUrl = (site, day) => `/attendance?${new URLSearchParams(site.id === 'all' ? { day } : { site: site.id, day })}`;
+
+/**
+ * The site and day being looked at: ?site (one of the user's sites, else the current one) and ?day (not in the
+ * future). Admins and managers always see every site (ALL); a ?site of theirs only narrows the list on the page.
+ */
 function choice(req, source = req.query) {
   const today = localDay();
+  const day0 = isDay(String(source.day ?? '')) && source.day <= today ? source.day : today;
+  // A form posted for one site (e.g. a Sunday opened there) still acts on that site alone.
+  if (seesAllSites(req) && (req.method === 'GET' || source.site === 'all')) return { site: ALL, day: day0, today, only: req.user.sites.find((s) => s.id === Number(source.site)) ?? null };
   const site = req.user.sites.find((s) => s.id === Number(source.site)) ?? req.site;
   if (!site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
   const day = isDay(String(source.day ?? '')) && source.day <= today ? source.day : today;
@@ -49,28 +60,32 @@ function choice(req, source = req.query) {
 const shiftDay = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 router.get('/attendance', manage, async (req, res) => {
-  const { site, day, today } = choice(req);
+  const { site, day, today, only = null } = choice(req);
+  const all = site.id === 'all';
   // One site picker, the top bar's: a day of another site (from Payroll, or after an import) moves the app there,
-  // so the top bar and the page agree. Someone whose site was fixed at login just looks.
-  if (site.id !== req.site?.id && !req.session.siteLocked) {
+  // so the top bar and the page agree. Someone whose site was fixed at login just looks. (Admins and managers see
+  // every site on one list: nothing moves.)
+  if (!all && site.id !== req.site?.id && !req.session.siteLocked) {
     req.session.siteId = site.id;
     req.site = res.locals.site = site;
     res.locals.flash ??= { type: 'success', text: `Now working at ${site.name}.` };
   }
-  const grid = await attendance.dayGrid(site.id, day);
+  const grid = all ? await attendance.allSitesGrid(req.user.sites, day) : await attendance.dayGrid(site.id, day);
   // Just saved this day: rows that weren't saved, and bring the next row needing input into view.
   const after = req.session.attendanceIssues;
   delete req.session.attendanceIssues;
   const justSaved = after && after.site === site.id && after.day === day;
   res.render('attendance/views/day', {
-    title: 'Attendance', site, day, today, grid,
+    // place: the site (or every site) on this page; `site` stays the top bar's working site.
+    title: 'Attendance', place: site, day, today, grid, all, only, sites: req.user.sites,
     prev: shiftDay(day, -1), next: day < today ? shiftDay(day, 1) : null,
     statuses: attendance.STATUSES, flags: FLAGS, rules: await payRules(), arrival: ARRIVAL,
     canSetRules: canSetPayRules(req),
-    last: grid.confirmation || grid.sunday ? null : await attendance.lastDayBefore(site.id, day), // never Saturday's statuses onto a Sunday
+    last: grid.confirmation || grid.sunday ? null : await attendance.lastDayBefore(all ? req.user.sites.map((s) => s.id) : site.id, day), // never Saturday's statuses onto a Sunday
     canReopen: req.user.can('payroll.manage') || req.user.can('payroll.approve'),
     issues: justSaved ? after.rows : {}, focusNext: Boolean(justSaved),
     unknown: (await attendance.unknownClockIds()).length,
+    waiting: await attendance.unconfirmedThisWeek(all ? req.user.sites : [site], day, today),
   });
 });
 
@@ -79,17 +94,20 @@ router.post('/attendance', manage, async (req, res) => {
   const list = (key) => [].concat(req.body[key] ?? []).map((v) => String(v ?? ''));
   const [ids, statuses, notes, hours] = ['row_employee', 'row_status', 'row_note', 'row_hours'].map(list);
   // Overtime is a tick per person (row_overtime_<id>), so an unticked box doesn't shift the other rows.
-  const rows = ids.map((id, i) => ({ employee_id: Number(id), status: statuses[i] ?? '', note: (notes[i] ?? '').trim().slice(0, 255) || null, paid_hours: hours[i] ?? '', overtime: req.body[`row_overtime_${id}`] === '1' }));
+  const rows = ids.map((id, i) => ({ employee_id: Number(id), status: statuses[i] ?? '', note: (notes[i] ?? '').trim().slice(0, 255) || null, paid_hours: hours[i] ?? '', overtime: req.body[`row_overtime_${id}`] === '1',
+    excuse: req.body[`row_excuse_${id}`] === '1', checked: req.body[`row_checked_${id}`] === '1' }));
   const confirm = req.body.action === 'confirm';
   try {
-    const { saved, problems, confirmError } = await attendance.saveDay(site.id, day, rows, req, { confirm });
+    const { saved, problems, confirmError } = site.id === 'all'
+      ? await attendance.saveAllSites(req.user.sites, day, rows, req, { confirm })
+      : await attendance.saveDay(site.id, day, rows, req, { confirm });
     const savedText = `Saved ${saved} ${saved === 1 ? 'person' : 'people'}.`;
     if (problems.length) {
       req.session.flash = { type: 'warning', text: `${savedText} Not saved: ${problems.map((p) => p.message).join(' ')}${confirm ? ' The day isn’t confirmed yet.' : ''}` };
     } else if (confirmError) {
       req.session.flash = { type: 'warning', text: `${savedText} ${confirmError}` };
     } else {
-      req.session.flash = { type: 'success', text: confirm ? `${site.name}, ${res.locals.fmt.date(`${day}T12:00:00Z`)}: confirmed. It is now ready for payroll.` : `${savedText} Confirm the day when everyone is marked.` };
+      req.session.flash = { type: 'success', text: confirm ? `${site.id === 'all' ? 'Every site' : site.name}, ${res.locals.fmt.date(`${day}T12:00:00Z`)}: confirmed. It is now ready for payroll.` : `${savedText} Confirm the day when everyone is marked.` };
     }
     // Back on the page: the rows not saved keep what was typed, and the next row needing input is brought into view.
     req.session.attendanceIssues = { site: site.id, day, rows: Object.fromEntries(problems.map((p) => [p.employee_id, { value: p.value, message: p.message }])) };
@@ -97,13 +115,17 @@ router.post('/attendance', manage, async (req, res) => {
     if (!err.expose) throw err;
     req.session.flash = { type: 'warning', text: err.message };
   }
-  res.redirect(`/attendance?site=${site.id}&day=${day}`);
+  res.redirect(dayUrl(site, day));
 });
 
 // Sunday work (special occasions): a supervisor or manager opens the site's Sunday, with the reason; closed again
 // only while nobody is marked as working it.
 router.post('/attendance/sunday', manage, async (req, res) => {
-  const { site, day } = choice(req, req.body);
+  const picked = choice(req, req.body);
+  const { day } = picked;
+  // On the all-sites list the form names the site to open or close.
+  const site = picked.site.id === 'all' ? picked.only : picked.site;
+  if (!site) throw httpError(400, 'Choose the site whose Sunday is worked.');
   try {
     if (req.body.action === 'close') {
       await closeSunday(site.id, day, req);
@@ -116,19 +138,20 @@ router.post('/attendance/sunday', manage, async (req, res) => {
     if (!err.expose) throw err;
     req.session.flash = { type: 'warning', text: err.message };
   }
-  res.redirect(`/attendance?site=${site.id}&day=${day}`);
+  res.redirect(dayUrl(picked.site, day));
 });
 
 router.post('/attendance/reopen', reopen, async (req, res) => {
   const { site, day } = choice(req, req.body);
   try {
-    await attendance.reopenDay(site.id, day, req, { reason: req.body.reason });
+    if (site.id === 'all') await attendance.reopenAllSites(req.user.sites, day, req, { reason: req.body.reason });
+    else await attendance.reopenDay(site.id, day, req, { reason: req.body.reason });
     req.session.flash = { type: 'warning', text: 'Reopened: the day can be changed again. Confirm it when done.' };
   } catch (err) {
     if (!err.expose) throw err;
     req.session.flash = { type: 'warning', text: err.message };
   }
-  res.redirect(`/attendance?site=${site.id}&day=${day}`);
+  res.redirect(dayUrl(site, day));
 });
 
 // ---------- importing ----------
