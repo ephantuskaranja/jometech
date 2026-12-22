@@ -252,3 +252,25 @@ test('pricing advice: what similar past jobs cost, and the price for the admins�
   assert.match((await manager.get('/proformas/new')).text, /Pricing guide/);
   assert.doesNotMatch((await sales.get('/proformas/new')).text, /Pricing guide/, 'sales prepare proformas without seeing costs');
 });
+
+test('the company payroll is shared across sites by the hours worked at each, then across that site’s jobs', async () => {
+  const site = await db('sites').where({ code: 'TSTCST' }).first('id', 'name');
+  const [job] = await db('jobs').insert({ number: 'JOB-T-CST9', customer_id: customer.id, site_id: site.id, status: 'completed',
+    started_at: new Date('2026-11-02T05:00:00Z'), completed_at: new Date('2026-11-07T12:00:00Z'), created_by: managerId }); // the only job that week
+  const [payroll] = await db('payrolls').insert({ number: 'PAY-T-CST9', site_id: null, week_start: '2026-11-02', pay_day: '2026-11-07', status: 'approved', total: 30000, prepared_by: managerId });
+  const detail = (here, elsewhere, overtime = 0) => JSON.stringify({
+    '2026-11-02': { status: 'present', site: site.name, hours: here, late: 0, overtime },
+    '2026-11-03': { status: 'present', site: 'Another Site', hours: elsewhere, late: 0 },
+  });
+  const [e1, e2] = await db('employees').insert([{ number: 'EMP-T-CS1', name: 'Test Cost One', site_id: site.id, created_by: managerId }, { number: 'EMP-T-CS2', name: 'Test Cost Two', site_id: site.id, created_by: managerId }]).then(async () => db('employees').whereIn('number', ['EMP-T-CS1', 'EMP-T-CS2']).orderBy('number').pluck('id'));
+  await db('payslips').insert([
+    { payroll_id: payroll, employee_id: e1, days: 2, hours: 20, base: 15000, net: 15000, days_detail: detail(8, 10, 2) },
+    { payroll_id: payroll, employee_id: e2, days: 2, hours: 20, base: 15000, net: 15000, days_detail: detail(10, 30) },
+  ]);
+  const c = await jobCosting(await db('jobs').where({ id: job }).first());
+  assert.equal(c.wages.amount, 10000, '30,000 × 20 of 60 hours (overtime counted) worked at this site, all on its one job');
+  assert.deepEqual(c.wages.missing, []);
+  await db('jobs').where({ id: job }).delete();
+  await db('payrolls').where({ id: payroll }).delete(); // payslips go with it
+  await db('employees').whereIn('id', [e1, e2]).delete(); // the site is removed after the tests
+});

@@ -105,8 +105,8 @@ test('the supervisor approves overtime on the attendance day; only what is appro
 
   const rest = ['2026-02-03', '2026-02-04', '2026-02-05', '2026-02-06'];
   await db('attendance_confirmations').insert(rest.map((d) => ({ site_id: site.id, day: d, confirmed_by: managerId })));
-  await post(manager, '/payroll', { site: site.id, week: MONDAY });
-  const payroll = await db('payrolls').where({ site_id: site.id, week_start: MONDAY }).first();
+  await post(manager, '/payroll', { week: MONDAY });
+  const payroll = await db('payrolls').where({ week_start: MONDAY }).whereNull('site_id').first();
   assert.ok(payroll, 'prepared');
   const slip = async (id) => db('payslips').where({ payroll_id: payroll.id, employee_id: id }).first();
   const [sa, sc] = [await slip(amina), await slip(cate)];

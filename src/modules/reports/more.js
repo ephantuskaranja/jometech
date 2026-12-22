@@ -189,9 +189,9 @@ export async function purchases({ month, siteIds }) {
 
 export async function labour({ month, siteIds }) {
   const { from, to } = range(month);
-  const payrolls = (await db('payrolls as p').join('sites as s', 's.id', 'p.site_id').whereIn('p.site_id', siteIds).whereBetween('p.pay_day', [from, to])
+  const payrolls = (await db('payrolls as p').leftJoin('sites as s', 's.id', 'p.site_id').where((w) => w.whereIn('p.site_id', siteIds).orWhereNull('p.site_id')).whereBetween('p.pay_day', [from, to])
     .orderBy('p.week_start').orderBy('s.name')
-    .select('p.id', 'p.number', 'p.week_start', 'p.pay_day', 'p.status', 'p.total', 's.name as site_name',
+    .select('p.id', 'p.number', 'p.week_start', 'p.pay_day', 'p.status', 'p.total', db.raw("COALESCE(s.name, 'All sites') as site_name"),
       db('payslips').whereRaw('payslips.payroll_id = p.id').count('*').as('staff'),
       db('payslips').whereRaw('payslips.payroll_id = p.id').sum('days').as('days')))
     .map((p) => ({ ...p, total: Number(p.total), staff: Number(p.staff), days: Number(p.days ?? 0) }));

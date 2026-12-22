@@ -186,8 +186,8 @@ test('a Sunday is worked only once a supervisor opens it, with the reason; it is
   // The week after: Monday was confirmed above; the rest of the week nobody worked.
   const rest = ['2026-01-13', '2026-01-14', '2026-01-15', '2026-01-16', SATURDAY];
   await db('attendance_confirmations').insert(rest.map((d) => ({ site_id: site.id, day: d, confirmed_by: managerId })));
-  const res = await post(manager, '/payroll', { site: site.id, week: MONDAY });
-  const payroll = await db('payrolls').where({ site_id: site.id, week_start: MONDAY }).first();
+  const res = await post(manager, '/payroll', { week: MONDAY });
+  const payroll = await db('payrolls').where({ week_start: MONDAY }).whereNull('site_id').first();
   assert.ok(payroll, res.headers.location);
   const slip = await db('payslips').where({ payroll_id: payroll.id, employee_id: amina }).first();
   assert.equal(Number(slip.hours), 18.25, 'Sunday 8.25 + Monday 10');

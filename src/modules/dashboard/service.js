@@ -111,8 +111,8 @@ async function people(user, site, siteIds, known) {
   }
   if (can(user, 'payroll.manage', 'payroll.approve')) {
     const [drafts, checked] = await Promise.all([
-      count(db('payrolls').whereIn('site_id', siteIds).where('status', 'draft')),
-      known.payroll ?? count(db('payrolls').whereIn('site_id', siteIds).where('status', 'checked')),
+      count(db('payrolls').where((w) => w.whereIn('site_id', siteIds).orWhereNull('site_id')).where('status', 'draft')), // null: the company payroll
+      known.payroll ?? count(db('payrolls').where((w) => w.whereIn('site_id', siteIds).orWhereNull('site_id')).where('status', 'checked')),
     ]);
     if (can(user, 'payroll.manage')) items.push({ label: 'Payroll drafts', value: drafts, foot: 'to check', icon: 'cash-stack', href: '/payroll', hideZero: true });
     items.push({ label: 'Payroll to approve', value: checked, foot: 'checked, waiting', icon: 'patch-check', href: '/payroll', tone: can(user, 'payroll.approve') ? 'warn' : null });

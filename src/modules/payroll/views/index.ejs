@@ -1,46 +1,45 @@
 <%#
-  Payroll: pick a site and a week (Monday to Saturday, paid on the Saturday). Shows which days are confirmed,
-  and the week's payroll or the button to prepare it; below, recent payrolls.
+  Payroll: one for the whole company each week (Monday to Saturday, paid on the Saturday). Shows each site's days
+  and whether they're confirmed, and the week's payroll or the button to prepare it; below, recent payrolls.
 %>
 <%
   const label = (d, o) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
-  const missing = confirmed.filter((d) => !d.confirmed);
-  const href = (w) => `/payroll?${new URLSearchParams({ site: site.id, week: w })}`;
+  const missing = sitesDays.flatMap((s) => s.days.filter((d) => !d.confirmed));
+  const href = (w) => `/payroll?${new URLSearchParams({ week: w })}`;
 %>
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', 'Payroll'],
   heading: 'Weekly payroll',
-  sub: 'Monday to Saturday, paid on the Saturday, with the Sunday before if it was opened for work: paid hours × hourly rate, less late penalties, from confirmed attendance.',
+  sub: 'One payroll for everyone at every site. Monday to Saturday, paid on the Saturday, with the Sunday before if it was opened for work: paid hours × hourly rate, less late penalties, plus approved overtime, from confirmed attendance.',
   sort: 'Latest week first',
   actions: canSetRules ? [{ label: 'Pay rules', href: '/payroll/rules', icon: 'sliders' }] : [],
 }) %>
 <%- include('partials/staff-tabs', { tab: 'payroll' }) %>
 
 <section class="card mb-4">
-  <form class="card-body d-flex flex-wrap align-items-center gap-3" method="get" action="/payroll">
+  <div class="card-body d-flex flex-wrap align-items-center gap-3">
     <div class="d-flex align-items-center gap-1">
       <a class="btn btn-outline-secondary" href="<%= href(prev) %>" aria-label="Week before"><i class="bi bi-chevron-left"></i></a>
-      <input type="hidden" name="week" value="<%= week %>">
-      <span class="fw-semibold px-2 text-nowrap"><%= label(confirmed.at(-6).day, { day: 'numeric', month: 'short' }) %> – <%= label(confirmed.at(-1).day, { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
+      <span class="fw-semibold px-2 text-nowrap"><%= label(weekDays[0], { day: 'numeric', month: 'short' }) %> – <%= label(weekDays.at(-1), { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
       <% if (next) { %><a class="btn btn-outline-secondary" href="<%= href(next) %>" aria-label="Week after"><i class="bi bi-chevron-right"></i></a><% } %>
     </div>
-    <% if (sites.length > 1) { %>
-      <select class="form-select w-auto" name="site" aria-label="Site" x-data @change="$el.form.requestSubmit()">
-        <% sites.forEach((s) => { %><option value="<%= s.id %>"<%= s.id === site.id ? ' selected' : '' %>><%= s.name %></option><% }) %>
-      </select>
-    <% } %>
-  </form>
+  </div>
   <div class="border-top card-body d-grid gap-3">
-    <div class="d-flex flex-wrap gap-2">
-      <% confirmed.forEach((d) => { %>
-        <a class="text-decoration-none" href="/attendance?<%= new URLSearchParams({ site: site.id, day: d.day }) %>">
-          <%- include('partials/pill', { text: `${label(d.day, { weekday: 'short', day: 'numeric' })}: ${d.confirmed ? 'confirmed' : 'not confirmed'}`, tone: d.confirmed ? 'ok' : 'warn' }) %>
-        </a>
-      <% }) %>
-    </div>
-    <% if (waiting.length && !current) { %>
-      <div class="jt-warn-box"><i class="bi bi-hourglass-split"></i><span><%= site.name %> staff worked at another site this week. Waiting for it to confirm:
-        <% waiting.forEach((w, i) => { %><a href="/attendance?<%= new URLSearchParams({ site: w.site_id, day: w.day }) %>"><%= w.site_name %> <%= label(w.day, { weekday: 'short', day: 'numeric' }) %></a><%= i < waiting.length - 1 ? ', ' : '.' %><% }) %></span></div>
+    <% if (!sitesDays.length) { %>
+      <p class="small text-body-secondary mb-0">No attendance this week yet: import the clock-in file in Attendance first.</p>
+    <% } else { %>
+      <div class="d-grid gap-2">
+        <% sitesDays.forEach((s) => { %>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold me-1" style="min-width: 7rem"><%= s.name %></span>
+            <% s.days.forEach((d) => { %>
+              <a class="text-decoration-none" href="/attendance?<%= new URLSearchParams({ site: s.id, day: d.day }) %>">
+                <%- include('partials/pill', { text: `${label(d.day, { weekday: 'short', day: 'numeric' })}: ${d.confirmed ? 'confirmed' : 'not confirmed'}`, tone: d.confirmed ? 'ok' : 'warn' }) %>
+              </a>
+            <% }) %>
+          </div>
+        <% }) %>
+      </div>
     <% } %>
     <% if (current) { %>
       <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -50,13 +49,15 @@
     <% } else if (canPrepare) { %>
       <form method="post" action="/payroll" class="d-flex align-items-center gap-3 flex-wrap">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="site" value="<%= site.id %>">
         <input type="hidden" name="week" value="<%= week %>">
-        <button class="btn btn-primary" type="submit"<%= missing.length || waiting.length ? ' disabled' : '' %>><i class="bi bi-calculator"></i>Prepare payroll</button>
-        <% if (missing.length) { %><span class="small text-body-secondary">Every day of the week must be confirmed first. A day nobody worked: mark everyone Off and confirm it.</span><% } %>
+        <button class="btn btn-primary" type="submit"<%= missing.length || !sitesDays.length ? ' disabled' : '' %>><i class="bi bi-calculator"></i>Prepare payroll</button>
+        <% if (missing.length) { %><span class="small text-body-secondary">Every site’s days must be confirmed first (<%= missing.length %> not yet). A day nobody worked: mark everyone Off and confirm it.</span><% } %>
       </form>
     <% } else { %>
-      <p class="small text-body-secondary mb-0">A manager prepares the payroll once every day is confirmed.</p>
+      <p class="small text-body-secondary mb-0">A manager prepares the payroll once every site’s days are confirmed.</p>
+    <% } %>
+    <% if (older.length) { %>
+      <div class="small text-body-secondary">Made per site before the company payroll: <% older.forEach((o, i) => { %><a class="font-monospace" href="/payroll/<%= o.id %>"><%= o.number %></a> (<%= o.site_name %>)<%= i < older.length - 1 ? ', ' : '' %><% }) %>. Their staff stay on them for this week.</div>
     <% } %>
   </div>
 </section>

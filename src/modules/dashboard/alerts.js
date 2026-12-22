@@ -68,8 +68,8 @@ async function overdueInvoices(today) {
 }
 
 async function payrollToApprove(siteIds) {
-  const rows = await db('payrolls as p').join('sites as s', 's.id', 'p.site_id').whereIn('p.site_id', siteIds).where('p.status', 'checked')
-    .orderBy('p.week_start').select('p.id', 'p.number', 'p.week_start', 'p.total', 's.name as site_name');
+  const rows = await db('payrolls as p').leftJoin('sites as s', 's.id', 'p.site_id').where((w) => w.whereIn('p.site_id', siteIds).orWhereNull('p.site_id')).where('p.status', 'checked')
+    .orderBy('p.week_start').select('p.id', 'p.number', 'p.week_start', 'p.total', db.raw("COALESCE(s.name, 'All sites') as site_name"));
   return group('payroll', 'warn', 'cash-stack', `${plural(rows.length, 'payroll')} waiting for approval`, rows.map((p) => ({
     text: `${p.number} · ${p.site_name}`, sub: `Week of ${day(p.week_start)} · KES ${fmt.money(p.total)}`, href: `/payroll/${p.id}`,
   })), '/payroll');

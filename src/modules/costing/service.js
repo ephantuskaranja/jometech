@@ -52,6 +52,31 @@ export async function jobDays(job, today = localDay()) {
 // ---------- sharing wages and running costs by work days ----------
 
 const PAYROLL_COUNTED = ['approved', 'paid', 'closed'];
+/**
+ * A week's wages at a site, or null when no counted payroll covers it: the site's own payroll (made before the
+ * company payroll), plus its share of the company payroll, by the hours (with overtime) worked at that site.
+ */
+async function weekWages(siteId, weekStart) {
+  const own = await db('payrolls').where({ site_id: siteId, week_start: weekStart }).whereIn('status', PAYROLL_COUNTED).count({ n: '*' }).sum({ total: 'total' }).first();
+  const company = await db('payrolls').whereNull('site_id').where({ week_start: weekStart }).whereIn('status', PAYROLL_COUNTED).first('id', 'total');
+  if (!Number(own.n) && !company) return null;
+  let total = Number(own.n) ? Number(own.total) : 0;
+  if (company) {
+    const site = await db('sites').where({ id: siteId }).first('name');
+    let here = 0;
+    let all = 0;
+    for (const { days_detail: detail } of await db('payslips').where({ payroll_id: company.id }).select('days_detail')) {
+      for (const d of Object.values(JSON.parse(detail || '{}'))) {
+        const h = Number(d.hours ?? 0) + Number(d.overtime ?? 0);
+        all += h;
+        if (d.site === site?.name) here += h;
+      }
+    }
+    if (all) total += (Number(company.total) * here) / all;
+  }
+  return Math.round(total * 100) / 100;
+}
+
 const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const mondayOf = (day) => addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
 
@@ -95,10 +120,7 @@ export function makeShares(today = localDay()) {
         const [from, to] = kind === 'month' ? [`${key}-01`, monthEnd(key)] : [key, addDays(key, 5)];
         let total;
         if (kind === 'month') total = await monthTotal(db, siteId, key);
-        else {
-          const row = await db('payrolls').where({ site_id: siteId, week_start: key }).whereIn('status', PAYROLL_COUNTED).count({ n: '*' }).sum({ total: 'total' }).first();
-          total = Number(row.n) ? Number(row.total) : null;
-        }
+        else total = await weekWages(siteId, key);
         const jobs = await jobsBetween(siteId, from, to, today);
         const days = [...jobs.values()].reduce((n, d) => n + d, 0);
         return { kind, key, from, to, total, jobs, days, perDay: total !== null && days ? total / days : null };

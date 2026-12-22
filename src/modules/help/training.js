@@ -234,7 +234,7 @@ export const SHEETS = {
         'Wrong entry? Void it with a reason.',
         'Vehicle may go before paying? **Allow release** with a reason.'] },
       { title: 'Payroll, each week', where: 'Staff → Payroll', steps: [
-        'Prepare the week from confirmed attendance: paid hours × hourly rate, less late penalties, plus overtime the supervisor approved (**Pay rules**).',
+        'Once every site’s days are confirmed, prepare the week: one payroll for all sites. Paid hours × hourly rate, less late penalties, plus approved overtime (**Pay rules**).',
         'Add advances and allowances.',
         'The supervisor checks the days. Then approve, pay and close.'] },
       { title: 'Costs and reports', where: 'Reports', steps: [

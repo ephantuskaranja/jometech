@@ -29,7 +29,7 @@ async function loadPayroll(req) {
   const id = Number(req.params.id);
   const p = Number.isInteger(id) ? await payroll.getPayroll(id) : null;
   if (!p) throw httpError(404, 'That payroll doesn’t exist.');
-  if (!worksAt(req, p.site_id)) throw httpError(403, `${p.number} is for ${p.site_name}, which isn’t one of your sites.`);
+  if (!p.company && !worksAt(req, p.site_id)) throw httpError(403, `${p.number} is for ${p.site_name}, which isn’t one of your sites.`);
   return p;
 }
 
@@ -51,19 +51,17 @@ async function act(req, res, fn, done) {
   res.redirect(`/payroll/${req.params.id}`);
 }
 
+// One payroll for the whole company each week; each site's days are shown with whether they're confirmed.
 router.get('/payroll', view, async (req, res) => {
-  const site = req.user.sites.find((s) => s.id === Number(req.query.site)) ?? req.site ?? req.user.sites[0];
-  if (!site) throw httpError(400, 'Choose the site you’re working at (top right) first.');
   const today = localDay();
   const week = payroll.weekStartOf(isDay(String(req.query.week ?? '')) ? String(req.query.week) : today);
   res.render('payroll/views/index', {
-    title: 'Payroll', site, week, today,
-    sites: req.user.sites,
+    title: 'Payroll', week, today, weekDays: payroll.weekDays(week).days,
     prev: payroll.weekStartOf(new Date(Date.parse(`${week}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)),
     next: week < payroll.weekStartOf(today) ? new Date(Date.parse(`${week}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10) : null,
-    confirmed: await payroll.confirmedDays(site.id, week),
-    waiting: await payroll.waitingOnOtherSites(site.id, week),
-    current: await payroll.payrollFor(site.id, week),
+    sitesDays: await payroll.companyDays(week),
+    current: await payroll.payrollFor(null, week),
+    older: await payroll.sitePayrollsFor(week),
     list: await payroll.listPayrolls(req.user.sites.map((s) => s.id)),
     statuses: payroll.STATUSES,
     canPrepare: req.user.can('payroll.manage'), canSeePay: seesPay(req), canSetRules: canSetRules(req),
@@ -92,17 +90,16 @@ router.post('/payroll/rules', setsRules, async (req, res) => {
 });
 
 router.post('/payroll', manage, async (req, res) => {
-  const site = req.user.sites.find((s) => s.id === Number(req.body.site));
   const week = isDay(String(req.body.week ?? '')) ? payroll.weekStartOf(String(req.body.week)) : null;
-  if (!site || !week) throw httpError(400, 'Choose the site and the week.');
+  if (!week) throw httpError(400, 'Choose the week.');
   try {
-    const { id, number } = await payroll.preparePayroll(site.id, week, req);
+    const { id, number } = await payroll.preparePayroll(null, week, req);
     req.session.flash = { type: 'success', text: `${number} prepared from the confirmed attendance. Add any advances or allowances, then the supervisor checks the days.` };
     res.redirect(`/payroll/${id}`);
   } catch (err) {
     if (!err.expose) throw err;
     req.session.flash = { type: 'warning', text: err.message };
-    res.redirect(`/payroll?site=${site.id}&week=${week}`);
+    res.redirect(`/payroll?week=${week}`);
   }
 });
 

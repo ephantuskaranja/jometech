@@ -55,20 +55,21 @@ test('weeks run Monday to Saturday, paid on the Saturday', () => {
 test('who can open payroll, and that every day must be confirmed first', async () => {
   await sales.get('/payroll').expect(403);
   await supervisor.get('/payroll').expect(200);
-  assert.equal((await post(supervisor, '/payroll', { site: hq.id, week: WEEK })).status, 403, 'supervisors don’t prepare');
+  assert.equal((await post(supervisor, '/payroll', { week: WEEK })).status, 403, 'supervisors don’t prepare');
 
-  const res = await post(manager, '/payroll', { site: hq.id, week: WEEK });
+  const res = await post(manager, '/payroll', { week: WEEK });
   assert.equal(res.status, 302);
-  assert.match((await manager.get(res.headers.location)).text, new RegExp(`Not confirmed yet: ${payDay}`));
-  assert.equal(await db('payrolls').where({ site_id: hq.id, week_start: WEEK }).first(), undefined);
+  assert.match((await manager.get(res.headers.location)).text, new RegExp(`Not confirmed yet: ${hq.name} ${payDay}`), 'the site and its day still open');
+  assert.equal(await db('payrolls').where({ week_start: WEEK }).first(), undefined);
 });
 
 test('prepared from confirmed attendance: paid hours × hourly rate less late penalties; the rate is copied', async () => {
   await db('attendance_confirmations').insert({ site_id: hq.id, day: days[5], confirmed_by: managerId });
-  const res = await post(manager, '/payroll', { site: hq.id, week: days[2] }); // any day of the week finds its Monday
+  const res = await post(manager, '/payroll', { week: days[2] }); // any day of the week finds its Monday
   assert.equal(res.status, 302);
   payrollId = Number(res.headers.location.split('/')[2]);
   const p = await db('payrolls').where({ id: payrollId }).first();
+  assert.equal(p.site_id, null, 'one payroll for the whole company');
   assert.match(p.number, /^PAY-2026-\d{4}$/);
   assert.equal(p.week_start, WEEK);
   assert.equal(p.pay_day, payDay);
@@ -85,7 +86,7 @@ test('prepared from confirmed attendance: paid hours × hourly rate less late pe
   assert.equal((await slip(painter)).hourly_rate, null);
   assert.equal(Number(p.total), 10100);
 
-  assert.match((await post(manager, '/payroll', { site: hq.id, week: WEEK })).headers.location, /\/payroll\?/, 'one payroll per site per week');
+  assert.match((await post(manager, '/payroll', { week: WEEK })).headers.location, /\/payroll\?/, 'one payroll a week');
 });
 
 test('adjustments need a reason; supervisors see the days and no money, and check them', async () => {

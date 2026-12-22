@@ -77,42 +77,42 @@ test('the site that worked him confirms; a saved day stays put; only one record 
   assert.match((await grid(supervisorB, siteB, friday)).text, /Worked at Test Site A/);
 });
 
-test('he is paid once, on his home site’s payroll, which waits for the other site', async () => {
+test('he is paid once, on the company payroll, which waits for every site’s days', async () => {
   const others = days.filter((d) => d !== friday);
-  // Leon's home site confirms its own six days: he works there the other five.
+  // Leon's home site confirms its six days: he works there the other five.
   // No punches on those days: the supervisor types the paid hours (a full day: 10, Saturday 8.5).
   for (const day of others) await save(supervisorB, siteB, day, [[leon, 'present', day === days[5] ? '8.5' : '10']], 'confirm');
   await save(supervisorB, siteB, friday, [], 'confirm');
+  for (const day of others) await save(supervisorA, siteA, day, [[homeOnly, 'off']], 'confirm');
 
-  // Take back Site A's Friday: Site B's payroll must wait for it.
+  // Take back Site A's Friday: the payroll waits for it.
   await post(manager, '/attendance/reopen', { site: siteA.id, day: friday });
-  let res = await post(manager, '/payroll', { site: siteB.id, week: WEEK });
-  assert.match((await manager.get(res.headers.location)).text, /Waiting for it to confirm: Test Site A/);
-  assert.equal(await db('payrolls').where({ site_id: siteB.id, week_start: WEEK }).first(), undefined);
-  assert.match((await manager.get(`/payroll?site=${siteB.id}&week=${WEEK}`)).text, /staff worked at another site this week/);
+  let res = await post(manager, '/payroll', { week: WEEK });
+  assert.match((await manager.get(res.headers.location)).text, new RegExp(`Not confirmed yet: Test Site A ${friday}`));
+  assert.equal(await db('payrolls').where({ week_start: WEEK }).first(), undefined);
+  const page = (await manager.get(`/payroll?week=${WEEK}`)).text;
+  assert.match(page, /Test Site A/);
+  assert.match(page, /Test Site B/);
+  assert.match(page, /Every site’s days must be confirmed first \(1 not yet\)/);
   await save(supervisorA, siteA, friday, [[leon, 'present'], [homeOnly, 'present']], 'confirm');
 
-  res = await post(manager, '/payroll', { site: siteB.id, week: WEEK });
-  const payrollB = await db('payrolls').where({ site_id: siteB.id, week_start: WEEK }).first();
-  assert.ok(payrollB, 'prepared');
-  const slip = await db('payslips').where({ payroll_id: payrollB.id, employee_id: leon }).first();
+  res = await post(manager, '/payroll', { week: WEEK });
+  const payroll = await db('payrolls').where({ week_start: WEEK }).whereNull('site_id').first();
+  assert.ok(payroll, 'one payroll for both sites');
+  const slips = await db('payslips').where({ payroll_id: payroll.id }).select();
+  assert.deepEqual(slips.map((x) => x.employee_id).sort(), [leon, homeOnly].sort(), 'both sites’ staff, Leon once');
+  const slip = slips.find((x) => x.employee_id === leon);
   assert.equal(Number(slip.days), 6, 'five at home and Friday at Site A');
   assert.equal(Number(slip.hours), 57, '4 × 10, Saturday 8.5, and Friday 07:30–17:05 from 07:45 less the break: 8.5');
   assert.equal(Number(slip.net), 5700);
   assert.equal(JSON.parse(slip.days_detail)[friday].site, 'Test Site A');
-  assert.match((await manager.get(`/payroll/${payrollB.id}`)).text, /Test Site A/, 'the slip says where');
-
-  // Site A's payroll has its own person, not Leon.
-  for (const day of others) await save(supervisorA, siteA, day, [[homeOnly, 'off']], 'confirm');
-  await post(manager, '/payroll', { site: siteA.id, week: WEEK });
-  const payrollA = await db('payrolls').where({ site_id: siteA.id, week_start: WEEK }).first();
-  assert.ok(payrollA);
-  const onA = await db('payslips').where({ payroll_id: payrollA.id }).pluck('employee_id');
-  assert.deepEqual(onA, [homeOnly], 'Leon isn’t paid twice');
+  const shown = (await manager.get(`/payroll/${payroll.id}`)).text;
+  assert.match(shown, /All sites/);
+  assert.match(shown, /Test Site A/, 'Leon’s Friday says where');
 });
 
-test('once his payroll is approved, the day at the other site can’t be reopened', async () => {
-  const p = await db('payrolls').where({ site_id: siteB.id, week_start: WEEK }).first();
+test('once the payroll is approved, a day worked at either site can’t be reopened', async () => {
+  const p = await db('payrolls').where({ week_start: WEEK }).whereNull('site_id').first();
   await post(supervisorB, `/payroll/${p.id}/check`);
   await post(manager, `/payroll/${p.id}/approve`);
   assert.equal((await db('payrolls').where({ id: p.id }).first()).status, 'approved');
@@ -120,10 +120,15 @@ test('once his payroll is approved, the day at the other site can’t be reopene
   assert.ok(await db('attendance_confirmations').where({ site_id: siteA.id, day: friday }).first(), 'still confirmed');
 });
 
-test('someone whose home site changes mid-week stays on the payroll they are already on', async () => {
-  await db('employees').where({ id: leon }).update({ site_id: siteA.id });
-  const a = await db('payrolls').where({ site_id: siteA.id, week_start: WEEK }).first();
-  await post(manager, `/payroll/${a.id}/recalculate`);
-  assert.deepEqual(await db('payslips').where({ payroll_id: a.id }).pluck('employee_id'), [homeOnly], 'still only on Site B’s');
-  await db('employees').where({ id: leon }).update({ site_id: siteB.id });
+test('someone already on a site payroll made before the company payroll stays there', async () => {
+  const week = '2026-02-09';
+  const [old] = await db('payrolls').insert({ number: 'PAY-T-CROSS', site_id: siteA.id, week_start: week, pay_day: '2026-02-14', prepared_by: managerId });
+  await db('payslips').insert({ payroll_id: old, employee_id: homeOnly, days: 1, hours: 10, hourly_rate: 100, base: 1000, net: 1000, days_detail: '{}' });
+  const mon = weekDays(week).days;
+  await db('attendance_days').insert([{ employee_id: homeOnly, day: mon[0], site_id: siteA.id, status: 'present', paid_hours: 10 }, { employee_id: leon, day: mon[0], site_id: siteB.id, status: 'present', paid_hours: 10 }]);
+  await db('attendance_confirmations').insert(mon.flatMap((day) => [siteA.id, siteB.id].map((site_id) => ({ site_id, day, confirmed_by: managerId }))));
+  assert.match((await manager.get(`/payroll?week=${week}`)).text, /Made per site before the company payroll: .*PAY-T-CROSS/s);
+  await post(manager, '/payroll', { week });
+  const p = await db('payrolls').where({ week_start: week }).whereNull('site_id').first();
+  assert.deepEqual(await db('payslips').where({ payroll_id: p.id }).pluck('employee_id'), [leon], 'not paid twice');
 });

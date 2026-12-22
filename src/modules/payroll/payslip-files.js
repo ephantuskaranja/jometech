@@ -54,7 +54,7 @@ export function payslipPdf(payroll, slip, company) {
     content: [
       { text: company.name, bold: true, fontSize: 10, color: '#1d3fbf' },
       { text: 'PAYSLIP', bold: true, fontSize: 9, margin: [0, 2, 0, 6] },
-      { columns: [{ text: [{ text: slip.name, bold: true }, `\n${slip.employee_number}${slip.trade ? ` · ${slip.trade}` : ''}\n${payroll.site_name}`] },
+      { columns: [{ text: [{ text: slip.name, bold: true }, `\n${slip.employee_number}${slip.trade ? ` · ${slip.trade}` : ''}\n${payroll.company ? slip.home_site ?? '' : payroll.site_name}`] },
         { text: `Week ${weekLabel(payroll)}\nPay day ${dayName(payroll.pay_day, { weekday: 'long', day: 'numeric', month: 'short' })}\n${payroll.number}`, alignment: 'right' }] },
       { table: { widths: ['*', 'auto'], body: l.days }, layout: { hLineWidth: (i) => (i === 0 ? 0 : 0.4), vLineWidth: () => 0, hLineColor: () => '#d0d5dd', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 2, paddingBottom: () => 2 }, margin: [0, 8, 0, 6] },
       { columns: [{ text: l.base }, { text: noRate(slip) ? '—' : money(l.wages), alignment: 'right' }] },
@@ -85,7 +85,7 @@ export async function payslipXlsx(payroll, slip, company) {
   ws.columns = [{ width: 30 }, { width: 18 }];
   ws.addRows([
     [company.name], ['Payslip', payroll.number], [],
-    ['Name', slip.name], ['Number', slip.employee_number], ['Site', payroll.site_name], ['Week', weekLabel(payroll)], ['Pay day', payroll.pay_day], [],
+    ['Name', slip.name], ['Number', slip.employee_number], ['Site', payroll.company ? slip.home_site ?? '' : payroll.site_name], ['Week', weekLabel(payroll)], ['Pay day', payroll.pay_day], [],
     ...l.days, [],
     [l.base, l.wages],
     ...(l.overtime ? [l.overtime] : []),
