@@ -118,10 +118,22 @@ test('attendance shows each person’s paid hours and lateness; no clock-out mea
   const rows = { site: site.id, day: MONDAY, row_employee: [amina, brian, cate], row_status: ['present', 'present', 'present'], row_note: ['', '', ''] };
   await post(supervisor, '/attendance', { ...rows, action: 'confirm', row_hours: ['10', '9', ''] });
   assert.equal(await db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first(), undefined);
-  assert.match((await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text, /Enter the paid hours before confirming \(no clock-out\): Test Pay Cate/);
+  const noOut = (await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text;
+  assert.match(noOut, /Enter the paid hours before confirming \(no clock-out\): Test Pay Cate/);
+  assert.equal((await day(cate)).paid_hours, null, 'saved without hours');
+  assert.match(noOut, /Enter the hours/, 'still asked for: never shown as a full day');
 
   await post(supervisor, '/attendance', { ...rows, action: 'confirm', row_hours: ['10', '9', '11'] });
-  assert.match((await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text, /Paid hours for Test Pay Cate: from 0 to 10/);
+  const back = (await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text;
+  assert.match(back, /Saved 2 people\. Not saved: Paid hours for Test Pay Cate: from 0 to 10\. The day isn’t confirmed yet/, 'the others are saved');
+  assert.match(back, /value="11"/, 'what was typed stays, to correct');
+  assert.match(back, /Not saved: up to 10 this day/);
+  assert.match(back, /data-attn class="jt-row-attn"/, 'highlighted');
+  assert.match(back, /x-init="\$nextTick\(\(\) => nextInput\(\)\)"/, 'brought into view after the save');
+  assert.match(back, /Next to fill \(1\)/);
+  assert.equal(Number((await day(brian)).paid_hours), 9);
+  assert.equal(await db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first(), undefined);
+  assert.doesNotMatch((await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text, /x-init="\$nextTick/, 'only straight after saving');
 
   await post(supervisor, '/attendance', { ...rows, action: 'confirm', row_hours: ['10', '9', '9.5'] });
   assert.ok(await db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first(), 'confirmed');

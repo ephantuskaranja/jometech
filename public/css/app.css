@@ -1020,3 +1020,8 @@ details[open] > .jt-attn-more { margin-bottom: .7rem; }
   background: var(--bs-body-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color); border-radius: 1rem; box-shadow: 0 1rem 3rem rgb(0 0 0 / .25); }
 .jt-upload-wait-box .spinner-border { width: 4rem; height: 4rem; border-width: .4rem; }
 .jt-upload-wait-box span { font-size: .875rem; color: var(--bs-secondary-color); }
+
+/* Attendance: rows still needing a status or hours; the one brought into view by "Next to fill" */
+.jt-table tr.jt-row-attn > td { background-color: var(--bs-warning-bg-subtle); }
+.jt-table tr.jt-row-attn > td:first-child { box-shadow: inset 3px 0 0 var(--bs-warning); }
+.jt-table tr.jt-row-now > td { background-color: color-mix(in srgb, var(--bs-warning) 28%, transparent); }

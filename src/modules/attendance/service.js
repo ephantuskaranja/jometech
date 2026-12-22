@@ -239,7 +239,9 @@ export async function dayGrid(siteId, day) {
     const noClock = Boolean(e.no_clock);
     const pay = noClock ? { ...payForDay(day, null, null, payRule), paid_hours: payForDayFull(day, payRule) } : payForDay(day, summary?.first_in, summary?.last_out, payRule);
     // Saved before pay by the hour (no paid hours): what payroll counts for it, a full or half day.
-    const before = record && record.paid_hours === null && WORKED.has(record.status) ? STATUSES[record.status].days * pay.full_hours : null;
+    // Only on a confirmed day: confirming now needs the hours, so a confirmed day without them is from before. A day
+    // saved without hours (no clock-out) still needs them typed: never shown as a full day.
+    const before = confirmation && record && record.paid_hours === null && WORKED.has(record.status) ? STATUSES[record.status].days * pay.full_hours : null;
     const paidHours = record ? (record.paid_hours === null ? before : Number(record.paid_hours)) : pay.paid_hours;
     const latePenalty = record ? Number(record.late_penalty) : pay.late_penalty;
     // Once saved it stays where it was saved; before that, the first punch decides, else their home site.
@@ -275,7 +277,11 @@ const payForDayFull = (day, rules) => payForDay(day, null, null, rules).full_hou
  * Saves the day as the supervisor set it. Rows with no status are left unsaved.
  * Paid hours: as the supervisor typed them, else from the punches; the late penalty always from the punches.
  * Overtime: what the punches qualify for is kept; it is paid only when `overtime` is ticked (approved).
+ * A row whose typed hours can't be right (more than the day's full hours) is left unsaved and returned in
+ * `problems` with what was typed; the other rows are still saved. Confirming waits until nothing is wrong:
+ * `confirmError` says why it didn't (the saves stay).
  * @param {{ employee_id: number, status: string, note: string|null, paid_hours?: string, overtime?: boolean }[]} rows
+ * @returns {Promise<{ saved: number, problems: { employee_id: number, value: string, message: string }[], confirmError: string|null }>}
  */
 export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}) {
   return db.transaction(async (trx) => {
@@ -285,6 +291,8 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
     if (grid.closed) throw httpError(409, `The company is closed this day (${grid.closed.reason}): nothing is marked or paid. If work did happen, an admin removes it from Settings → Closed days first.`);
     const allowed = new Map(grid.rows.map((r) => [r.id, r]));
     let saved = 0;
+    const problems = [];
+    const dayName = isSunday(day) ? 'Sunday' : grid.shortDay ? 'Saturday' : null;
     for (const r of rows) {
       const g = allowed.get(r.employee_id);
       if (!g || g.elsewhere || !STATUSES[r.status]) continue; // another site's day is never moved here
@@ -293,7 +301,10 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
       let paid = null;
       if (worked && typed !== '') {
         paid = Number(typed);
-        if (!(paid >= 0 && paid <= grid.fullHours)) throw httpError(422, `Paid hours for ${g.name}: from 0 to ${grid.fullHours}.`);
+        if (!(paid >= 0 && paid <= grid.fullHours)) {
+          problems.push({ employee_id: r.employee_id, value: typed, message: `Paid hours for ${g.name}: from 0 to ${grid.fullHours}${dayName ? ` (a full ${dayName} is ${grid.fullHours} h and pays a full day)` : ''}.` });
+          continue; // left as it was; the others are saved
+        }
         paid = Math.round(paid * 100) / 100;
       } else if (worked) paid = g.no_clock && r.status === 'half' ? Math.round((grid.fullHours / 2) * 100) / 100 : g.pay.paid_hours;
       const offered = worked ? g.overtime_offered : 0;
@@ -306,17 +317,20 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
       await trx('attendance_days').insert({ employee_id: r.employee_id, day, ...values }).onConflict(['employee_id', 'day']).merge(values);
       saved++;
     }
-    if (confirm) {
+    let confirmError = null;
+    if (confirm && problems.length) confirmError = 'Not confirmed: correct the highlighted hours first.';
+    else if (confirm) {
       const marked = new Set(await trx('attendance_days').where({ site_id: siteId, day }).pluck('employee_id'));
       const missing = grid.rows.filter((r) => !r.elsewhere && !marked.has(r.id));
-      if (missing.length) throw httpError(422, `Mark everyone before confirming: ${missing.slice(0, 5).map((m) => m.name).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}.`);
       const noHours = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id')
         .where({ 'a.site_id': siteId, 'a.day': day }).whereIn('a.status', [...WORKED]).whereNull('a.paid_hours').pluck('e.name');
-      if (noHours.length) throw httpError(422, `Enter the paid hours before confirming (no clock-out): ${noHours.slice(0, 5).join(', ')}${noHours.length > 5 ? ` and ${noHours.length - 5} more` : ''}.`);
-      await trx('attendance_confirmations').insert({ site_id: siteId, day, confirmed_by: actor.user.id });
+      if (missing.length) confirmError = `Mark everyone before confirming: ${missing.slice(0, 5).map((m) => m.name).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}.`;
+      else if (noHours.length) confirmError = `Enter the paid hours before confirming (no clock-out): ${noHours.slice(0, 5).join(', ')}${noHours.length > 5 ? ` and ${noHours.length - 5} more` : ''}.`;
+      else await trx('attendance_confirmations').insert({ site_id: siteId, day, confirmed_by: actor.user.id });
     }
-    await audit(trx, actor, { entity: 'attendance', id: siteId, action: confirm ? 'attendance_confirmed' : 'attendance_saved', summary: `${day}: ${saved} people${confirm ? ', confirmed' : ''}` });
-    return { saved };
+    const confirmed = confirm && !confirmError;
+    await audit(trx, actor, { entity: 'attendance', id: siteId, action: confirmed ? 'attendance_confirmed' : 'attendance_saved', summary: `${day}: ${saved} people${confirmed ? ', confirmed' : ''}` });
+    return { saved, problems, confirmError };
   });
 }
 

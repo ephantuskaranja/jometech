@@ -51,6 +51,10 @@ const shiftDay = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_40
 router.get('/attendance', manage, async (req, res) => {
   const { site, day, today } = choice(req);
   const grid = await attendance.dayGrid(site.id, day);
+  // Just saved this day: rows that weren't saved, and bring the next row needing input into view.
+  const after = req.session.attendanceIssues;
+  delete req.session.attendanceIssues;
+  const justSaved = after && after.site === site.id && after.day === day;
   res.render('attendance/views/day', {
     title: 'Attendance', site, day, today, grid,
     prev: shiftDay(day, -1), next: day < today ? shiftDay(day, 1) : null,
@@ -59,6 +63,7 @@ router.get('/attendance', manage, async (req, res) => {
     sites: req.user.sites,
     last: grid.confirmation || grid.sunday ? null : await attendance.lastDayBefore(site.id, day), // never Saturday's statuses onto a Sunday
     canReopen: req.user.can('payroll.manage') || req.user.can('payroll.approve'),
+    issues: justSaved ? after.rows : {}, focusNext: Boolean(justSaved),
     unknown: (await attendance.unknownClockIds()).length,
   });
 });
@@ -71,8 +76,17 @@ router.post('/attendance', manage, async (req, res) => {
   const rows = ids.map((id, i) => ({ employee_id: Number(id), status: statuses[i] ?? '', note: (notes[i] ?? '').trim().slice(0, 255) || null, paid_hours: hours[i] ?? '', overtime: req.body[`row_overtime_${id}`] === '1' }));
   const confirm = req.body.action === 'confirm';
   try {
-    const { saved } = await attendance.saveDay(site.id, day, rows, req, { confirm });
-    req.session.flash = { type: 'success', text: confirm ? `${site.name}, ${res.locals.fmt.date(`${day}T12:00:00Z`)}: confirmed. It is now ready for payroll.` : `Saved ${saved} ${saved === 1 ? 'person' : 'people'}. Confirm the day when everyone is marked.` };
+    const { saved, problems, confirmError } = await attendance.saveDay(site.id, day, rows, req, { confirm });
+    const savedText = `Saved ${saved} ${saved === 1 ? 'person' : 'people'}.`;
+    if (problems.length) {
+      req.session.flash = { type: 'warning', text: `${savedText} Not saved: ${problems.map((p) => p.message).join(' ')}${confirm ? ' The day isn’t confirmed yet.' : ''}` };
+    } else if (confirmError) {
+      req.session.flash = { type: 'warning', text: `${savedText} ${confirmError}` };
+    } else {
+      req.session.flash = { type: 'success', text: confirm ? `${site.name}, ${res.locals.fmt.date(`${day}T12:00:00Z`)}: confirmed. It is now ready for payroll.` : `${savedText} Confirm the day when everyone is marked.` };
+    }
+    // Back on the page: the rows not saved keep what was typed, and the next row needing input is brought into view.
+    req.session.attendanceIssues = { site: site.id, day, rows: Object.fromEntries(problems.map((p) => [p.employee_id, { value: p.value, message: p.message }])) };
   } catch (err) {
     if (!err.expose) throw err;
     req.session.flash = { type: 'warning', text: err.message };

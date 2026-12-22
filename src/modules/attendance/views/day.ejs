@@ -9,6 +9,7 @@
   const dayLabel = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const here = grid.rows.filter((r) => !r.elsewhere);
   const counts = Object.fromEntries(Object.keys(statuses).map((k) => [k, here.filter((r) => r.status === k).length]));
+  const attnCount = locked ? 0 : grid.rows.filter((r) => !r.elsewhere && (issues[r.id] || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status)))).length;
   const unmarked = closedSunday || closedDay ? 0 : here.filter((r) => !r.status).length; // nobody marks a Sunday not opened for work
   const copy = last ? Object.fromEntries(last.rows.map((r) => [r.employee_id, r.status])) : {};
   const href = (extra) => `/attendance?${new URLSearchParams({ site: site.id, day, ...extra })}`;
@@ -105,7 +106,13 @@
   <div class="jt-info-box mb-4"><i class="bi bi-info-circle"></i><span>Filled in from the punches: anyone without a punch is marked <strong>Absent</strong>. Check, change what’s wrong (sick, leave), then <strong>Save</strong>.</span></div>
 <% } %>
 
-<form method="post" action="/attendance" x-data="{ copy: <%= JSON.stringify(copy) %>, copyLast() { this.$root.querySelectorAll('select[data-employee]').forEach((el) => { if (!el.value && this.copy[el.dataset.employee]) el.value = this.copy[el.dataset.employee]; }); } }">
+<%# Rows needing input (not marked, no hours, or not saved) are highlighted; after a save the next one is brought into view. %>
+<form method="post" action="/attendance" x-data="{ copy: <%= JSON.stringify(copy) %>, at: -1,
+    copyLast() { this.$root.querySelectorAll('select[data-employee]').forEach((el) => { if (!el.value && this.copy[el.dataset.employee]) el.value = this.copy[el.dataset.employee]; }); },
+    nextInput() { const rows = [...this.$root.querySelectorAll('tr[data-attn]')]; if (!rows.length) return; this.at = (this.at + 1) % rows.length; const row = rows[this.at];
+      rows.forEach((r) => r.classList.remove('jt-row-now')); row.classList.add('jt-row-now'); row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      (row.querySelector('.is-invalid') ?? row.querySelector('select, input:not([type=hidden])'))?.focus({ preventScroll: true }); } }"
+  <%- focusNext ? 'x-init="$nextTick(() => nextInput())"' : '' %>>
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <input type="hidden" name="site" value="<%= site.id %>">
   <input type="hidden" name="day" value="<%= day %>">
@@ -123,11 +130,12 @@
         <table class="table jt-table mb-0 align-middle">
           <thead><tr><th>Name</th><th class="text-nowrap d-none d-md-table-cell">In</th><th class="text-nowrap d-none d-md-table-cell">Out</th><th class="text-end d-none d-md-table-cell">Worked</th><th style="min-width: 9rem">Status</th><th class="text-end" style="width: 6.5rem">Paid hours</th><th class="d-none d-md-table-cell">Note</th></tr></thead>
           <tbody>
-            <% grid.rows.forEach((r) => { const s = r.summary; %>
-              <tr>
+            <% grid.rows.forEach((r) => { const s = r.summary; const issue = issues[r.id];
+                 const attn = !r.elsewhere && !locked && (Boolean(issue) || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status))); %>
+              <tr<%- attn ? ' data-attn class="jt-row-attn"' : '' %>>
                 <td><a href="/employees/<%= r.id %>"><%= r.name %></a>
                   <span class="jt-sub"><%= [r.trade, r.visiting ? 'from another site' : null, r.no_clock ? 'doesn’t clock in' : null].filter(Boolean).join(' · ') || r.number %></span>
-                  <% if (s) { %><span class="jt-sub d-md-none font-monospace"><%= s.first_in %>–<%= s.last_out ?? '?' %><%= s.hours !== null ? ` · ${s.hours} h` : '' %></span><% } %>
+                  <% if (s) { %><span class="jt-sub d-md-none font-monospace"><%= s.first_in ?? '?' %>–<%= s.last_out ?? '?' %><%= s.hours !== null ? ` · ${s.hours} h` : '' %></span><% } %>
                   <% if (s?.flag) { %><span class="d-block mt-1"><%- include('partials/pill', { text: flags[s.flag], tone: 'warn' }) %></span><% } %>
                   <% const late = arrival[r.pay.arrival]; if (late && !r.elsewhere) { %><span class="d-block mt-1"><%- include('partials/pill', { text: r.pay.arrival === 'late' && r.late_penalty ? `${late.label}: ${fmt.money(r.late_penalty)}/- less` : late.label, tone: late.tone }) %></span><% } %></td>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.first_in ?? '—' %></td>
@@ -157,8 +165,9 @@
                   <% if (r.elsewhere) { %>—
                   <% } else if (locked) { %><span class="jt-num"><%= r.paid_hours ?? '—' %></span><input type="hidden" name="row_hours" value="<%= r.paid_hours ?? '' %>">
                   <% } else { %>
-                    <input class="form-control form-control-sm text-end<%= r.paid_hours === null && ['present', 'half'].includes(r.status) ? ' is-invalid' : '' %>" name="row_hours" value="<%= r.paid_hours ?? '' %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong.">
-                    <% if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
+                    <input class="form-control form-control-sm text-end<%= issue || (r.paid_hours === null && ['present', 'half'].includes(r.status)) ? ' is-invalid' : '' %>" name="row_hours" value="<%= issue ? issue.value : (r.paid_hours ?? '') %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong.">
+                    <% if (issue) { %><span class="jt-sub text-danger-emphasis">Not saved: up to <%= grid.fullHours %> this day<%= grid.fullHours < 10 ? ' (a full day)' : '' %></span>
+                    <% } else if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
                   <% } %>
                   <%# Overtime: only offered when they clocked out long enough after the end (pay rules); paid once ticked. %>
                   <% if (!r.elsewhere && r.overtime_offered > 0) { %>
@@ -190,6 +199,7 @@
     <div class="jt-savebar">
       <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i>Save as you go. Confirm when everyone is marked: it is then ready for payroll.</span>
       <div class="jt-savebar-actions">
+        <% if (attnCount) { %><button class="btn jt-btn-quiet text-nowrap" type="button" @click="nextInput()" title="Go to the next row that still needs a status or hours"><i class="bi bi-arrow-down-circle"></i>Next to fill (<%= attnCount %>)</button><% } %>
         <button class="btn btn-outline-primary" type="submit" name="action" value="save"><i class="bi bi-check2"></i>Save</button>
         <button class="btn btn-primary" type="submit" name="action" value="confirm"><i class="bi bi-lock"></i>Save and confirm the day</button>
       </div>

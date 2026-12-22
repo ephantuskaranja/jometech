@@ -7,6 +7,8 @@
 //   the first punch is in; the last punch after 15:30 is out; punches 11:00–15:30 are lunch.
 //   One lunch punch and no evening punch: they went home at lunch.
 // A day with no evening punch is flagged, not guessed: they may have forgotten, or the export was early.
+// A day with only an afternoon punch (after 15:30, or an evening-out state) is a forgotten clock-in: flagged
+// "No morning punch", that time kept as the clock-out, not read as arriving late.
 
 const LUNCH_FROM = 11 * 60;
 const LUNCH_TO = 15 * 60 + 30;
@@ -17,6 +19,7 @@ const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String
 
 export const FLAGS = {
   no_out: 'No evening punch',
+  no_in: 'No morning punch',
   short: 'Short day',
   sunday_closed: 'Sunday not opened for work',
 };
@@ -36,6 +39,10 @@ export function summarize(punches, { halfDayHours }) {
   }
   if (!kept.length) return null;
 
+  // One punch, in the afternoon: they forgot to clock in. It is when they left, not when they came.
+  if (kept.length === 1 && (kept[0].state === 2 || (kept[0].state === null && kept[0].min > LUNCH_TO))) {
+    return { first_in: null, last_out: hhmm(kept[0].min), hours: null, status: 'present', flag: 'no_in', punches: [hhmm(kept[0].min)] };
+  }
   const withState = (s) => kept.filter((p) => p.state === s);
   const hasStates = kept.some((p) => p.state !== null);
   const first = withState(1)[0] ?? kept[0];

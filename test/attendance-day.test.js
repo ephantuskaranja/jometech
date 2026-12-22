@@ -34,6 +34,13 @@ test('no evening punch is flagged, not guessed (the sample export was taken at 1
   assert.equal(day('07:09').flag, 'no_out');
 });
 
+test('only an afternoon punch is a forgotten clock-in (Boniface Muchoki at 17:06): when he left, not a late arrival', () => {
+  const d = day('17:06');
+  assert.deepEqual([d.first_in, d.last_out, d.hours, d.flag, d.status], [null, '17:06', null, 'no_in', 'present']);
+  assert.equal(day(['16:50', 2]).flag, 'no_in', 'an evening-out state');
+  assert.equal(day('13:01').flag, 'no_out', 'a lunch-time punch alone is still a clock-in');
+});
+
 test('a short day is flagged for the supervisor, still present: the hours are paid', () => {
   const d = day('15:40', '17:00');
   assert.equal(d.status, 'present');
