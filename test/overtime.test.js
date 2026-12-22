@@ -27,6 +27,10 @@ test('overtime is offered only past an hour after the end, counted from the end,
   assert.equal(ot('19:45'), 1.17, '1 h 15 → 1 h 10');
   assert.equal(ot('18:05', SATURDAY), 1, 'Saturday ends at 17:00');
   assert.equal(ot('18:00', SATURDAY), 0);
+  const sunday = (outAt) => payForDay('2026-02-01', '08:00', outAt, rules).overtime; // a Sunday opened for work ends at 17:00
+  assert.equal(sunday('18:00'), 0, 'Sunday: exactly an hour after 17:00, not yet');
+  assert.equal(sunday('18:30'), 1.5, 'Sunday: counted from 17:00');
+  assert.equal(payForDay('2026-02-01', '08:00', '18:30', rules).paid_hours, 8.25, 'the Sunday itself stays 8.25 hours');
   assert.equal(ot('19:00', MONDAY, { ...rules, overtime_after: 0 }), 0.5, 'no wait when set to 0');
   assert.equal(payForDay(MONDAY, '07:45', null, rules).overtime, 0, 'no clock-out, no overtime');
   assert.equal(payForDay(MONDAY, '07:45', '20:00', rules).paid_hours, 10, 'the day itself stays 10 hours');
