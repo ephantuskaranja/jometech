@@ -214,7 +214,7 @@ export const SHEETS = {
     flows: [
       { title: 'Start of each day', where: 'Dashboard', steps: [
         'Read **Needs attention**: red is late or short, amber is waiting.',
-        'Tap a card to open what needs you.',
+        'Tap a line to see its items, then tap one to open it.',
         'Switch site at the top right.'] },
       { title: 'Approve a request for materials', where: 'Purchasing → Requests', steps: [
         'Open it and tap **Choose supplier and approve**.',

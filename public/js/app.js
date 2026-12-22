@@ -30,6 +30,23 @@ document.querySelectorAll('.jt-flash[data-autoclose]').forEach((el) => {
   el.addEventListener('animationend', () => bootstrap.Alert.getOrCreateInstance(el).close(), { once: true });
 });
 
+// Dashboard, Needs attention: each kind of problem is a line that opens to its items. The lines left
+// open are remembered on this device, so the card looks the same next time.
+(() => {
+  const lines = document.querySelectorAll('details[data-attn]');
+  if (!lines.length) return;
+  const KEY = 'jt-attention-open';
+  let open = [];
+  try { open = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { /* storage blocked: all closed */ }
+  lines.forEach((d) => {
+    d.open = open.includes(d.dataset.attn);
+    d.addEventListener('toggle', () => {
+      const now = [...document.querySelectorAll('details[data-attn][open]')].map((x) => x.dataset.attn);
+      try { localStorage.setItem(KEY, JSON.stringify(now)); } catch { /* ignore */ }
+    });
+  });
+})();
+
 // ---------- Take the person to the first mistake on a form ----------
 // On a phone the field with the problem is often off screen, under the keyboard or far down a
 // long form. After the server sends a form back with errors, or a check in the page stops a

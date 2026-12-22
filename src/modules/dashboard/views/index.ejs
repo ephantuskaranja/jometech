@@ -13,7 +13,8 @@
 </div>
 
 <% if (alerts.length) { %>
-  <%# Needs attention: one card listing what is late (red dot) or waiting (amber dot), each a link. Only shown when there is something. %>
+  <%# Needs attention: one card, a line per kind of problem (red dot: late or short, first; amber: waiting) that opens to its items.
+      Which lines are open is remembered on the device (app.js). Only shown when there is something. %>
   <% const bad = alerts.some((a) => a.tone === 'bad'); %>
   <section class="card jt-attention mb-4" aria-labelledby="attention-title">
     <div class="card-header d-flex align-items-center gap-2">
@@ -22,15 +23,15 @@
       <span class="badge rounded-pill <%= bad ? 'text-bg-danger' : 'text-bg-warning' %> ms-auto" title="Kinds of things waiting"><%= alerts.length %></span>
     </div>
     <% alerts.forEach((a) => { %>
-      <div class="jt-attn-group is-<%= a.tone %>">
-        <div class="jt-attn-title"><span class="jt-attn-dot" aria-hidden="true"></span><i class="bi bi-<%= a.icon %>" aria-hidden="true"></i><span><%= a.title %></span><span class="visually-hidden"><%= a.tone === 'bad' ? '(late)' : '(waiting)' %></span></div>
+      <details class="jt-attn-group is-<%= a.tone %>" data-attn="<%= a.key %>">
+        <summary class="jt-attn-title"><span class="jt-attn-dot" aria-hidden="true"></span><i class="bi bi-<%= a.icon %>" aria-hidden="true"></i><span class="me-auto"><%= a.title %></span><span class="visually-hidden"><%= a.tone === 'bad' ? '(late)' : '(waiting)' %></span><i class="bi bi-chevron-down jt-attn-chevron" aria-hidden="true"></i></summary>
         <ul class="jt-attn-list">
           <% a.rows.forEach((r) => { %>
             <li><a href="<%= r.href %>"><%= r.text %></a><span class="jt-attn-sub"><%= r.sub %></span></li>
           <% }) %>
         </ul>
         <% if (a.more) { %><a class="jt-attn-more small" href="<%= a.more.href %>">and <%= a.more.count %> more <i class="bi bi-arrow-right"></i></a><% } %>
-      </div>
+      </details>
     <% }) %>
   </section>
 <% } %>
