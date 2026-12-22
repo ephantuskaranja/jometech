@@ -132,3 +132,14 @@ test('someone already on a site payroll made before the company payroll stays th
   const p = await db('payrolls').where({ week_start: week }).whereNull('site_id').first();
   assert.deepEqual(await db('payslips').where({ payroll_id: p.id }).pluck('employee_id'), [leon], 'not paid twice');
 });
+
+test('one site picker: opening another site’s day moves the app there, so the top bar and the page agree', async () => {
+  await manager.get(`/attendance?site=${siteA.id}&day=${friday}`).expect(200);
+  const page = (await manager.get(`/attendance?site=${siteB.id}&day=${friday}`).expect(200)).text;
+  assert.match(page, /Now working at Test Site B\./);
+  assert.doesNotMatch(page, /<select[^>]*name="site"/, 'no second site picker on the page');
+  assert.match(page, /February 2026 · Test Site B<\/div>/, 'the date line names the site');
+  const next = (await manager.get(`/attendance?day=${friday}`).expect(200)).text;
+  assert.match(next, /<title>[^<]*<\/title>[\s\S]*Attendance · Test Site B/, 'the app stays at Site B');
+  assert.doesNotMatch(next, /Now working at/, 'said once, when it moved');
+});

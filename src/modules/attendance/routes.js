@@ -50,6 +50,13 @@ const shiftDay = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_40
 
 router.get('/attendance', manage, async (req, res) => {
   const { site, day, today } = choice(req);
+  // One site picker, the top bar's: a day of another site (from Payroll, or after an import) moves the app there,
+  // so the top bar and the page agree. Someone whose site was fixed at login just looks.
+  if (site.id !== req.site?.id && !req.session.siteLocked) {
+    req.session.siteId = site.id;
+    req.site = res.locals.site = site;
+    res.locals.flash ??= { type: 'success', text: `Now working at ${site.name}.` };
+  }
   const grid = await attendance.dayGrid(site.id, day);
   // Just saved this day: rows that weren't saved, and bring the next row needing input into view.
   const after = req.session.attendanceIssues;
@@ -60,7 +67,6 @@ router.get('/attendance', manage, async (req, res) => {
     prev: shiftDay(day, -1), next: day < today ? shiftDay(day, 1) : null,
     statuses: attendance.STATUSES, flags: FLAGS, rules: await payRules(), arrival: ARRIVAL,
     canSetRules: canSetPayRules(req),
-    sites: req.user.sites,
     last: grid.confirmation || grid.sunday ? null : await attendance.lastDayBefore(site.id, day), // never Saturday's statuses onto a Sunday
     canReopen: req.user.can('payroll.manage') || req.user.can('payroll.approve'),
     issues: justSaved ? after.rows : {}, focusNext: Boolean(justSaved),

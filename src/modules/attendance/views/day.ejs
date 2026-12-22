@@ -31,12 +31,8 @@
       <input class="form-control" type="date" name="day" value="<%= day %>" max="<%= today %>" aria-label="Day" x-data @change="$el.form.requestSubmit()">
       <% if (next) { %><a class="btn btn-outline-secondary" href="<%= href({ day: next }) %>" aria-label="Day after"><i class="bi bi-chevron-right"></i></a><% } %>
     </div>
-    <% if (sites.length > 1) { %>
-      <select class="form-select w-auto" name="site" aria-label="Site" x-data @change="$el.form.requestSubmit()">
-        <% sites.forEach((s) => { %><option value="<%= s.id %>"<%= s.id === site.id ? ' selected' : '' %>><%= s.name %></option><% }) %>
-      </select>
-    <% } else { %><input type="hidden" name="site" value="<%= site.id %>"><% } %>
-    <div class="fw-semibold ms-md-2"><%= dayLabel %><%= day === today ? ' (today)' : '' %></div>
+    <input type="hidden" name="site" value="<%= site.id %>">
+    <div class="fw-semibold ms-md-2"><%= dayLabel %><%= day === today ? ' (today)' : '' %> · <%= site.name %></div>
     <div class="ms-auto d-flex flex-wrap gap-2 small">
       <% Object.entries(statuses).filter(([k]) => counts[k]).forEach(([k, s]) => { %><%- include('partials/pill', { text: `${s.label} ${counts[k]}`, tone: s.tone }) %><% }) %>
       <% if (unmarked) { %><%- include('partials/pill', { text: `Not marked ${unmarked}`, tone: 'warn' }) %><% } %>
