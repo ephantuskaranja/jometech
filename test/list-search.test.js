@@ -27,6 +27,7 @@ test('the list scripts load on every page', async () => {
   const page = (await admin.get('/').expect(200)).text;
   assert.match(page, /\/js\/list-filter\.js\?v=/);
   assert.match(page, /\/js\/sticky-head\.js\?v=/);
+  assert.match(page, /\/js\/return-bar\.js\?v=/, '“Back to …” after leaving a working page');
 });
 
 test('record lists search the server: transfers, counts, adjustments, finished quality checks', async () => {

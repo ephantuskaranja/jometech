@@ -263,6 +263,13 @@ a.jt-nav-link:hover { background: var(--jt-side-hover); color: #fff; }
 /* Hidden means hidden, also on rows laid out with Bootstrap's display classes (they are !important too):
    a search hiding a .list-group-item.d-flex, for one. */
 [hidden].d-flex, [hidden].d-grid, [hidden].d-block, [hidden].d-inline-flex, [hidden].d-inline-block { display: none !important; }
+/* "← Back to …" (return-bar.js): where you left a working page from, above the page. */
+.jt-return-bar { display: flex; align-items: center; gap: .75rem; margin: 0 0 1rem; padding: .55rem .75rem .55rem 1rem; border: 1px solid var(--bs-primary-border-subtle); border-radius: var(--bs-border-radius-lg); background: var(--bs-primary-bg-subtle); }
+.jt-return-bar a { display: inline-flex; align-items: center; gap: .5rem; margin-right: auto; font-weight: 600; color: var(--bs-primary-text-emphasis); text-decoration: none; }
+.jt-return-bar a:hover { text-decoration: underline; }
+.jt-return-bar .btn-close { font-size: .7rem; }
+.list-group-item.jt-returned, [data-filter-row].jt-returned { background-color: color-mix(in srgb, var(--bs-warning) 28%, transparent); }
+.jt-returned > td, .jt-returned { transition: background-color .6s; }
 /* A live search on its way (live-search.js): the list under the box fades a little; the box stays as it is. */
 [aria-busy="true"] > :not(.jt-toolbar):not(form) { opacity: .55; transition: opacity .15s .1s; }
 .jt-search > .bi { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: var(--bs-tertiary-color); }

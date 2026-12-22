@@ -121,6 +121,7 @@ test('the supervisor approves overtime on the attendance day; only what is appro
   assert.match(shown, /placeholder="Find a name or number"/, 'a search box on the payroll');
   assert.match(shown, /<table class="table jt-table mb-0 align-middle" data-paginate="on"/, 'the slips in pages');
   assert.match(shown, /class="jt-slip-actions" data-page-with-prev/, 'each slip’s actions on the same page as the slip');
+  assert.match(shown, /data-return-label="Payroll PAY-[^"]+ \([A-Za-z ]+\)"/, 'leaving it to fix a rate: “Back to Payroll PAY-… (Draft)” (return-bar.js)');
   await manager.get(`/payroll/${payroll.id}/register.xlsx`).expect(200);
 
   // The payslip: wages and overtime on lines of their own.
@@ -175,6 +176,7 @@ test('days on a prepared payroll are locked: reopening needs a reason, then it m
   assert.match(page, new RegExp(`On payroll ${payroll.number}`));
   assert.match(page, /name="reason"/);
   assert.match(page, /Attendance · All sites/, 'the manager sees every site, this one confirmed and on payroll');
+  assert.match(page, /data-return-label="Attendance · All sites, [A-Z][a-z]+day, \d+ [A-Z][a-z]+ \d{4}"/, 'the back bar names the day');
   const confirmed = () => db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first();
 
   await post(manager, '/attendance/reopen', { site: site.id, day: MONDAY, reason: '' });

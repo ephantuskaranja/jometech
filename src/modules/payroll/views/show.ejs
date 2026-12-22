@@ -15,7 +15,7 @@
     <div class="jt-crumb">People <i class="bi bi-chevron-right"></i><a href="/payroll">Payroll</a><i class="bi bi-chevron-right"></i><span><%= p.number %></span></div>
     <div class="jt-record-top">
       <div class="jt-record-title">
-        <h1 class="h3"><%= p.number %> <%- include('partials/pill', { text: st.label, tone: st.tone }) %></h1>
+        <h1 class="h3" data-return-label="Payroll <%= p.number %> (<%= st.label %>)"><%= p.number %> <%- include('partials/pill', { text: st.label, tone: st.tone }) %></h1>
         <div class="jt-meta">
           <span><i class="bi bi-geo-alt"></i><%= p.site_name %></span>
           <span><i class="bi bi-calendar-week"></i><%= label(p.days[0], { day: 'numeric', month: 'short' }) %> – <%= label(p.days.at(-1), { day: 'numeric', month: 'short', year: 'numeric' }) %></span>

@@ -15,6 +15,7 @@
   const copy = last ? Object.fromEntries(last.rows.map((r) => [r.employee_id, r.status])) : {};
   const href = (extra) => `/attendance?${new URLSearchParams({ site: place.id, day, ...extra })}`;
 %>
+<span hidden data-return-label="Attendance · <%= place.name %>, <%= dayLabel %>"></span>
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', 'Attendance'],
   heading: `Attendance · ${place.name}`,
