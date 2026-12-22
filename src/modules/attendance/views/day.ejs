@@ -141,6 +141,18 @@
                     <input class="form-control form-control-sm text-end<%= r.paid_hours === null && ['present', 'half'].includes(r.status) ? ' is-invalid' : '' %>" name="row_hours" value="<%= r.paid_hours ?? '' %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong.">
                     <% if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
                   <% } %>
+                  <%# Overtime: only offered when they clocked out long enough after the end (pay rules); paid once ticked. %>
+                  <% if (!r.elsewhere && r.overtime_offered > 0) { %>
+                    <% if (locked) { %>
+                      <span class="jt-sub text-nowrap<%= r.overtime_hours > 0 ? ' text-success-emphasis' : '' %>">Overtime <%= fmt.hm(r.overtime_offered) %>: <%= r.overtime_hours > 0 ? 'approved' : 'not approved' %></span>
+                      <% if (r.overtime_hours > 0) { %><input type="hidden" name="row_overtime_<%= r.id %>" value="1"><% } %>
+                    <% } else { %>
+                      <label class="form-check jt-ot mt-1 text-nowrap small" title="Clocked out at <%= s?.last_out %>: overtime is counted from the end of the day. Paid only if approved.">
+                        <input class="form-check-input" type="checkbox" name="row_overtime_<%= r.id %>" value="1"<%= r.overtime_hours > 0 ? ' checked' : '' %>>
+                        <span class="form-check-label">Approve <%= fmt.hm(r.overtime_offered) %> overtime</span>
+                      </label>
+                    <% } %>
+                  <% } %>
                 </td>
                 <td class="d-none d-md-table-cell">
                   <% if (r.elsewhere) { %><span class="small"><%= r.note %></span>

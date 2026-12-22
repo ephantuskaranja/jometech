@@ -1,4 +1,4 @@
-<%# Staff → Payroll → Pay rules: the working day, break, late penalty and rounding that attendance pays by. %>
+<%# Staff → Payroll → Pay rules: the working day, break, late penalty, rounding and overtime that attendance pays by. %>
 <%- include('partials/page-header', {
   crumb: ['People', 'Staff', { label: 'Payroll', href: '/payroll' }, 'Pay rules'],
   heading: 'Pay rules',
@@ -30,6 +30,11 @@
         <%- include('partials/field', { name: 'sunday_grace_until', label: rules.sunday_grace_until.label, type: 'time', value: values.sunday_grace_until, error: errors.sunday_grace_until, required: true }) %>
         <%- include('partials/field', { name: 'sunday_late_until', label: rules.sunday_late_until.label, type: 'time', value: values.sunday_late_until, error: errors.sunday_late_until, required: true, hint: 'The same late penalty as other days; later than this, only the hours worked.' }) %>
       </div>
+      <div class="card-header border-top"><h2 class="h6 mb-0">Overtime (only when the supervisor approves it)</h2></div>
+      <div class="card-body d-grid gap-3">
+        <%- include('partials/field', { name: 'overtime_after', label: rules.overtime_after.label, type: 'number', value: values.overtime_after, error: errors.overtime_after, required: true, hint: 'Clocking out later than this after the end of the day offers overtime on the attendance page. It is counted from the end of the day.' }) %>
+        <%- include('partials/field', { name: 'overtime_rate', label: rules.overtime_rate.label, type: 'number', decimals: true, value: values.overtime_rate, error: errors.overtime_rate, required: true, hint: '1 pays overtime at the normal hourly rate; 1.5 pays half as much again.' }) %>
+      </div>
       <div class="card-footer"><button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i>Save</button></div>
     </form>
   </div>
@@ -39,7 +44,8 @@
       <div class="card-body small d-grid gap-2">
         <div>A full day is <strong><%= full.weekday %> hours</strong> Monday to Friday and <strong><%= full.saturday %> hours</strong> on Saturday (the break is not paid).</div>
         <div>Sundays aren’t worked unless a supervisor or manager opens one for work (on Attendance, with the reason). Then a full Sunday is <strong><%= full.sunday %> hours</strong> at the normal hourly rate, paid with the following week’s payroll.</div>
-        <div>A day’s pay is its paid hours × the person’s <strong>hourly rate</strong> (Employees), less any late penalty. Overtime is not paid automatically.</div>
+        <div>A day’s pay is its paid hours × the person’s <strong>hourly rate</strong> (Employees), less any late penalty.</div>
+        <div>Overtime: clocking out more than <strong><%= saved.overtime_after %> minutes</strong> after the end of the day offers it, counted from the end. It is paid only when the supervisor approves it on the attendance page, at the hourly rate<%= Number(saved.overtime_rate) !== 1 ? ` × ${saved.overtime_rate}` : '' %>.</div>
         <div>No clock-out? The supervisor types the paid hours on the attendance page before confirming the day.</div>
       </div>
     </section>

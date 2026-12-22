@@ -25,7 +25,7 @@ function lines(payroll, slip) {
   const dayText = (day) => {
     const h = slip.day_hours?.[day];
     const status = ATTENDANCE[slip.detail[day]]?.label ?? '—';
-    const what = h && h.hours ? `${hrs(h.hours)}${h.late ? `, late −${money(h.late)}` : ''}` : status;
+    const what = h && h.hours ? `${hrs(h.hours)}${h.late ? `, late −${money(h.late)}` : ''}${h.overtime ? `, overtime ${hrs(h.overtime)}` : ''}` : status;
     return `${what}${slip.worked_at[day] ? ` (${slip.worked_at[day]})` : ''}`;
   };
   return {
@@ -33,6 +33,11 @@ function lines(payroll, slip) {
     base: slip.hourly
       ? `${hrs(slip.hours)} × KES ${slip.hourly_rate === null ? '—' : money(slip.hourly_rate)}${Number(slip.late_penalties) ? `, less late ${money(slip.late_penalties)}` : ''}`
       : `${Number(slip.days)} ${Number(slip.days) === 1 ? 'day' : 'days'} × KES ${slip.daily_rate === null ? '—' : money(slip.daily_rate)}`,
+    // The base includes approved overtime: shown as a line of its own.
+    wages: Number(slip.base) - Number(slip.overtime_pay ?? 0),
+    overtime: Number(slip.overtime_hours) && slip.hourly
+      ? [`Overtime ${hrs(slip.overtime_hours)} × KES ${slip.hourly_rate === null ? '—' : money(slip.hourly_rate)}${Number(slip.overtime_rate) !== 1 ? ` × ${Number(slip.overtime_rate)}` : ''}`, Number(slip.overtime_pay)]
+      : null,
     adjustments: slip.adjustment_lines.map((a) => [a.reason, `${Number(a.amount) > 0 ? '+' : ''}${money(a.amount)}`]),
     paid: slip.paid_at ? `Paid by ${METHODS[slip.paid_method]}${slip.paid_reference ? ` (${slip.paid_reference})` : ''}` : 'Not paid yet',
   };
@@ -52,7 +57,8 @@ export function payslipPdf(payroll, slip, company) {
       { columns: [{ text: [{ text: slip.name, bold: true }, `\n${slip.employee_number}${slip.trade ? ` · ${slip.trade}` : ''}\n${payroll.site_name}`] },
         { text: `Week ${weekLabel(payroll)}\nPay day ${dayName(payroll.pay_day, { weekday: 'long', day: 'numeric', month: 'short' })}\n${payroll.number}`, alignment: 'right' }] },
       { table: { widths: ['*', 'auto'], body: l.days }, layout: { hLineWidth: (i) => (i === 0 ? 0 : 0.4), vLineWidth: () => 0, hLineColor: () => '#d0d5dd', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 2, paddingBottom: () => 2 }, margin: [0, 8, 0, 6] },
-      { columns: [{ text: l.base }, { text: noRate(slip) ? '—' : money(slip.base), alignment: 'right' }] },
+      { columns: [{ text: l.base }, { text: noRate(slip) ? '—' : money(l.wages), alignment: 'right' }] },
+      l.overtime ? { columns: [{ text: l.overtime[0] }, { text: money(l.overtime[1]), alignment: 'right' }], margin: [0, 2, 0, 0] } : '',
       ...l.adjustments.map(([reason, amount]) => ({ columns: [{ text: reason }, { text: amount, alignment: 'right' }], margin: [0, 2, 0, 0] })),
       { canvas: [{ type: 'line', x1: 0, y1: 4, x2: 254, y2: 4, lineWidth: 0.6 }] },
       { columns: [{ text: 'To pay (KES)', bold: true, fontSize: 10 }, { text: money(slip.net), bold: true, fontSize: 10, alignment: 'right' }], margin: [0, 6, 0, 4] },
@@ -81,7 +87,8 @@ export async function payslipXlsx(payroll, slip, company) {
     [company.name], ['Payslip', payroll.number], [],
     ['Name', slip.name], ['Number', slip.employee_number], ['Site', payroll.site_name], ['Week', weekLabel(payroll)], ['Pay day', payroll.pay_day], [],
     ...l.days, [],
-    [l.base, Number(slip.base)],
+    [l.base, l.wages],
+    ...(l.overtime ? [l.overtime] : []),
     ...l.adjustments.map(([reason], i) => [reason, Number(slip.adjustment_lines[i].amount)]),
     ['To pay (KES)', Number(slip.net)], [], [l.paid],
   ]);
@@ -99,21 +106,22 @@ export async function registerXlsx(payroll, company) {
   const ws = book.addWorksheet('Payroll');
   ws.addRow([`${company.name}: payroll ${payroll.number}, ${payroll.site_name}, week ${weekLabel(payroll)}`]).font = { bold: true };
   ws.addRow([]);
-  const head = ws.addRow(['Number', 'Name', ...payroll.days.map((d) => dayName(d, { weekday: 'short', day: 'numeric' })), 'Hours', 'Hourly rate', 'Late', 'Hours × rate − late', 'Adjustments', 'To pay', 'Paid by', 'Reference', 'M-Pesa']);
+  const head = ws.addRow(['Number', 'Name', ...payroll.days.map((d) => dayName(d, { weekday: 'short', day: 'numeric' })), 'Hours', 'Hourly rate', 'Late', 'Overtime (h)', 'Overtime pay', 'Wages', 'Adjustments', 'To pay', 'Paid by', 'Reference', 'M-Pesa']);
   head.font = { bold: true };
   for (const s of payroll.slips) {
     const cell = (d) => { const h = s.day_hours?.[d]; return `${h && h.hours ? Number(Number(h.hours).toFixed(2)) : ATTENDANCE[s.detail[d]]?.short ?? ''}${h?.late ? '*' : ''}${s.worked_at[d] ? ` (${s.worked_at[d]})` : ''}`; };
     ws.addRow([s.employee_number, s.name, ...payroll.days.map(cell),
       s.hourly ? Number(s.hours) : `${Number(s.days)} days`, s.hourly ? (s.hourly_rate === null ? null : Number(s.hourly_rate)) : (s.daily_rate === null ? null : `${money(s.daily_rate)}/day`),
-      Number(s.late_penalties), Number(s.base), Number(s.adjustments), Number(s.net),
+      Number(s.late_penalties), Number(s.overtime_hours), Number(s.overtime_pay), Number(s.base), Number(s.adjustments), Number(s.net),
       s.paid_method ? METHODS[s.paid_method] : '', s.paid_reference ?? '', (s.mpesa_phone || s.phone || '').replace(/^\+254/, '0')]);
   }
-  const total = ws.addRow(['', 'Total', ...payroll.days.map(() => ''), '', '', '', '', '', Number(payroll.total)]);
+  const total = ws.addRow(['', 'Total', ...payroll.days.map(() => ''), '', '', '', '', '', '', '', Number(payroll.total)]);
   total.font = { bold: true };
   ws.addRow([]);
   ws.addRow(['', '* clocked in late: the late penalty is taken off']);
+  ws.addRow(['', 'Wages: hours × rate − late + overtime approved by the supervisor']);
   const n = payroll.days.length; // 6, or 7 with a Sunday worked before the week
   ws.columns.forEach((c, i) => { c.width = i === 1 ? 26 : i < 2 ? 12 : i < 2 + n ? 7 : 13; });
-  for (let col = 4 + n; col <= 8 + n; col++) ws.getColumn(col).numFmt = '#,##0.00'; // rate, late, base, adjustments, to pay
+  for (const col of [4, 5, 7, 8, 9, 10]) ws.getColumn(col + n).numFmt = '#,##0.00'; // rate, late, overtime pay, wages, adjustments, to pay
   return Buffer.from(await book.xlsx.writeBuffer());
 }

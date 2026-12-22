@@ -240,6 +240,8 @@ export async function dayGrid(siteId, day) {
     return {
       ...e, summary, record, suggestion, status: record?.status ?? suggestion ?? '', note: record?.note ?? '',
       pay, paid_hours: paidHours, late_penalty: latePenalty,
+      // Overtime the punches qualify for (or what was saved), and whether the supervisor approved it.
+      overtime_offered: summary ? pay.overtime : Number(record?.overtime_offered ?? 0), overtime_hours: Number(record?.overtime_hours ?? 0),
       visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner),
     };
   });
@@ -259,7 +261,8 @@ const payForDayFull = (day, rules) => payForDay(day, null, null, rules).full_hou
 /**
  * Saves the day as the supervisor set it. Rows with no status are left unsaved.
  * Paid hours: as the supervisor typed them, else from the punches; the late penalty always from the punches.
- * @param {{ employee_id: number, status: string, note: string|null, paid_hours?: string }[]} rows
+ * Overtime: what the punches qualify for is kept; it is paid only when `overtime` is ticked (approved).
+ * @param {{ employee_id: number, status: string, note: string|null, paid_hours?: string, overtime?: boolean }[]} rows
  */
 export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}) {
   return db.transaction(async (trx) => {
@@ -279,8 +282,11 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
         if (!(paid >= 0 && paid <= grid.fullHours)) throw httpError(422, `Paid hours for ${g.name}: from 0 to ${grid.fullHours}.`);
         paid = Math.round(paid * 100) / 100;
       } else if (worked) paid = g.pay.paid_hours;
+      const offered = worked ? g.overtime_offered : 0;
+      const approved = offered > 0 && Boolean(r.overtime);
       const values = {
         status: r.status, note: r.note, site_id: siteId, paid_hours: worked ? paid : null, late_penalty: worked ? g.pay.late_penalty : 0,
+        overtime_offered: offered, overtime_hours: approved ? offered : 0, overtime_approved_by: approved ? (g.record?.overtime_approved_by ?? actor.user.id) : null, // who first approved it
         first_in: g.summary?.first_in ?? null, last_out: g.summary?.last_out ?? null, hours: g.summary?.hours ?? null, updated_by: actor.user.id,
       };
       await trx('attendance_days').insert({ employee_id: r.employee_id, day, ...values }).onConflict(['employee_id', 'day']).merge(values);
@@ -328,5 +334,5 @@ export async function lastDayBefore(siteId, day) {
 export function recentFor(employeeId, days = 42) {
   return db('attendance_days as a').join('sites as s', 's.id', 'a.site_id')
     .where('a.employee_id', employeeId).where('a.day', '>=', db.raw('DATE_SUB(CURDATE(), INTERVAL ? DAY)', [days]))
-    .orderBy('a.day', 'desc').select('a.day', 'a.site_id', 'a.status', 'a.first_in', 'a.last_out', 'a.hours', 'a.paid_hours', 'a.late_penalty', 'a.note', 's.name as site_name');
+    .orderBy('a.day', 'desc').select('a.day', 'a.site_id', 'a.status', 'a.first_in', 'a.last_out', 'a.hours', 'a.paid_hours', 'a.late_penalty', 'a.overtime_hours', 'a.note', 's.name as site_name');
 }

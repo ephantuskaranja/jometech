@@ -75,7 +75,7 @@ router.get('/payroll', view, async (req, res) => {
 const rulesPage = async (res, values, errors = {}, status = 200) => {
   const now = await payRules();
   res.status(status).render('payroll/views/rules', {
-    title: 'Pay rules', rules: RULES, values, errors,
+    title: 'Pay rules', rules: RULES, values, errors, saved: now,
     full: { weekday: fullHours('2026-12-14', now), saturday: fullHours('2026-12-19', now), sunday: fullHours('2026-12-20', now) }, // a Monday, Saturday, Sunday
   });
 };

@@ -14,7 +14,7 @@ const MONDAY = '2026-01-12';
 const SATURDAY = '2026-01-17';
 const SUNDAY = '2026-01-11'; // the Sunday before MONDAY: paid with that week
 const rules = { day_start: '07:45', day_end: '18:30', saturday_end: '17:00', break_start: '13:00', break_end: '13:45', grace_until: '07:50', late_until: '08:30', late_penalty: 100, rounding: 10,
-  sunday_start: '08:00', sunday_end: '17:00', sunday_grace_until: '08:05', sunday_late_until: '08:45' };
+  sunday_start: '08:00', sunday_end: '17:00', sunday_grace_until: '08:05', sunday_late_until: '08:45', overtime_after: 60, overtime_rate: 1 };
 const pay = (inAt, outAt, day = MONDAY) => payForDay(day, inAt, outAt, rules);
 let manager, supervisor, site, managerId, amina, brian, cate, keptSettings;
 
@@ -35,7 +35,7 @@ test('Sunday: 08:00–17:00; in by 08:05 the full day, to 08:45 less 100/-, late
 });
 
 test('clocking in: by 07:50 the full day; to 08:30 the full day less 100/-; later, the hours worked', () => {
-  assert.deepEqual(pay('07:45', '18:30'), { paid_hours: 10, late_penalty: 0, arrival: 'on_time', full_hours: 10 });
+  assert.deepEqual(pay('07:45', '18:30'), { paid_hours: 10, late_penalty: 0, arrival: 'on_time', full_hours: 10, overtime: 0 });
   assert.deepEqual([pay('07:50', '18:30').paid_hours, pay('07:50', '18:30').late_penalty], [10, 0], '5 minutes’ grace');
   assert.deepEqual([pay('07:51', '18:30').paid_hours, pay('07:51', '18:30').late_penalty, pay('07:51', '18:30').arrival], [10, 100, 'late']);
   assert.deepEqual([pay('08:30', '18:30').paid_hours, pay('08:30', '18:30').late_penalty], [10, 100]);
@@ -138,7 +138,7 @@ test('managers change the pay rules on their own page; supervisors can’t; days
   assert.match((await manager.get('/payroll').expect(200)).text, /href="\/payroll\/rules"/);
 
   const values = { day_start: '07:45', day_end: '18:30', saturday_end: '16:00', break_start: '13:00', break_end: '13:45', grace_until: '07:50', late_until: '08:30', late_penalty: '150', rounding: '15',
-    sunday_start: '08:00', sunday_end: '17:00', sunday_grace_until: '08:05', sunday_late_until: '08:45' };
+    sunday_start: '08:00', sunday_end: '17:00', sunday_grace_until: '08:05', sunday_late_until: '08:45', overtime_after: '60', overtime_rate: '1' };
   let res = await post(manager, '/payroll/rules', { ...values, late_until: '07:00' });
   assert.equal(res.status, 422);
   assert.match(res.text, /No earlier than the full-day time above/);

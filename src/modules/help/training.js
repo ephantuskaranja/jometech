@@ -148,6 +148,7 @@ export const SHEETS = {
       { title: 'Attendance, each day', where: 'Staff → Attendance', steps: [
         'Tap **Import punches** and upload the clock machine’s file.',
         'Correct anyone the machine got wrong. No clock-out? Type their paid hours.',
+        'Stayed over an hour after closing? Tick **Approve** under their paid hours only if you agreed the overtime.',
         'Tap **Save and confirm**. Sunday worked? First **Open this Sunday for work**, with the reason.'] },
       { title: 'Our own vehicles', where: 'Vehicles → Trips', steps: [
         'Tap **Record a trip** the same day.',
@@ -233,7 +234,7 @@ export const SHEETS = {
         'Wrong entry? Void it with a reason.',
         'Vehicle may go before paying? **Allow release** with a reason.'] },
       { title: 'Payroll, each week', where: 'Staff → Payroll', steps: [
-        'Prepare the week from confirmed attendance: paid hours × hourly rate, less late penalties (**Pay rules**).',
+        'Prepare the week from confirmed attendance: paid hours × hourly rate, less late penalties, plus overtime the supervisor approved (**Pay rules**).',
         'Add advances and allowances.',
         'The supervisor checks the days. Then approve, pay and close.'] },
       { title: 'Costs and reports', where: 'Reports', steps: [

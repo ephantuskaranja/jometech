@@ -106,7 +106,7 @@ async function workedOut(trx, siteId, weekStart, exceptPayrollId = null) {
   const days = [sundayBefore(weekStart), ...weekDays(weekStart).days]; // a Sunday is only saved once opened
   const rows = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id').join('sites as s', 's.id', 'a.site_id')
     .where('e.site_id', siteId).whereIn('a.day', days)
-    .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'e.hourly_rate', 's.name as site_name');
+    .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'a.overtime_hours', 'e.hourly_rate', 's.name as site_name');
   const rules = await payRules();
   const elsewhere = trx('payslips as sl').join('payrolls as pr', 'pr.id', 'sl.payroll_id').where('pr.week_start', weekStart);
   if (exceptPayrollId) elsewhere.whereNot('pr.id', exceptPayrollId);
@@ -114,27 +114,32 @@ async function workedOut(trx, siteId, weekStart, exceptPayrollId = null) {
   const people = new Map();
   for (const r of rows) {
     if (onAnother.has(r.employee_id)) continue;
-    const p = people.get(r.employee_id) ?? { employee_id: r.employee_id, hourly_rate: r.hourly_rate === null ? null : Number(r.hourly_rate), detail: {}, days: 0, hours: 0, late: 0 };
+    const p = people.get(r.employee_id) ?? { employee_id: r.employee_id, hourly_rate: r.hourly_rate === null ? null : Number(r.hourly_rate), detail: {}, days: 0, hours: 0, late: 0, overtime: 0 };
     // A day saved before pay by the hour has no paid hours: a full (or half) day of them.
     const hours = !WORKED.has(r.status) ? 0 : r.paid_hours !== null ? Number(r.paid_hours) : (ATTENDANCE[r.status]?.days ?? 0) * fullHours(r.day, rules);
     const late = WORKED.has(r.status) ? Number(r.late_penalty) : 0;
-    p.detail[r.day] = { status: r.status, site: r.site_name, hours, late };
+    const overtime = WORKED.has(r.status) ? Number(r.overtime_hours ?? 0) : 0; // approved by the supervisor only
+    p.detail[r.day] = { status: r.status, site: r.site_name, hours, late, ...(overtime ? { overtime } : {}) };
     p.days += ATTENDANCE[r.status]?.days ?? 0;
     p.hours = round(p.hours + hours);
     p.late = round(p.late + late);
+    p.overtime = round(p.overtime + overtime);
     people.set(r.employee_id, p);
   }
-  return [...people.values()].filter((p) => p.hours > 0);
+  return [...people.values()].filter((p) => p.hours > 0 || p.overtime > 0).map((p) => ({ ...p, overtime_rate: Number(rules.overtime_rate ?? 1) }));
 }
 
-/** Recomputes a slip's base and net from its hours, rate, late penalties and adjustments. */
+/** Recomputes a slip's base and net from its hours, rate, late penalties, approved overtime and adjustments. */
 async function settle(trx, slipId) {
-  const slip = await trx('payslips').where({ id: slipId }).first('days', 'daily_rate', 'hours', 'hourly_rate', 'late_penalties');
+  const slip = await trx('payslips').where({ id: slipId }).first('days', 'daily_rate', 'hours', 'hourly_rate', 'late_penalties', 'overtime_hours', 'overtime_rate');
   const [{ adj }] = await trx('payslip_adjustments').where({ payslip_id: slipId }).select(trx.raw('COALESCE(SUM(amount), 0) as adj'));
   let base = 0;
-  if (slip.hours !== null) base = slip.hourly_rate === null ? 0 : round(Number(slip.hours) * Number(slip.hourly_rate) - Number(slip.late_penalties));
-  else if (slip.daily_rate !== null) base = round(Number(slip.days) * Number(slip.daily_rate)); // before pay by the hour
-  await trx('payslips').where({ id: slipId }).update({ base, adjustments: Number(adj), net: round(base + Number(adj)) });
+  let overtimePay = 0;
+  if (slip.hours !== null && slip.hourly_rate !== null) {
+    overtimePay = round(Number(slip.overtime_hours) * Number(slip.hourly_rate) * Number(slip.overtime_rate));
+    base = round(Number(slip.hours) * Number(slip.hourly_rate) - Number(slip.late_penalties) + overtimePay);
+  } else if (slip.hours === null && slip.daily_rate !== null) base = round(Number(slip.days) * Number(slip.daily_rate)); // before pay by the hour
+  await trx('payslips').where({ id: slipId }).update({ base, overtime_pay: overtimePay, adjustments: Number(adj), net: round(base + Number(adj)) });
 }
 
 async function settlePayroll(trx, payrollId) {
@@ -144,7 +149,7 @@ async function settlePayroll(trx, payrollId) {
 
 async function writeSlips(trx, payrollId, people) {
   for (const p of people) {
-    const values = { days: p.days, hours: p.hours, days_detail: JSON.stringify(p.detail), daily_rate: null, hourly_rate: p.hourly_rate, late_penalties: p.late };
+    const values = { days: p.days, hours: p.hours, days_detail: JSON.stringify(p.detail), daily_rate: null, hourly_rate: p.hourly_rate, late_penalties: p.late, overtime_hours: p.overtime, overtime_rate: p.overtime_rate };
     await trx('payslips').insert({ payroll_id: payrollId, employee_id: p.employee_id, ...values }).onConflict(['payroll_id', 'employee_id']).merge(values);
     const slip = await trx('payslips').where({ payroll_id: payrollId, employee_id: p.employee_id }).first('id');
     await settle(trx, slip.id);
@@ -188,7 +193,7 @@ export async function recalculate(payrollId, actor) {
       if (keep.has(slip.employee_id)) continue;
       const hasAdj = await trx('payslip_adjustments').where({ payslip_id: slip.id }).first('id');
       if (hasAdj) {
-        await trx('payslips').where({ id: slip.id }).update({ days: 0, hours: 0, late_penalties: 0, days_detail: '{}' });
+        await trx('payslips').where({ id: slip.id }).update({ days: 0, hours: 0, late_penalties: 0, overtime_hours: 0, days_detail: '{}' });
         await settle(trx, slip.id);
       } else {
         await trx('payslips').where({ id: slip.id }).delete();
@@ -299,7 +304,7 @@ export async function getPayroll(id) {
   for (const s of p.slips) {
     const stored = JSON.parse(s.days_detail || '{}');
     s.detail = Object.fromEntries(Object.entries(stored).map(([day, d]) => [day, d.status]));
-    s.day_hours = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.hours !== undefined).map(([day, d]) => [day, { hours: d.hours, late: d.late }]));
+    s.day_hours = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.hours !== undefined).map(([day, d]) => [day, { hours: d.hours, late: d.late, overtime: d.overtime ?? 0 }]));
     s.hourly = s.hours !== null; // false: a payslip from before pay by the hour (days × daily rate)
     // Only the days worked at another site need saying.
     s.worked_at = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.site !== p.site_name).map(([day, d]) => [day, d.site]));

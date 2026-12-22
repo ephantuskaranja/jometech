@@ -28,6 +28,10 @@ export const DEFAULTS = {
   'pay.sunday_end': '17:00',
   'pay.sunday_grace_until': '08:05',
   'pay.sunday_late_until': '08:45',
+  // Overtime: offered only when clocked out more than this long after the day's end (counted from the end),
+  // paid once the supervisor approves it, at the hourly rate × this.
+  'pay.overtime_after_minutes': 60,
+  'pay.overtime_rate': 1,
 };
 
 const cache = new Map();

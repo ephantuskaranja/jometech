@@ -11,6 +11,9 @@ import { getSetting, setSetting } from '../../core/settings.js';
 //   hours are rounded down to whole blocks of `rounding` minutes (10); nobody is paid for coming early
 //   Sunday, only when opened for work (attendance/sundays.js): 08:00–17:00, same break → 8.25 h; full day if in
 //   by 08:05, less the penalty up to 08:45; normal hourly rate, paid with the following week's payroll
+//   overtime: offered only when they clock out more than `overtime_after` (60 minutes) after the day's end;
+//   counted from the end (18:30), rounded down like the rest; paid only once the supervisor approves it on the
+//   attendance day, at the hourly rate × `overtime_rate` (1 to start with)
 //
 // A day's paid hours and penalty are worked out when attendance is saved and kept on the day: a later change to
 // the rules doesn't touch days already saved, nor approved payroll.
@@ -29,6 +32,8 @@ export const RULES = {
   sunday_end: { key: 'pay.sunday_end', label: 'Sunday: work ends', type: 'time' },
   sunday_grace_until: { key: 'pay.sunday_grace_until', label: 'Sunday: clock in by this time for a full day', type: 'time' },
   sunday_late_until: { key: 'pay.sunday_late_until', label: 'Sunday: latest clock-in for a full day less the penalty', type: 'time' },
+  overtime_after: { key: 'pay.overtime_after_minutes', label: 'Overtime only when they clock out this long after the end (minutes)', type: 'wait' },
+  overtime_rate: { key: 'pay.overtime_rate', label: 'Overtime pay: the hourly rate times', type: 'rate' },
 };
 
 export const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
@@ -57,6 +62,8 @@ export function checkRules(values) {
     if (r.type === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) errors[name] = 'Enter a time like 07:45';
     if (r.type === 'money' && !(v !== '' && Number(v) >= 0 && Number(v) <= 99_999)) errors[name] = 'Enter an amount from 0';
     if (r.type === 'minutes' && !(Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 60 && v !== '')) errors[name] = 'Enter whole minutes from 1 to 60';
+    if (r.type === 'wait' && !(Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 360 && v !== '')) errors[name] = 'Enter whole minutes from 0 to 360';
+    if (r.type === 'rate' && !(v !== '' && Number(v) >= 1 && Number(v) <= 3 && /^\d+(\.\d{1,2})?$/.test(v))) errors[name] = 'Enter 1 for the normal rate, or up to 3 (e.g. 1.5)';
   }
   if (Object.keys(errors).length) return errors;
   const m = Object.fromEntries(Object.keys(RULES).filter((k) => RULES[k].type === 'time').map((k) => [k, toMin(values[k])]));
@@ -93,13 +100,27 @@ export function fullHours(day, rules) {
 }
 
 /**
+ * Overtime the punches qualify for: clocked out more than `overtime_after` minutes after the day's end, counted
+ * from the end, rounded down to the rounding blocks. Only paid once the supervisor approves it.
+ */
+export function overtimeFor(day, lastOut, rules) {
+  if (!lastOut) return 0;
+  const { end } = dayTimes(day, rules);
+  const out = toMin(lastOut);
+  if (out <= end + Number(rules.overtime_after ?? 60)) return 0;
+  const step = Number(rules.rounding) || 1;
+  return round2((Math.floor((out - end) / step) * step) / 60);
+}
+
+/**
  * One day's pay from when they clocked in and out.
- * @returns {{ paid_hours: number|null, late_penalty: number, arrival: 'on_time'|'late'|'hours'|null, full_hours: number }}
- *   paid_hours null: no clock-out, so the supervisor enters them.
+ * @returns {{ paid_hours: number|null, late_penalty: number, arrival: 'on_time'|'late'|'hours'|null, full_hours: number, overtime: number }}
+ *   paid_hours null: no clock-out, so the supervisor enters them. overtime: hours offered, for the supervisor to approve.
  */
 export function payForDay(day, firstIn, lastOut, rules) {
   const full = fullHours(day, rules);
-  if (!firstIn) return { paid_hours: null, late_penalty: 0, arrival: null, full_hours: full };
+  const overtime = firstIn ? overtimeFor(day, lastOut, rules) : 0;
+  if (!firstIn) return { paid_hours: null, late_penalty: 0, arrival: null, full_hours: full, overtime };
   const { start, end, grace, late } = dayTimes(day, rules);
   const step = Number(rules.rounding) || 1;
   const inAt = toMin(firstIn);
@@ -107,12 +128,12 @@ export function payForDay(day, firstIn, lastOut, rules) {
   let from = start;
   if (inAt > late) { arrival = 'hours'; from = inAt; } else if (inAt > grace) arrival = 'late';
   const late_penalty = arrival === 'late' ? Number(rules.late_penalty) : 0;
-  if (!lastOut) return { paid_hours: null, late_penalty, arrival, full_hours: full };
+  if (!lastOut) return { paid_hours: null, late_penalty, arrival, full_hours: full, overtime };
   let to = Math.min(toMin(lastOut), end);
   if (to >= end - step) to = end; // left within the rounding of the end: the end
-  if (from === start && to === end) return { paid_hours: full, late_penalty, arrival, full_hours: full }; // the whole day, unrounded (8 h 15 on a Sunday)
+  if (from === start && to === end) return { paid_hours: full, late_penalty, arrival, full_hours: full, overtime }; // the whole day, unrounded (8 h 15 on a Sunday)
   const minutes = Math.floor(worked(from, to, rules) / step) * step;
-  return { paid_hours: Math.min(full, round2(minutes / 60)), late_penalty, arrival, full_hours: full };
+  return { paid_hours: Math.min(full, round2(minutes / 60)), late_penalty, arrival, full_hours: full, overtime };
 }
 
 export const ARRIVAL = {

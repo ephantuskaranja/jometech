@@ -66,7 +66,8 @@ router.post('/attendance', manage, async (req, res) => {
   const { site, day } = choice(req, req.body);
   const list = (key) => [].concat(req.body[key] ?? []).map((v) => String(v ?? ''));
   const [ids, statuses, notes, hours] = ['row_employee', 'row_status', 'row_note', 'row_hours'].map(list);
-  const rows = ids.map((id, i) => ({ employee_id: Number(id), status: statuses[i] ?? '', note: (notes[i] ?? '').trim().slice(0, 255) || null, paid_hours: hours[i] ?? '' }));
+  // Overtime is a tick per person (row_overtime_<id>), so an unticked box doesn't shift the other rows.
+  const rows = ids.map((id, i) => ({ employee_id: Number(id), status: statuses[i] ?? '', note: (notes[i] ?? '').trim().slice(0, 255) || null, paid_hours: hours[i] ?? '', overtime: req.body[`row_overtime_${id}`] === '1' }));
   const confirm = req.body.action === 'confirm';
   try {
     const { saved } = await attendance.saveDay(site.id, day, rows, req, { confirm });

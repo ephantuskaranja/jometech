@@ -20,6 +20,13 @@ export const fmt = {
   time: (d) => (d ? new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz }) : ''),
   /** +254712345678 → "0712 345 678" */
   phone: formatPhone,
+  /** Hours as the clock says them: 1.17 → "1 h 10 min", 1.5 → "1 h 30 min", 2 → "2 h". */
+  hm: (hours) => {
+    const total = Math.round(Number(hours) * 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ') || '0 h';
+  },
   /** Personal details shown masked: ID or PIN → "****7996"; phone → "0712 ••• 678" */
   mask: (value, kind = 'id') => {
     if (!value) return '';
