@@ -102,7 +102,7 @@ router.post('/attendance/sunday', manage, async (req, res) => {
 router.post('/attendance/reopen', reopen, async (req, res) => {
   const { site, day } = choice(req, req.body);
   try {
-    await attendance.reopenDay(site.id, day, req);
+    await attendance.reopenDay(site.id, day, req, { reason: req.body.reason });
     req.session.flash = { type: 'warning', text: 'Reopened: the day can be changed again. Confirm it when done.' };
   } catch (err) {
     if (!err.expose) throw err;

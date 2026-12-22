@@ -56,11 +56,20 @@ async function payDays(siteId, weekStart, trx) {
   return (await sitesOpen(sunday, trx)).includes(siteId) ? [sunday, ...days] : days;
 }
 
-/** Which of the week's days are confirmed at the site (payroll needs all six, and an opened Sunday before them). */
+/** Days the company is closed at a site (Settings → Closed days, for every site or this one): not worked, not paid. */
+export async function closedDays(siteId, days, trx = db) {
+  return new Set(await trx('closed_days').whereIn('day', days).where((w) => w.whereNull('site_id').orWhere('site_id', siteId)).distinct().pluck('day'));
+}
+
+/**
+ * Which of the week's days are confirmed at the site (payroll needs all six, and an opened Sunday before them).
+ * A closed day (Christmas…) needs no confirming: payroll doesn't wait for it, so the week can be prepared before it.
+ */
 export async function confirmedDays(siteId, weekStart, trx = db) {
   const days = await payDays(siteId, weekStart, trx);
   const done = new Set(await trx('attendance_confirmations').where({ site_id: siteId }).whereIn('day', days).pluck('day'));
-  return days.map((day) => ({ day, confirmed: done.has(day) }));
+  const closed = await closedDays(siteId, days, trx);
+  return days.map((day) => ({ day, confirmed: done.has(day), closed: closed.has(day) }));
 }
 
 // ---------- working out the slips ----------
@@ -114,11 +123,11 @@ export async function companyDays(weekStart, trx = db) {
 /** Refuses unless every day is confirmed: at every site worked (company), or at the site and wherever its staff worked. */
 async function requireConfirmed(trx, siteId, weekStart) {
   if (siteId === null) {
-    const open = (await companyDays(weekStart, trx)).flatMap((s) => s.days.filter((d) => !d.confirmed).map((d) => `${s.name} ${d.day}`));
+    const open = (await companyDays(weekStart, trx)).flatMap((s) => s.days.filter((d) => !d.confirmed && !d.closed).map((d) => `${s.name} ${d.day}`));
     if (open.length) throw httpError(409, `Confirm every day of the week in Attendance first. Not confirmed yet: ${open.slice(0, 8).join(', ')}${open.length > 8 ? ` and ${open.length - 8} more` : ''}.`);
     return;
   }
-  const missing = (await confirmedDays(siteId, weekStart, trx)).filter((d) => !d.confirmed);
+  const missing = (await confirmedDays(siteId, weekStart, trx)).filter((d) => !d.confirmed && !d.closed);
   if (missing.length) throw httpError(409, `Confirm every day of the week in Attendance first. Not confirmed yet: ${missing.map((d) => d.day).join(', ')}.`);
   const others = await waitingOnOtherSites(siteId, weekStart, trx);
   if (others.length) throw httpError(409, `Some of your staff worked at another site. Waiting for it to confirm: ${others.map((o) => `${o.site_name} ${o.day}`).join(', ')}.`);
@@ -132,15 +141,18 @@ async function workedOut(trx, siteId, weekStart, exceptPayrollId = null) {
   const days = [sundayBefore(weekStart), ...weekDays(weekStart).days]; // a Sunday is only saved once opened
   const rows = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id').join('sites as s', 's.id', 'a.site_id')
     .where((w) => (siteId === null ? w : w.where('e.site_id', siteId))).whereIn('a.day', days) // the company payroll: everyone
-    .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'a.overtime_hours', 'e.hourly_rate', 's.name as site_name');
+    .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'a.overtime_hours', 'a.site_id', 'e.hourly_rate', 's.name as site_name');
   const rules = await payRules();
+  // Closed days aren't paid (the client's choice, 2026-12-22), even if something was saved on one.
+  const closed = await trx('closed_days').whereIn('day', days).select('day', 'site_id');
+  const isClosed = (r) => closed.some((c) => c.day === r.day && (c.site_id === null || c.site_id === r.site_id));
   const elsewhere = trx('payslips as sl').join('payrolls as pr', 'pr.id', 'sl.payroll_id').where('pr.week_start', weekStart);
   if (exceptPayrollId) elsewhere.whereNot('pr.id', exceptPayrollId);
   const onAnother = new Set(await elsewhere.pluck('sl.employee_id'));
   const weekday = fullHours(weekStart, rules); // a Monday: 10 hours
   const people = new Map();
   for (const r of rows) {
-    if (onAnother.has(r.employee_id)) continue;
+    if (onAnother.has(r.employee_id) || isClosed(r)) continue;
     const p = people.get(r.employee_id) ?? { employee_id: r.employee_id, hourly_rate: r.hourly_rate === null ? null : Number(r.hourly_rate), detail: {}, days: 0, hours: 0, pay_hours: 0, late: 0, overtime: 0 };
     // A day saved before pay by the hour has no paid hours: a full (or half) day of them.
     const hours = !WORKED.has(r.status) ? 0 : r.paid_hours !== null ? Number(r.paid_hours) : (ATTENDANCE[r.status]?.days ?? 0) * fullHours(r.day, rules);
@@ -233,6 +245,7 @@ export async function recalculate(payrollId, actor) {
       }
     }
     await settlePayroll(trx, payrollId);
+    await trx('payrolls').where({ id: payrollId }).update({ recalc_needed: null }); // the reopened day is in it now
     await audit(trx, actor, { entity: 'payroll', id: payrollId, action: 'recalculated', summary: 'Worked out again from attendance' });
   });
 }
@@ -269,7 +282,8 @@ export async function removeAdjustment(adjustmentId, actor) {
 /** The supervisor confirms the days are right (they see days, not money). */
 export async function markChecked(payrollId, actor) {
   await db.transaction(async (trx) => {
-    await load(trx, payrollId, ['draft']);
+    const p = await load(trx, payrollId, ['draft']);
+    if (p.recalc_needed) throw httpError(409, `Work it out again first: ${p.recalc_needed}.`);
     await trx('payrolls').where({ id: payrollId }).update({ status: 'checked', checked_at: trx.fn.now(), checked_by: actor.user.id });
     await audit(trx, actor, { entity: 'payroll', id: payrollId, action: 'payroll_checked', summary: 'Days checked' });
   });
@@ -288,6 +302,7 @@ export async function backToDraft(payrollId, actor) {
 export async function approve(payrollId, actor) {
   await db.transaction(async (trx) => {
     const p = await load(trx, payrollId, ['checked']);
+    if (p.recalc_needed) throw httpError(409, `Work it out again first: ${p.recalc_needed}.`);
     const slips = await trx('payslips as s').join('employees as e', 'e.id', 's.employee_id').where('s.payroll_id', payrollId).select('e.name', 's.daily_rate', 's.hourly_rate', 's.net');
     const noRate = slips.filter((s) => s.hourly_rate === null && s.daily_rate === null);
     if (noRate.length) throw httpError(422, `Add an hourly rate first (Employees): ${noRate.map((s) => s.name).join(', ')}. Then put the payroll back to draft and work it out again.`);

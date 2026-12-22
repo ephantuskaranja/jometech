@@ -229,6 +229,8 @@ export async function dayGrid(siteId, day) {
   const sunday = isSunday(day) ? { open: null } : null;
   if (sunday) sunday.open = (await opening(siteId, day)) ?? null;
   const closedSunday = Boolean(sunday && !sunday.open);
+  // The company closed that day (Settings → Closed days): nothing is marked or paid; payroll doesn't wait for it.
+  const closed = (await db('closed_days').where({ day }).where((w) => w.whereNull('site_id').orWhere('site_id', siteId)).first('reason')) ?? null;
   const rows = people.map((e) => {
     const summary = summarize(punches.filter((p) => p.employee_id === e.id), rules);
     const record = saved.find((s) => s.employee_id === e.id) ?? null;
@@ -243,7 +245,7 @@ export async function dayGrid(siteId, day) {
     // Once saved it stays where it was saved; before that, the first punch decides, else their home site.
     const owner = record?.site_id ?? (noClock ? e.site_id : first.get(`${e.id}|${day}`)) ?? e.site_id;
     // Nobody owes a Sunday; someone who doesn't clock in is Present every working day unless the supervisor says not.
-    const suggestion = closedSunday ? null : sunday ? (noClock ? 'off' : summary ? summary.status : 'off') : noClock ? 'present' : summary ? summary.status : covered ? 'absent' : null;
+    const suggestion = closedSunday || closed ? null : sunday ? (noClock ? 'off' : summary ? summary.status : 'off') : noClock ? 'present' : summary ? summary.status : covered ? 'absent' : null;
     if (closedSunday && summary) summary.flag = 'sunday_closed';
     return {
       ...e, summary, record, suggestion, status: record?.status ?? suggestion ?? '', note: record?.note ?? '',
@@ -254,7 +256,9 @@ export async function dayGrid(siteId, day) {
     };
   });
   const fullDay = payForDayFull(day, payRule);
-  return { rows, confirmation: confirmation ?? null, covered, fullHours: fullDay, shortDay: !sunday && fullDay < fullHoursOn('2026-12-14', payRule), sunday };
+  // Payroll prepared from this day (not approved yet): reopening it needs a reason.
+  const prepared = confirmation ? await payrollsOfDay(db, siteId, day, ['draft', 'checked']).pluck('p.number') : [];
+  return { rows, confirmation: confirmation ?? null, covered, closed, prepared, fullHours: fullDay, shortDay: !sunday && fullDay < fullHoursOn('2026-12-14', payRule), sunday };
 }
 
 async function lockedCheck(trx, siteId, day) {
@@ -278,6 +282,7 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
     await lockedCheck(trx, siteId, day);
     const grid = await dayGrid(siteId, day);
     if (grid.sunday && !grid.sunday.open) throw httpError(409, 'This Sunday isn’t open for work. Open it first, with the reason.');
+    if (grid.closed) throw httpError(409, `The company is closed this day (${grid.closed.reason}): nothing is marked or paid. If work did happen, an admin removes it from Settings → Closed days first.`);
     const allowed = new Map(grid.rows.map((r) => [r.id, r]));
     let saved = 0;
     for (const r of rows) {
@@ -315,20 +320,39 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
   });
 }
 
-export async function reopenDay(siteId, day, actor) {
+/**
+ * Payrolls worked out from this site's day: the company payroll of that week (a Sunday: the following week's),
+ * this site's own, and any other site's that pays someone who worked here that day.
+ */
+export function payrollsOfDay(trx, siteId, day, statuses) {
+  return trx('payrolls as p')
+    .where((w) => (isSunday(day) ? w.where('p.week_start', nextDay(day)) : w.where('p.week_start', '<=', day).where('p.pay_day', '>=', day)))
+    .whereIn('p.status', statuses)
+    .where((w) => w.whereNull('p.site_id').orWhere('p.site_id', siteId).orWhereExists(trx('payslips as s').join('attendance_days as a', 'a.employee_id', 's.employee_id')
+      .whereRaw('s.payroll_id = p.id').where({ 'a.site_id': siteId, 'a.day': day })));
+}
+
+/**
+ * Reopens a confirmed day. Approved payroll can't change, so neither can the days it was worked out from.
+ * A day on a payroll still being prepared (draft or checked) is locked too: reopening it needs a reason, and that
+ * payroll goes back to draft and can't be checked or approved until it is worked out again.
+ */
+export async function reopenDay(siteId, day, actor, { reason = '' } = {}) {
   await db.transaction(async (trx) => {
-    // Approved payroll can't change, so neither can the days it was worked out from.
-    // That is this site's own payroll, and any other site's that pays someone who worked here that day.
-    // A Sunday is paid with the following week's payroll.
-    const paidFrom = await trx('payrolls as p')
-      .where((w) => (isSunday(day) ? w.where('p.week_start', nextDay(day)) : w.where('p.week_start', '<=', day).where('p.pay_day', '>=', day)))
-      .whereIn('p.status', ['approved', 'paid', 'closed'])
-      .where((w) => w.where('p.site_id', siteId).orWhereExists(trx('payslips as s').join('attendance_days as a', 'a.employee_id', 's.employee_id')
-        .whereRaw('s.payroll_id = p.id').where({ 'a.site_id': siteId, 'a.day': day })))
-      .first('p.number');
+    const paidFrom = await payrollsOfDay(trx, siteId, day, ['approved', 'paid', 'closed']).first('p.number');
     if (paidFrom) throw httpError(409, `This day is on approved payroll ${paidFrom.number}, so it can’t be reopened. Correct it with an adjustment on next week’s payroll.`);
+    const prepared = await payrollsOfDay(trx, siteId, day, ['draft', 'checked']).select('p.id', 'p.number');
+    const why = String(reason ?? '').trim().replace(/\s+/g, ' ').slice(0, 150);
+    if (prepared.length && why.length < 3) throw httpError(422, `This day is on payroll ${prepared.map((p) => p.number).join(', ')}, which has been prepared. Give the reason for reopening it.`);
     const n = await trx('attendance_confirmations').where({ site_id: siteId, day }).delete();
-    if (n) await audit(trx, actor, { entity: 'attendance', id: siteId, action: 'attendance_reopened', summary: `${day} reopened` });
+    if (!n) return;
+    const site = await trx('sites').where({ id: siteId }).first('name');
+    for (const p of prepared) {
+      const note = `${site?.name ?? 'A site'} ${day} reopened by ${actor.user.name}: ${why}`.slice(0, 255);
+      await trx('payrolls').where({ id: p.id }).update({ status: 'draft', checked_at: null, checked_by: null, recalc_needed: note });
+      await audit(trx, actor, { entity: 'payroll', id: p.id, action: 'payroll_reopened', summary: note });
+    }
+    await audit(trx, actor, { entity: 'attendance', id: siteId, action: 'attendance_reopened', summary: `${day} reopened${why ? `: ${why}` : ''}` });
   });
 }
 

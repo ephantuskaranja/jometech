@@ -4,11 +4,12 @@
 %>
 <%
   const closedSunday = Boolean(grid.sunday && !grid.sunday.open);
-  const locked = Boolean(grid.confirmation) || closedSunday; // a Sunday not opened for work is only looked at
+  const closedDay = Boolean(grid.closed) && !grid.confirmation; // Settings → Closed days: only looked at
+  const locked = Boolean(grid.confirmation) || closedSunday || closedDay; // a Sunday not opened for work is only looked at
   const dayLabel = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const here = grid.rows.filter((r) => !r.elsewhere);
   const counts = Object.fromEntries(Object.keys(statuses).map((k) => [k, here.filter((r) => r.status === k).length]));
-  const unmarked = closedSunday ? 0 : here.filter((r) => !r.status).length; // nobody marks a Sunday not opened for work
+  const unmarked = closedSunday || closedDay ? 0 : here.filter((r) => !r.status).length; // nobody marks a Sunday not opened for work
   const copy = last ? Object.fromEntries(last.rows.map((r) => [r.employee_id, r.status])) : {};
   const href = (extra) => `/attendance?${new URLSearchParams({ site: site.id, day, ...extra })}`;
 %>
@@ -69,14 +70,32 @@
     <% } %>
   </div>
 <% } %>
-<% if (closedSunday) { %>
+<% if (closedDay) { %>
+  <div class="jt-info-box mb-4"><i class="bi bi-calendar-x"></i><span>The company is closed this day: <strong><%= grid.closed.reason %></strong>. Nothing is marked or paid, and payroll doesn’t wait for it. If work did happen, an admin removes it from Settings → Closed days first.</span></div>
+<% } %>
+<% if (closedSunday || closedDay) { %>
 <% } else if (locked) { %>
   <div class="jt-info-box mb-4"><i class="bi bi-lock"></i><span>Confirmed by <%= grid.confirmation.confirmed_by_name ?? 'a removed user' %>, <%= fmt.dateTime(grid.confirmation.confirmed_at) %>. Ready for payroll.</span>
     <% if (canReopen) { %>
-      <form method="post" action="/attendance/reopen" class="ms-auto">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
-        <button class="btn btn-link btn-sm p-0" type="submit">Reopen to change it</button>
-      </form>
+      <% if (grid.prepared.length) { %>
+        <%# Payroll was prepared from this day: locked; reopening needs a reason and sends that payroll back to be worked out again. %>
+        <form method="post" action="/attendance/reopen" class="ms-auto d-flex flex-wrap gap-2 align-items-center" x-data="{ open: false }">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+          <span class="small text-body-secondary">On payroll <%= grid.prepared.join(', ') %>.</span>
+          <button class="btn btn-link btn-sm p-0" type="button" x-show="!open" @click="open = true; $nextTick(() => $refs.why.focus())">Reopen to change it</button>
+          <template x-if="open">
+            <span class="d-flex gap-2 align-items-center">
+              <input class="form-control form-control-sm" style="min-width: 14rem" name="reason" x-ref="why" required minlength="3" maxlength="150" placeholder="Reason, e.g. Peter’s hours were wrong" aria-label="Reason for reopening">
+              <button class="btn btn-outline-primary btn-sm text-nowrap" type="submit">Reopen</button>
+            </span>
+          </template>
+        </form>
+      <% } else { %>
+        <form method="post" action="/attendance/reopen" class="ms-auto">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="site" value="<%= site.id %>"><input type="hidden" name="day" value="<%= day %>">
+          <button class="btn btn-link btn-sm p-0" type="submit">Reopen to change it</button>
+        </form>
+      <% } %>
     <% } %>
   </div>
 <% } else if (!grid.covered) { %>

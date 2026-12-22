@@ -33,8 +33,14 @@
 <section class="card mb-4">
   <div class="card-header"><h2 class="h6 mb-0">Next step</h2></div>
   <div class="card-body d-grid gap-3">
-    <% if (p.status === 'draft') { %>
-      <p class="small mb-0"><%= canSeePay ? 'Add any advances or allowances below. ' : '' %>The supervisor checks each person’s days<%= canCheck ? ': if they are right, confirm below. If a day is wrong, a manager reopens it in Attendance.' : '.' %></p>
+    <% if (p.status === 'draft' && p.recalc_needed) { %>
+      <%# A day it was worked out from was reopened: locked from checking and approval until worked out again. %>
+      <div class="jt-warn-box"><i class="bi bi-exclamation-triangle"></i><span><%= p.recalc_needed %>. Once that day is confirmed again, tap <strong>Work it out again</strong>: until then this payroll can’t be checked or approved.</span></div>
+      <% if (canManage) { %>
+        <form method="post" action="/payroll/<%= p.id %>/recalculate"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat"></i>Work it out again</button></form>
+      <% } %>
+    <% } else if (p.status === 'draft') { %>
+      <p class="small mb-0"><%= canSeePay ? 'Add any advances or allowances below. ' : '' %>The supervisor checks each person’s days<%= canCheck ? ': if they are right, confirm below. If a day is wrong, a manager reopens it in Attendance, with the reason.' : '.' %></p>
       <div class="d-flex flex-wrap gap-2">
         <% if (canCheck) { %>
           <form method="post" action="/payroll/<%= p.id %>/check"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary" type="submit"><i class="bi bi-check2-square"></i>The days are right</button></form>

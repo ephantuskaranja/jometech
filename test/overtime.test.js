@@ -162,3 +162,66 @@ test('someone who doesn’t clock in (office staff) is Present, a full day, with
   assert.equal(r2.status, 302);
   assert.equal(Boolean((await db('employees').where({ id: dana.id }).first()).no_clock), false);
 });
+
+test('days on a prepared payroll are locked: reopening needs a reason, then it must be worked out again before checking', async () => {
+  const payroll = await db('payrolls').where({ week_start: MONDAY }).whereNull('site_id').first();
+  assert.equal(payroll.status, 'draft');
+  const page = (await manager.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text;
+  assert.match(page, new RegExp(`On payroll ${payroll.number}`));
+  assert.match(page, /name="reason"/);
+  const confirmed = () => db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first();
+
+  await post(manager, '/attendance/reopen', { site: site.id, day: MONDAY, reason: '' });
+  assert.ok(await confirmed(), 'no reason: still locked');
+  await post(supervisor, '/attendance/reopen', { site: site.id, day: MONDAY, reason: 'Cate left early' });
+  assert.ok(await confirmed(), 'not for supervisors');
+  await post(manager, '/attendance/reopen', { site: site.id, day: MONDAY, reason: 'Cate left early' });
+  assert.equal(await confirmed(), undefined, 'reopened with the reason');
+  let p = await db('payrolls').where({ id: payroll.id }).first();
+  assert.match(p.recalc_needed, /Test Overtime Site 2026-02-02 reopened by .*: Cate left early/);
+  assert.match((await manager.get(`/payroll/${payroll.id}`)).text, /can’t be checked or approved/);
+
+  await post(supervisor, `/payroll/${payroll.id}/check`);
+  assert.equal((await db('payrolls').where({ id: payroll.id }).first()).status, 'draft', 'not checked until worked out again');
+  await post(manager, `/payroll/${payroll.id}/recalculate`);
+  assert.ok((await db('payrolls').where({ id: payroll.id }).first()).recalc_needed, 'the day isn’t confirmed again yet');
+
+  const dana = (await db('employees').where({ name: 'Test Office Dana' }).first('id')).id; // added by the test before
+  const rows = { site: site.id, row_employee: [amina, brian, cate, dana], row_status: ['present', 'present', 'present', 'absent'], row_note: ['', '', '', ''], row_hours: ['', '', '8', ''] };
+  await post(supervisor, '/attendance', { ...rows, day: MONDAY, action: 'confirm', [`row_overtime_${amina}`]: '1' });
+  await post(manager, `/payroll/${payroll.id}/recalculate`);
+  p = await db('payrolls').where({ id: payroll.id }).first();
+  assert.equal(p.recalc_needed, null);
+  assert.equal(Number((await db('payslips').where({ payroll_id: payroll.id, employee_id: cate }).first()).hours), 8, 'the change is in');
+  await post(supervisor, `/payroll/${payroll.id}/check`);
+  assert.equal((await db('payrolls').where({ id: payroll.id }).first()).status, 'checked');
+});
+
+test('a closed day (Settings → Closed days) is not marked or paid, and payroll doesn’t wait for it', async () => {
+  const week = ['2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19'];
+  const [fri, sat] = ['2026-02-20', '2026-02-21'];
+  await db('closed_days').insert([{ day: fri, reason: 'Test closed Christmas', created_by: managerId }, { day: sat, site_id: site.id, reason: 'Test closed Boxing Day', created_by: managerId }]);
+  try {
+    await db('attendance_days').insert({ employee_id: amina, day: fri, site_id: site.id, status: 'present', paid_hours: 10, late_penalty: 0, updated_by: supervisorId }); // saved before the day was closed
+    const page = (await supervisor.get(`/attendance?site=${site.id}&day=${fri}`).expect(200)).text;
+    assert.match(page, /The company is closed this day: <strong>Test closed Christmas<\/strong>/);
+    assert.doesNotMatch(page, /Save and confirm the day/);
+    const rows = { site: site.id, row_employee: [brian], row_status: ['present'], row_note: [''], row_hours: [''] };
+    await post(supervisor, '/attendance', { ...rows, day: sat, action: 'save' });
+    assert.equal(await db('attendance_days').where({ employee_id: brian, day: sat }).first(), undefined, 'nothing saved on a closed day');
+
+    const dana = (await db('employees').where({ name: 'Test Office Dana' }).first('id')).id;
+    for (const d of week) await post(supervisor, '/attendance', { site: site.id, row_employee: [amina, brian, cate, dana], row_status: ['present', 'absent', 'absent', 'absent'], row_note: ['', '', '', ''], row_hours: ['10', '', '', ''], day: d, action: 'confirm' });
+    const index = (await manager.get(`/payroll?week=${week[0]}`).expect(200)).text;
+    assert.match(index, /Fri 20: closed/);
+    assert.doesNotMatch(index, /must be confirmed first/);
+    await post(manager, '/payroll', { week: week[0] });
+    const payroll = await db('payrolls').where({ week_start: week[0] }).whereNull('site_id').first();
+    assert.ok(payroll, 'prepared without the closed days');
+    const slip = await db('payslips').where({ payroll_id: payroll.id, employee_id: amina }).first();
+    assert.equal(Number(slip.hours), 40, 'Monday to Thursday; the closed Friday isn’t paid');
+    assert.equal(JSON.parse(slip.days_detail)[fri], undefined);
+  } finally {
+    await db('closed_days').where('reason', 'like', 'Test closed%').delete();
+  }
+});

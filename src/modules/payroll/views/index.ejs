@@ -4,7 +4,7 @@
 %>
 <%
   const label = (d, o) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
-  const missing = sitesDays.flatMap((s) => s.days.filter((d) => !d.confirmed));
+  const missing = sitesDays.flatMap((s) => s.days.filter((d) => !d.confirmed && !d.closed));
   const href = (w) => `/payroll?${new URLSearchParams({ week: w })}`;
 %>
 <%- include('partials/page-header', {
@@ -34,7 +34,7 @@
             <span class="fw-semibold me-1" style="min-width: 7rem"><%= s.name %></span>
             <% s.days.forEach((d) => { %>
               <a class="text-decoration-none" href="/attendance?<%= new URLSearchParams({ site: s.id, day: d.day }) %>">
-                <%- include('partials/pill', { text: `${label(d.day, { weekday: 'short', day: 'numeric' })}: ${d.confirmed ? 'confirmed' : 'not confirmed'}`, tone: d.confirmed ? 'ok' : 'warn' }) %>
+                <%- include('partials/pill', { text: `${label(d.day, { weekday: 'short', day: 'numeric' })}: ${d.closed ? 'closed' : d.confirmed ? 'confirmed' : 'not confirmed'}`, tone: d.closed ? 'neutral' : d.confirmed ? 'ok' : 'warn' }) %>
               </a>
             <% }) %>
           </div>

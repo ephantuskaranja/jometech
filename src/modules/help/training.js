@@ -236,7 +236,8 @@ export const SHEETS = {
       { title: 'Payroll, each week', where: 'Staff → Payroll', steps: [
         'Once every site’s days are confirmed, prepare the week: one payroll for all sites. Paid hours × hourly rate (a full Saturday or Sunday pays a full day; part of one, its share), less late penalties, plus approved overtime (**Pay rules**).',
         'Add advances and allowances.',
-        'The supervisor checks the days. Then approve, pay and close.'] },
+        'The supervisor checks the days. Then approve, pay and close.',
+        'A day on a prepared payroll reopens only with a reason; once it is confirmed again, tap **Work it out again**. Christmas and other closed days (Settings → Closed days) aren’t paid, and payroll doesn’t wait for them.'] },
       { title: 'Costs and reports', where: 'Reports', steps: [
         'Enter fuel, rent, power and repairs as they are paid: **Running costs**, then **Add a cost**.',
         'Open **Summary** for the period, and **Job costing** for profit per job.',
