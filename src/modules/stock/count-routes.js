@@ -45,9 +45,10 @@ const back = (req, res, id, type, text, hash = '') => {
 };
 
 router.get('/inventory/counts', see, async (req, res) => {
+  const q = String(req.query.q ?? '').trim().slice(0, 80);
   res.render('stock/views/counts', {
-    title: 'Stock counts', statuses: counts.STATUSES,
-    list: await counts.listCounts(req.user.sites.map((s) => s.id)),
+    title: 'Stock counts', statuses: counts.STATUSES, q,
+    list: await counts.listCounts(req.user.sites.map((s) => s.id), q),
     categories: await listCategories(),
     canCount: req.user.can('inventory.manage') && Boolean(req.site),
   });

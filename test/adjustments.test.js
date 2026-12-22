@@ -127,6 +127,9 @@ test('quantities are checked again on approval; rejecting needs a reason and cha
   let res = await post(manager, `/inventory/adjustments/${second.id}/approve`);
   assert.equal(res.status, 302);
   assert.match((await manager.get(`/inventory/adjustments/${second.id}`)).text, /only 2 left at this site/);
+  const found = (await manager.get(`/inventory/adjustments?q=${second.number}`)).text;
+  assert.match(found, /1 found/, 'found by its number');
+  assert.match(found, new RegExp(`>${second.number}</a>`));
   assert.equal((await db('stock_adjustments').where({ id: second.id }).first()).status, 'pending');
 
   res = await post(manager, `/inventory/adjustments/${second.id}/reject`, { note: '' });

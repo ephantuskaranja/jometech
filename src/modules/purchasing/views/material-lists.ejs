@@ -12,6 +12,8 @@
     <%- include('partials/empty', { icon: 'list-check', heading: 'No templates yet', text: canKeep ? 'Make one for each kind of build you do often: its plates, channels, bolts and paint.' : 'Stores or a manager can make them.',
           action: canKeep ? { label: 'New template', href: '/material-lists/new' } : null }) %>
   <% } else { %>
+    <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Template or item', label: 'Find a template' }) %></div>
+    <%- include('partials/list-filter-none') %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">
         <thead><tr><th>List</th><th class="text-end">Lines</th><th class="d-none d-md-table-cell">Changed</th><th><span class="visually-hidden">Actions</span></th></tr></thead>

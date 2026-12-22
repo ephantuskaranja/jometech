@@ -12,13 +12,24 @@
 
 <section class="card">
   <%- include('jobs/views/tabs', { tab: 'qc', counts, qcWaiting: waiting.length }) %>
-  <div class="jt-toolbar">
+  <form class="jt-toolbar" method="get" action="/qc"<% if (tab === 'waiting') { %> x-data @submit.prevent<% } %>>
+    <% if (tab === 'waiting') { %>
+      <%- include('partials/list-filter', { placeholder: 'Job, customer or vehicle', label: 'Find a job to check' }) %>
+    <% } else { %>
+      <input type="hidden" name="show" value="done">
+      <div class="jt-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input class="form-control" type="search" name="q" value="<%= q %>" placeholder="Check, job, customer, vehicle or who" aria-label="Search finished checks">
+      </div>
+    <% } %>
     <nav class="jt-seg" aria-label="Show">
       <a href="/qc" class="<%= tab === 'waiting' ? 'active' : '' %>"<%- tab === 'waiting' ? ' aria-current="true"' : '' %>>To check (<%= waiting.length %>)</a>
       <a href="/qc?show=done" class="<%= tab === 'done' ? 'active' : '' %>"<%- tab === 'done' ? ' aria-current="true"' : '' %>>Done</a>
     </nav>
+    <% if (q) { %><a class="btn btn-link" href="/qc?show=done">Clear search</a><% } %>
     <span class="jt-count">At <%= site.name %></span>
-  </div>
+  </form>
+  <%- include('partials/list-filter-none') %>
 
   <% if (tab === 'waiting') { %>
     <% if (!waiting.length) { %>
@@ -43,7 +54,7 @@
       </ul>
     <% } %>
   <% } else if (!done.length) { %>
-    <%- include('partials/empty', { icon: 'clipboard-check', heading: 'No finished quality checks yet', text: 'Passed and failed checks are listed here.' }) %>
+    <%- include('partials/empty', q ? { icon: 'search', heading: `Nothing matches “${q}”`, text: 'Try the QC or job number, the customer or the reg no.' } : { icon: 'clipboard-check', heading: 'No finished quality checks yet', text: 'Passed and failed checks are listed here.' }) %>
   <% } else { %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">

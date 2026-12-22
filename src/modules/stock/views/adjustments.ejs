@@ -9,17 +9,22 @@
 <%- include('partials/stock-tabs', { tab: 'adjustments' }) %>
 
 <section class="card">
-  <div class="jt-toolbar">
+  <form class="jt-toolbar" method="get" action="/inventory/adjustments">
+    <div class="jt-search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input class="form-control" type="search" name="q" value="<%= q %>" placeholder="Adjustment, note, site, who or item" aria-label="Search adjustments">
+    </div>
     <nav class="jt-seg" aria-label="Show">
       <% [['pending', `Waiting for approval (${pending})`], ['done', 'Decided'], ['all', 'All']].forEach(([key, label]) => { %>
         <a href="?show=<%= key %>" class="<%= show === key ? 'active' : '' %>"<%- show === key ? ' aria-current="true"' : '' %>><%= label %></a>
       <% }) %>
     </nav>
-    <span class="jt-count"><%= list.length %> shown</span>
-  </div>
+    <% if (q) { %><a class="btn btn-link" href="/inventory/adjustments?show=all">Clear search</a><% } %>
+    <span class="jt-count"><%= list.length %> <%= q ? 'found' : 'shown' %></span>
+  </form>
 
   <% if (list.length === 0) { %>
-    <%- include('partials/empty', show === 'pending'
+    <%- include('partials/empty', q ? { icon: 'search', heading: `Nothing matches “${q}”`, text: 'Try the ADJ number, an item or who recorded it.' } : show === 'pending'
       ? { icon: 'check2-circle', heading: 'Nothing waiting', text: canApprove ? 'No adjustments are waiting for your approval.' : 'No adjustments are waiting for approval.' }
       : { icon: 'plus-slash-minus', heading: 'No adjustments yet', text: 'When stock is damaged, lost or found, record it with Adjust stock.' }) %>
   <% } else { %>

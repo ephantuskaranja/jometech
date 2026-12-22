@@ -1,7 +1,8 @@
 // Pages for long tables (reworks 2026-11-29): every list table (.jt-table) shows 5 rows at a time, with
 // Previous / Next, the page numbers and a "Rows per page" choice (5, 10, 25, 50, All) remembered on this device.
 // Left alone: tables people type into (inputs), tables with more than one body, and those marked
-// data-paginate="off". Printing shows every row (d-print-table-row).
+// data-paginate="off". Printing shows every row (d-print-table-row). A list search (list-filter.js) hides the rows
+// that don't match (hidden): pages are then made of the matching rows only.
 (() => {
   const KEY = 'jt.pageSize';
   const SIZES = [5, 10, 25, 50, 0]; // 0 = all
@@ -46,18 +47,20 @@
 
     function render() {
       const size = saved();
-      const pages = size ? Math.max(1, Math.ceil(rows.length / size)) : 1;
+      const live = rows.filter((r) => !r.hidden); // what a search left
+      bar.hidden = !live.length;
+      const pages = size ? Math.max(1, Math.ceil(live.length / size)) : 1;
       state.page = Math.min(state.page, pages);
       const from = size ? (state.page - 1) * size : 0;
-      const to = size ? Math.min(from + size, rows.length) : rows.length;
-      rows.forEach((r, i) => {
+      const to = size ? Math.min(from + size, live.length) : live.length;
+      live.forEach((r, i) => {
         const show = i >= from && i < to;
         r.classList.toggle('d-none', !show);
         r.classList.toggle('d-print-table-row', !show);
       });
 
       bar.replaceChildren();
-      bar.append(el('span', { class: 'jt-pager-count' }, `${from + 1}–${to} of ${rows.length}`));
+      bar.append(el('span', { class: 'jt-pager-count' }, `${from + 1}–${to} of ${live.length}`));
 
       const label = el('label', { class: 'jt-pager-size' }, 'Rows per page ');
       const select = el('select', { class: 'form-select form-select-sm', 'aria-label': 'Rows per page' });
@@ -90,6 +93,7 @@
       }
     }
     pagers.push(render);
+    table.addEventListener('jt:filtered', () => { state.page = 1; render(); });
     render();
   }
 

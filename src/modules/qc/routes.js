@@ -33,10 +33,11 @@ const vehicleOf = (x) => x.reg_no ?? x.temp_tag ?? x.vehicle_description ?? null
 
 router.get('/qc', inspect, async (req, res) => {
   needSite(req);
-  const tab = req.query.show === 'done' ? 'done' : 'waiting';
-  const [waiting, done] = await Promise.all([qc.waiting(req.site.id), tab === 'done' ? qc.recent(req.site.id) : []]);
+  const q = String(req.query.q ?? '').trim().slice(0, 80); // searches the finished checks
+  const tab = req.query.show === 'done' || q ? 'done' : 'waiting';
+  const [waiting, done] = await Promise.all([qc.waiting(req.site.id), tab === 'done' ? qc.recent(req.site.id, 100, q) : []]);
   // The Quality checks tab of the Jobs page: the other tabs' counts for its tab strip.
-  res.render('qc/views/index', { title: 'Quality checks', tab, waiting, done, statuses: qc.STATUSES, vehicleOf, counts: await countByTab(req.site.id) });
+  res.render('qc/views/index', { title: 'Quality checks', tab, q, waiting, done, statuses: qc.STATUSES, vehicleOf, counts: await countByTab(req.site.id) });
 });
 
 // Start (or carry on with) the job's inspection.

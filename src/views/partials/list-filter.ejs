@@ -1,0 +1,6 @@
+<%# A search box that narrows the rows already on the page as you type (public/js/list-filter.js).
+    Put it in the card's .jt-toolbar; { placeholder, label }. Pair it with partials/list-filter-none under the list. %>
+<div class="jt-search" role="search">
+  <i class="bi bi-search" aria-hidden="true"></i>
+  <input class="form-control" type="search" data-list-filter autocomplete="off" placeholder="<%= placeholder %>" aria-label="<%= label %>">
+</div>

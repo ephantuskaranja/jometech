@@ -94,11 +94,12 @@ function needSite(req) {
 }
 
 router.get('/inventory/adjustments', see, async (req, res) => {
-  const show = ['pending', 'done', 'all'].includes(req.query.show) ? req.query.show : 'pending';
+  const q = String(req.query.q ?? '').trim().slice(0, 80); // a search looks through all of them
+  const show = q ? 'all' : ['pending', 'done', 'all'].includes(req.query.show) ? req.query.show : 'pending';
   const siteIds = req.user.sites.map((s) => s.id);
   res.render('stock/views/adjustments', {
-    title: 'Stock adjustments', show, reasons: adjustments.REASONS, statuses: adjustments.STATUSES,
-    list: await adjustments.listAdjustments({ siteIds, show }),
+    title: 'Stock adjustments', show, q, reasons: adjustments.REASONS, statuses: adjustments.STATUSES,
+    list: await adjustments.listAdjustments({ siteIds, show, q }),
     pending: await adjustments.pendingCount(siteIds),
     canRecord: req.user.can('inventory.manage'),
     canApprove: req.user.can('inventory.approve'),

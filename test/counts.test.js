@@ -63,6 +63,7 @@ test('a count lists each item, each plate size on the racks, and switched-off it
 
   await start();
   assert.match((await store.get('/inventory/counts')).text, new RegExp(`${count.number} is still being counted here`));
+  assert.match((await store.get(`/inventory/counts?q=${count.number}`)).text, /1 found/, 'found by its number');
 });
 
 test('the sheet is blind: no system figures until the review', async () => {

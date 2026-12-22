@@ -20,6 +20,8 @@
   <% if (list.length === 0) { %>
     <%- include('partials/empty', { icon: 'tags', heading: 'No categories yet', text: 'Add the first one above, e.g. Plates.' }) %>
   <% } else { %>
+    <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Category name', label: 'Find a category' }) %></div>
+    <%- include('partials/list-filter-none') %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">
         <thead><tr><th>Category</th><th class="text-end">Items</th><th class="text-end"><span class="visually-hidden">Order</span></th></tr></thead>

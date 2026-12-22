@@ -56,6 +56,8 @@
   <% if (!jobs.length) { %>
     <div class="card-body text-body-secondary small"><%= tab === 'open' ? 'No jobs in progress.' : `No jobs completed in ${label}.` %></div>
   <% } else { %>
+    <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Job, customer or vehicle', label: 'Find a job' }) %></div>
+    <%- include('partials/list-filter-none') %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">
         <thead><tr>

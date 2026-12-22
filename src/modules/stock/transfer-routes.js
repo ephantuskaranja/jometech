@@ -70,10 +70,11 @@ async function loadTransfer(req) {
 
 router.get('/inventory/transfers', see, async (req, res) => {
   const siteIds = req.user.sites.map((s) => s.id);
-  const show = ['incoming', 'outgoing', 'all'].includes(req.query.show) ? req.query.show : 'incoming';
+  const q = String(req.query.q ?? '').trim().slice(0, 80); // a search looks through all of them
+  const show = q ? 'all' : ['incoming', 'outgoing', 'all'].includes(req.query.show) ? req.query.show : 'incoming';
   res.render('stock/views/transfers', {
-    title: 'Stock transfers', show, stages: transfers.STAGES, stage: transfers.stage,
-    list: await transfers.listTransfers({ siteIds, show }),
+    title: 'Stock transfers', show, q, stages: transfers.STAGES, stage: transfers.stage,
+    list: await transfers.listTransfers({ siteIds, show, q }),
     incoming: await transfers.incomingCount(siteIds),
     canSend: req.user.can('inventory.manage'),
   });

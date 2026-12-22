@@ -165,12 +165,17 @@ export async function getCount(id) {
   return count;
 }
 
-export function listCounts(siteIds) {
+/** q: number, site, category or who started it */
+export function listCounts(siteIds, term = '') {
+  const like = `%${term.trim()}%`;
   return db('stock_counts as c').join('sites as s', 's.id', 'c.site_id').leftJoin('item_categories as cat', 'cat.id', 'c.category_id')
     .leftJoin('users as u', 'u.id', 'c.created_by').leftJoin('stock_adjustments as a', 'a.id', 'c.adjustment_id')
     .whereIn('c.site_id', siteIds).orderBy('c.id', 'desc').limit(100)
     .select('c.id', 'c.number', 'c.status', 'c.created_at', 'c.posted_at', 's.name as site_name', 'cat.name as category_name', 'u.name as created_name',
       'a.id as adjustment_id', 'a.number as adjustment_number', 'a.status as adjustment_status',
       db('stock_count_lines as l').whereRaw('l.count_id = c.id').count('*').as('line_count'),
-      db('stock_count_lines as l').whereRaw('l.count_id = c.id').whereNotNull('l.counted').count('*').as('counted_count'));
+      db('stock_count_lines as l').whereRaw('l.count_id = c.id').whereNotNull('l.counted').count('*').as('counted_count'))
+    .modify((query) => {
+      if (term.trim()) query.where((w) => w.where('c.number', 'like', like).orWhere('s.name', 'like', like).orWhere('cat.name', 'like', like).orWhere('u.name', 'like', like));
+    });
 }

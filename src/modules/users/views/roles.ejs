@@ -7,6 +7,8 @@
 <%- include('partials/users-tabs', { tab: 'roles' }) %>
 
 <section class="card">
+  <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Role or what it can do', label: 'Find a role' }) %></div>
+  <%- include('partials/list-filter-none') %>
   <div class="table-responsive">
     <table class="table jt-table mb-0">
       <thead><tr><th>Role</th><th class="d-none d-md-table-cell">For</th><th class="text-end">Can do</th><th class="text-end">People</th></tr></thead>

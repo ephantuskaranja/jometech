@@ -7,6 +7,8 @@
 <%- include('partials/settings-tabs', { tab: 'job-types' }) %>
 
 <section class="card">
+  <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Job type', label: 'Find a job type' }) %></div>
+  <%- include('partials/list-filter-none') %>
   <div class="table-responsive">
     <table class="table jt-table mb-0">
       <thead><tr><th>Job type</th><th class="text-end">Steps</th></tr></thead>

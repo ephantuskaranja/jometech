@@ -277,8 +277,8 @@ export async function getTransfer(id) {
   return t;
 }
 
-/** show: 'incoming' (to my sites, in transit), 'outgoing' (from my sites, in transit), 'all' */
-export function listTransfers({ siteIds, show = 'incoming' }) {
+/** show: 'incoming' (to my sites, in transit), 'outgoing' (from my sites, in transit), 'all'; q: number, site, carrier, sender or item */
+export function listTransfers({ siteIds, show = 'incoming', q: term = '' }) {
   const q = db('stock_transfers as t').join('sites as f', 'f.id', 't.from_site_id').join('sites as d', 'd.id', 't.to_site_id').leftJoin('users as u', 'u.id', 't.sent_by')
     .orderBy('t.id', 'desc').limit(200)
     .select('t.id', 't.number', 't.status', 't.carried_by', 't.sent_at', 't.received_at', 't.gate_out_at', 't.gate_in_at', 't.from_site_id', 't.to_site_id', 'f.name as from_name', 'd.name as to_name', 'u.name as sent_name',
@@ -286,6 +286,10 @@ export function listTransfers({ siteIds, show = 'incoming' }) {
   if (show === 'incoming') q.whereIn('t.to_site_id', siteIds).where('t.status', 'in_transit');
   else if (show === 'outgoing') q.whereIn('t.from_site_id', siteIds).where('t.status', 'in_transit');
   else q.where((w) => w.whereIn('t.to_site_id', siteIds).orWhereIn('t.from_site_id', siteIds));
+  const like = `%${term.trim()}%`;
+  if (term.trim()) q.where((w) => w.where('t.number', 'like', like).orWhere('f.name', 'like', like).orWhere('d.name', 'like', like)
+    .orWhere('t.carried_by', 'like', like).orWhere('u.name', 'like', like)
+    .orWhereExists(db('stock_transfer_lines as l').join('items as i', 'i.id', 'l.item_id').whereRaw('l.transfer_id = t.id').where('i.name', 'like', like)));
   return q;
 }
 

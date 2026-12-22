@@ -125,6 +125,9 @@ test('only the receiving site receives; everything arriving lands in its stock',
   assert.equal(logged.gate_in_note, 'Test Driver, KAA 001A');
 
   assert.match((await bStore.get('/inventory/transfers')).text, new RegExp(t.number), 'on Site B’s “to receive” list');
+  const found = (await bStore.get(`/inventory/transfers?q=${t.number}`)).text;
+  assert.match(found, /1 found/, 'found by its number');
+  assert.match(found, new RegExp(`>${t.number}</a>`));
   const res = await post(bStore, `/inventory/transfers/${t.id}/receive`, all);
   assert.equal(res.status, 302);
   const done = await db('stock_transfers').where({ id: t.id }).first();

@@ -22,8 +22,16 @@
 <% } %>
 
 <section class="card">
+  <form class="jt-toolbar" method="get" action="/inventory/counts">
+    <div class="jt-search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input class="form-control" type="search" name="q" value="<%= q %>" placeholder="Count, site, category or who started it" aria-label="Search counts">
+    </div>
+    <% if (q) { %><a class="btn btn-link" href="/inventory/counts">Clear search</a><% } %>
+    <span class="jt-count"><%= list.length %> <%= q ? 'found' : 'shown' %></span>
+  </form>
   <% if (list.length === 0) { %>
-    <%- include('partials/empty', { icon: 'clipboard-check', heading: 'No counts yet', text: 'Start one above. You can print the sheet and count on paper.' }) %>
+    <%- include('partials/empty', q ? { icon: 'search', heading: `Nothing matches “${q}”`, text: 'Try the count number or a category.' } : { icon: 'clipboard-check', heading: 'No counts yet', text: 'Start one above. You can print the sheet and count on paper.' }) %>
   <% } else { %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">

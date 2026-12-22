@@ -45,6 +45,8 @@
       <%- include('partials/empty', { icon: 'arrow-left-right', heading: 'No movements yet',
             text: 'To send a vehicle to another site, open its check-in and choose “Send to another site”.' }) %>
     <% } else { %>
+      <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Reg no., check-in, owner or driver', label: 'Find a vehicle' }) %></div>
+      <%- include('partials/list-filter-none') %>
       <div class="table-responsive">
         <table class="table jt-table">
           <thead><tr><th>Vehicle</th><th>Movement</th><th>From → To</th><th class="d-none d-lg-table-cell">Driver</th><th>Sent</th><th>Received</th></tr></thead>
@@ -74,6 +76,8 @@
             action: canCheckIn ? { label: 'Check a vehicle in', href: '/check-in/new' } : null }) %>
     <% } %>
   <% } else { %>
+    <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Reg no., check-in, owner or driver', label: 'Find a vehicle' }) %></div>
+    <%- include('partials/list-filter-none') %>
     <div class="table-responsive">
       <table class="table jt-table">
         <thead><tr><th>Vehicle</th><th>Check-in</th><th>Owner</th><th class="d-none d-lg-table-cell">Brought in by</th><th>Arrived</th><% if (tab === 'out') { %><th>Left</th><% } %><th class="text-end">Days in</th><% if (rowSend) { %><th class="text-end d-none d-md-table-cell"><span class="visually-hidden">Actions</span></th><% } %></tr></thead>

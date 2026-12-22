@@ -33,6 +33,8 @@
   <% if (!recent.length) { %>
     <div class="card-body small text-body-secondary">None yet.</div>
   <% } else { %>
+    <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'File, what was imported or who', label: 'Find an import' }) %></div>
+    <%- include('partials/list-filter-none') %>
     <div class="table-responsive">
       <table class="table jt-table mb-0">
         <thead><tr><th>File</th><th>What</th><th>Result</th><th>By</th><th>When</th></tr></thead>

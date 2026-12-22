@@ -120,14 +120,17 @@ export async function getAdjustment(id) {
   return adj;
 }
 
-/** @param {{ siteIds: number[], show: 'pending'|'done'|'all' }} options */
-export async function listAdjustments({ siteIds, show = 'pending' }) {
+/** @param {{ siteIds: number[], show: 'pending'|'done'|'all', q?: string }} options q: number, note, site, who or item */
+export async function listAdjustments({ siteIds, show = 'pending', q: term = '' }) {
   const q = db('stock_adjustments as a').join('sites as s', 's.id', 'a.site_id').leftJoin('users as u', 'u.id', 'a.created_by')
     .whereIn('a.site_id', siteIds).orderBy('a.id', 'desc').limit(200)
     .select('a.id', 'a.number', 'a.reason', 'a.note', 'a.status', 'a.value', 'a.created_at', 's.name as site_name', 'u.name as created_name',
       db('stock_adjustment_lines as l').whereRaw('l.adjustment_id = a.id').count('*').as('line_count'));
   if (show === 'pending') q.where('a.status', 'pending');
   if (show === 'done') q.whereNot('a.status', 'pending');
+  const like = `%${term.trim()}%`;
+  if (term.trim()) q.where((w) => w.where('a.number', 'like', like).orWhere('a.note', 'like', like).orWhere('s.name', 'like', like).orWhere('u.name', 'like', like)
+    .orWhereExists(db('stock_adjustment_lines as l').join('items as i', 'i.id', 'l.item_id').whereRaw('l.adjustment_id = a.id').where('i.name', 'like', like)));
   return q;
 }
 
