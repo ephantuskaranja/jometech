@@ -147,7 +147,7 @@ export const SHEETS = {
         'All green: check its condition lines, then the collector signs. Tap **Sign and release**, then print the delivery note.'] },
       { title: 'Attendance, each day', where: 'Staff → Attendance', steps: [
         'Tap **Import punches** and upload the clock machine’s file.',
-        'Correct anyone the machine got wrong. No clock-out? Type their paid hours.',
+        'Correct anyone the machine got wrong. No clock-out? Type their paid hours. Office staff who don’t clock in come marked Present: change them only if away.',
         'Stayed over an hour after closing? Tick **Approve** under their paid hours only if you agreed the overtime.',
         'Tap **Save and confirm**. Sunday worked? First **Open this Sunday for work**, with the reason.'] },
       { title: 'Our own vehicles', where: 'Vehicles → Trips', steps: [
@@ -234,7 +234,7 @@ export const SHEETS = {
         'Wrong entry? Void it with a reason.',
         'Vehicle may go before paying? **Allow release** with a reason.'] },
       { title: 'Payroll, each week', where: 'Staff → Payroll', steps: [
-        'Once every site’s days are confirmed, prepare the week: one payroll for all sites. Paid hours × hourly rate, less late penalties, plus approved overtime (**Pay rules**).',
+        'Once every site’s days are confirmed, prepare the week: one payroll for all sites. Paid hours × hourly rate (a full Saturday or Sunday pays a full day; part of one, its share), less late penalties, plus approved overtime (**Pay rules**).',
         'Add advances and allowances.',
         'The supervisor checks the days. Then approve, pay and close.'] },
       { title: 'Costs and reports', where: 'Reports', steps: [

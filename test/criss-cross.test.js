@@ -104,7 +104,7 @@ test('he is paid once, on the company payroll, which waits for every site’s da
   const slip = slips.find((x) => x.employee_id === leon);
   assert.equal(Number(slip.days), 6, 'five at home and Friday at Site A');
   assert.equal(Number(slip.hours), 57, '4 × 10, Saturday 8.5, and Friday 07:30–17:05 from 07:45 less the break: 8.5');
-  assert.equal(Number(slip.net), 5700);
+  assert.equal(Number(slip.net), 5850, 'Saturday’s 8.5 h pay a full day: 58.5 h × 100');
   assert.equal(JSON.parse(slip.days_detail)[friday].site, 'Test Site A');
   const shown = (await manager.get(`/payroll/${payroll.id}`)).text;
   assert.match(shown, /All sites/);

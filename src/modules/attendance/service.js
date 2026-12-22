@@ -3,7 +3,7 @@ import { audit } from '../../core/audit.js';
 import { httpError } from '../../core/validate.js';
 import { config } from '../../config.js';
 import { summarize } from './day.js';
-import { payForDay, payRules, isSunday } from './pay.js';
+import { payForDay, payRules, isSunday, fullHours as fullHoursOn } from './pay.js';
 import { opening } from './sundays.js';
 import { nextDay } from '../../core/dates.js';
 import { createEmployee } from '../employees/service.js';
@@ -253,7 +253,8 @@ export async function dayGrid(siteId, day) {
       visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner), no_clock: noClock,
     };
   });
-  return { rows, confirmation: confirmation ?? null, covered, fullHours: payForDayFull(day, payRule), sunday };
+  const fullDay = payForDayFull(day, payRule);
+  return { rows, confirmation: confirmation ?? null, covered, fullHours: fullDay, shortDay: !sunday && fullDay < fullHoursOn('2026-12-14', payRule), sunday };
 }
 
 async function lockedCheck(trx, siteId, day) {

@@ -94,7 +94,7 @@ test('the supervisor approves overtime on the attendance day; only what is appro
   assert.match(page, /Overtime 1 h 30 min: approved/);
   assert.match(page, /Overtime 1 h 10 min: not approved/);
 
-  await post(supervisor, '/attendance', { ...rows, day: SATURDAY, row_status: ['present', 'absent', 'absent'], action: 'confirm', [`row_overtime_${amina}`]: '1' });
+  await post(supervisor, '/attendance', { ...rows, day: SATURDAY, row_status: ['present', 'present', 'absent'], row_hours: ['', '6', ''], action: 'confirm', [`row_overtime_${amina}`]: '1' });
   assert.equal(Number((await day(amina, SATURDAY)).overtime_hours), 1);
 
   // Overtime at 1.5 × the hourly rate from now on (Pay rules).
@@ -109,9 +109,10 @@ test('the supervisor approves overtime on the attendance day; only what is appro
   const payroll = await db('payrolls').where({ week_start: MONDAY }).whereNull('site_id').first();
   assert.ok(payroll, 'prepared');
   const slip = async (id) => db('payslips').where({ payroll_id: payroll.id, employee_id: id }).first();
-  const [sa, sc] = [await slip(amina), await slip(cate)];
-  assert.deepEqual([Number(sa.hours), Number(sa.overtime_hours), Number(sa.overtime_rate), Number(sa.overtime_pay)], [18.5, 2.5, 1.5, 375]);
-  assert.equal(Number(sa.net), 2225, '18.5 h × 100 + 2.5 h overtime × 100 × 1.5');
+  const [sa, sb, sc] = [await slip(amina), await slip(brian), await slip(cate)];
+  assert.deepEqual([Number(sa.hours), Number(sa.pay_hours), Number(sa.overtime_hours), Number(sa.overtime_rate), Number(sa.overtime_pay)], [18.5, 20, 2.5, 1.5, 375]);
+  assert.equal(Number(sa.net), 2375, 'Saturday’s 8.5 h pay a full day: 20 h × 100 + 2.5 h overtime × 100 × 1.5');
+  assert.deepEqual([Number(sb.hours), Number(sb.net)], [16, 1705.88], 'part of a Saturday, its share: 10 + 6 × 10 ÷ 8.5 h × 100');
   assert.deepEqual([Number(sc.overtime_hours), Number(sc.net)], [0, 1000], 'Cate’s overtime wasn’t approved');
   const shown = (await manager.get(`/payroll/${payroll.id}`).expect(200)).text;
   assert.match(shown, /\+2\.5 overtime<\/span>/, 'under the week’s hours');
@@ -125,7 +126,8 @@ test('the supervisor approves overtime on the attendance day; only what is appro
   await book.xlsx.load(await payslipXlsx(p, p.slips.find((s) => s.employee_id === amina), { name: 'Test Co' }));
   const cells = [];
   book.worksheets[0].eachRow((row) => cells.push([row.getCell(1).value, row.getCell(2).value]));
-  assert.ok(cells.some(([a, b]) => /^18\.5 h × KES 100\.00$/.test(a) && b === 1850), JSON.stringify(cells));
+  assert.ok(cells.some(([a, b]) => a === '18.5 h, paid as 20 h × KES 100.00' && b === 2000), JSON.stringify(cells));
+  assert.ok(cells.some(([, b]) => b === '8.5 h (a full day), overtime 1 h'), 'Saturday worked in full');
   assert.ok(cells.some(([a, b]) => a === 'Overtime 2.5 h × KES 100.00 × 1.5' && b === 375));
   assert.ok(cells.some(([, b]) => /^10 h, overtime 1\.5 h$/.test(String(b))), 'Monday says its overtime');
 });

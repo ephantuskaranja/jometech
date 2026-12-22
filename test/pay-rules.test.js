@@ -191,7 +191,7 @@ test('a Sunday is worked only once a supervisor opens it, with the reason; it is
   assert.ok(payroll, res.headers.location);
   const slip = await db('payslips').where({ payroll_id: payroll.id, employee_id: amina }).first();
   assert.equal(Number(slip.hours), 18.25, 'Sunday 8.25 + Monday 10');
-  assert.equal(Number(slip.net), 1725, '18.25 h × 100, less 100 for Monday');
+  assert.equal(Number(slip.net), 1900, 'a full Sunday pays a full day: 20 h × 100, less 100 for Monday');
   assert.equal(JSON.parse(slip.days_detail)[SUNDAY].hours, 8.25);
   const shown = (await manager.get(`/payroll/${payroll.id}`)).text;
   assert.match(shown, /11 Jan – 17 Jan 2026/, 'the week starts at the Sunday worked');

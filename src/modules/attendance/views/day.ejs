@@ -16,8 +16,8 @@
   crumb: ['People', 'Staff', 'Attendance'],
   heading: `Attendance · ${site.name}`,
   sub: grid.sunday
-    ? `Sunday: worked only when opened for work. Then ${rules.sunday_start}–${rules.sunday_end}, break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours. Clocked in after ${rules.sunday_grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.sunday_late_until}: only the hours worked. Paid at the normal hourly rate, with next week’s payroll.`
-    : `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save, then confirm the day.`,
+    ? `Sunday: worked only when opened for work. Then ${rules.sunday_start}–${rules.sunday_end}, break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours. Clocked in after ${rules.sunday_grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.sunday_late_until}: only the hours worked. Worked in full it pays a full day; less, its share. Paid with next week’s payroll.`
+    : `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day${grid.shortDay ? ': worked in full it pays a full day; less, its share' : ''}. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save, then confirm the day.`,
   actions: [...(canSetRules ? [{ label: 'Pay rules', href: '/payroll/rules', icon: 'sliders' }] : []), { label: 'Import punches', href: '/attendance/import', icon: 'upload' }],
 }) %>
 <%- include('partials/staff-tabs', { tab: 'attendance' }) %>

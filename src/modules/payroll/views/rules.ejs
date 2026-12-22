@@ -43,8 +43,8 @@
       <div class="card-header"><h2 class="h6 mb-0">With the rules as saved</h2></div>
       <div class="card-body small d-grid gap-2">
         <div>A full day is <strong><%= full.weekday %> hours</strong> Monday to Friday and <strong><%= full.saturday %> hours</strong> on Saturday (the break is not paid).</div>
-        <div>Sundays aren’t worked unless a supervisor or manager opens one for work (on Attendance, with the reason). Then a full Sunday is <strong><%= full.sunday %> hours</strong> at the normal hourly rate, paid with the following week’s payroll.</div>
-        <div>A day’s pay is its paid hours × the person’s <strong>hourly rate</strong> (Employees), less any late penalty.</div>
+        <div>Sundays aren’t worked unless a supervisor or manager opens one for work (on Attendance, with the reason). Then a full Sunday is <strong><%= full.sunday %> hours</strong> and pays a full day, paid with the following week’s payroll.</div>
+        <div>A day’s pay is its paid hours × the person’s <strong>hourly rate</strong> (Employees), less any late penalty. A full Saturday or Sunday still pays a full day (<%= full.weekday %> hours’ pay); part of one pays its share, e.g. 6 of <%= full.saturday %> hours on Saturday pays <%= Number((6 * full.weekday / full.saturday).toFixed(2)) %> hours.</div>
         <div>Overtime: clocking out more than <strong><%= saved.overtime_after %> minutes</strong> after the end of the day offers it, counted from the end. It is paid only when the supervisor approves it on the attendance page, at the hourly rate<%= Number(saved.overtime_rate) !== 1 ? ` × ${saved.overtime_rate}` : '' %>.</div>
         <div>No clock-out? The supervisor types the paid hours on the attendance page before confirming the day.</div>
       </div>
