@@ -16,6 +16,7 @@ export const router = Router();
 const manage = canAny('attendance.manage');
 const reopen = canAny('payroll.manage', 'payroll.approve'); // managers and admins
 export const canSetPayRules = (req) => req.user.can('payroll.manage') || req.user.can('system.settings');
+const setsPay = (req) => req.user.can('payroll.manage') || req.user.can('payroll.approve'); // as on Employees
 const canMoveMachines = (req) => req.user.can('payroll.manage') || req.user.can('system.settings');
 const longDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -123,7 +124,7 @@ router.get('/attendance/import', manage, async (req, res) => {
     unknown: await attendance.unknownClockIds(),
     staff: await listEmployees({ siteIds: req.user.sites.map((s) => s.id) }),
     currentSiteId: req.site?.id ?? req.user.sites[0]?.id,
-    sites: req.user.sites, canMoveMachines: canMoveMachines(req),
+    sites: req.user.sites, canMoveMachines: canMoveMachines(req), canSetPay: setsPay(req),
   });
 });
 
@@ -157,16 +158,30 @@ router.post('/attendance/import', manage, async (req, res) => {
 
 router.post('/attendance/clock-ids', manage, async (req, res) => {
   const list = (key) => [].concat(req.body[key] ?? []).map((v) => String(v ?? ''));
-  const [ids, choices, names, siteIds] = ['clock_id', 'choice', 'clock_name', 'site_id'].map(list);
+  const [ids, choices, names, siteIds, rates] = ['clock_id', 'choice', 'clock_name', 'site_id', 'hourly_rate'].map(list);
   const mySites = new Set(req.user.sites.map((s) => s.id));
-  const picked = ids.map((clock_id, i) => ({ clock_id, choice: choices[i], name: names[i] || null, site_id: Number(siteIds[i]) }))
+  const withRate = setsPay(req);
+  // A new person's hourly rate can be given here (by those who set pay), so 50 people don't need opening one by one.
+  const rateOf = (v) => {
+    const s = String(v ?? '').replace(/[,\s]/g, '');
+    if (!withRate || s === '') return null;
+    const n = Number(s);
+    return n > 0 && n <= 100000 ? Math.round(n * 100) / 100 : NaN;
+  };
+  const picked = ids.map((clock_id, i) => ({ clock_id, choice: choices[i], name: names[i] || null, site_id: Number(siteIds[i]), hourly_rate: rateOf(rates[i]) }))
     .filter((c) => c.choice && (c.choice !== 'new' || mySites.has(c.site_id)));
+  const badRate = picked.find((c) => Number.isNaN(c.hourly_rate));
+  if (badRate) {
+    req.session.flash = { type: 'warning', text: `Clock ID ${badRate.clock_id}: the hourly rate should be an amount such as 120. Nothing was saved.` };
+    return res.redirect('/attendance/import#unknown');
+  }
   if (!picked.length) {
     req.session.flash = { type: 'warning', text: 'Nothing chosen: pick an employee, or “Add as new”, for at least one clock ID.' };
     return res.redirect('/attendance/import#unknown');
   }
-  const { linked, created } = await attendance.linkClockIds(picked, req);
-  req.session.flash = { type: 'success', text: `${linked} clock ${linked === 1 ? 'ID' : 'IDs'} linked${created ? `, ${created} new ${created === 1 ? 'employee' : 'employees'} added. Add their trade and hourly rate on the Employees page` : ''}.` };
+  const { linked, created, noRate } = await attendance.linkClockIds(picked, req, { withRate });
+  const rest = created ? `, ${created} new ${created === 1 ? 'employee' : 'employees'} added.${noRate ? ` ${noRate} still ${noRate === 1 ? 'needs an hourly rate' : 'need an hourly rate'} (Employees) before payroll.` : ''} Add trades on the Employees page` : '';
+  req.session.flash = { type: 'success', text: `${linked} clock ${linked === 1 ? 'ID' : 'IDs'} linked${rest}.` };
   res.redirect('/attendance/import#unknown');
 });
 

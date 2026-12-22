@@ -43,7 +43,7 @@
         <div class="jt-field">
           <label class="form-label" for="punch-file">Excel or CSV file<span class="jt-req" aria-hidden="true">*</span></label>
           <input class="form-control" type="file" id="punch-file" name="file" accept=".xlsx,.csv,text/csv" required>
-          <div class="form-text">In the ZKTeco software: the <strong>Transaction</strong> report, exported as Excel or CSV, with the ID, Date, Time and Device Name columns.</div>
+          <div class="form-text">From Hik-Connect (or the clock software): the <strong>Transaction</strong> report, exported as Excel or CSV, with the ID, Date, Time and Device Name columns.</div>
           <ul class="form-text ps-3 mb-0">
             <li>One file can hold every site’s punches: each machine’s punches count for the site it’s set to.</li>
             <li>Each punch counts on the date in the file, not the day you import it. A file of several days fills each of them.</li>
@@ -51,6 +51,14 @@
         </div>
         <div class="jt-error-text" x-show="error" x-text="error" x-cloak></div>
         <div><button class="btn btn-primary" type="submit" :disabled="busy"><i class="bi bi-upload"></i><span x-text="busy ? 'Importing…' : 'Import'">Import</span></button></div>
+        <%# A week of punches takes a while: a big spinner over the page, so nobody thinks it froze. %>
+        <div class="jt-upload-wait" x-show="busy" x-cloak role="status" aria-live="polite">
+          <div class="jt-upload-wait-box">
+            <div class="spinner-border text-primary" aria-hidden="true"></div>
+            <strong>Importing the punches…</strong>
+            <span>A week’s file can take a minute. Keep this page open.</span>
+          </div>
+        </div>
       </form>
     </section>
 
@@ -65,10 +73,10 @@
         <form method="post" action="/attendance/clock-ids">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <div class="card-body small pb-0">Their punches can’t count until each ID is linked. <strong>Add as new</strong> makes an employee from the machine’s name (casual, at the machine’s site); add the trade and rate later.
-            Two IDs with the same name become one person.</div>
+            Two IDs with the same name become one person.<% if (canSetPay) { %> Give new people their <strong>hourly rate</strong> here too, or later on Employees: payroll needs it.<% } %></div>
           <div class="table-responsive">
             <table class="table jt-table mb-0">
-              <thead><tr><th>Clock ID</th><th>Name on the machine</th><th class="d-none d-md-table-cell">Punches</th><th>Link to</th></tr></thead>
+              <thead><tr><th>Clock ID</th><th>Name on the machine</th><th class="d-none d-md-table-cell">Punches</th><th>Link to</th><% if (canSetPay) { %><th style="width: 8rem">Hourly rate</th><% } %></tr></thead>
               <tbody>
                 <% unknown.forEach((u) => { %>
                   <tr>
@@ -89,6 +97,7 @@
                         </optgroup><% } %>
                       </select>
                     </td>
+                    <% if (canSetPay) { %><td><input class="form-control form-control-sm text-end jt-num" name="hourly_rate" inputmode="decimal" data-number="decimal" placeholder="e.g. 120" aria-label="Hourly rate for clock ID <%= u.clock_id %>, if added as new" title="For a new employee only"></td><% } %>
                   </tr>
                 <% }) %>
               </tbody>

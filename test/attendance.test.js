@@ -124,7 +124,7 @@ test('unknown clock IDs become employees in one go: one person per name, at the 
   const res = await supervisor.post('/attendance/clock-ids').type('form').send({
     _csrf: csrf,
     clock_id: ['77961', '77967', '77962'], clock_name: ['Test Kelvin Mbuthia', 'Test Kelvin Mbuthia', 'TEST GEORGE ANDAYE'],
-    site_id: [home.id, home.id, siteB.id], choice: ['new', 'new', 'new'],
+    site_id: [home.id, home.id, siteB.id], choice: ['new', 'new', 'new'], hourly_rate: ['150', '150', '150'],
   });
   assert.equal(res.status, 302);
   const kelvin = await db('employees').where({ name: 'Test Kelvin Mbuthia' }).select('id');
@@ -133,6 +133,19 @@ test('unknown clock IDs become employees in one go: one person per name, at the 
   const george = await db('employees').where({ name: 'Test George Andaye' }).first();
   assert.ok(george, 'capitals tidied');
   assert.equal(george.site_id, siteB.id, 'at the machine’s site');
+  assert.equal(george.hourly_rate, null, 'a supervisor doesn’t set pay: the rate sent is ignored');
+
+  // Someone who sets pay gives the new person's hourly rate in the same go.
+  const page = (await manager.get('/attendance/import')).text;
+  const send = (fields) => manager.post('/attendance/clock-ids').type('form').send({ _csrf: csrfFrom(page), ...fields });
+  const row = { clock_id: ['77990'], clock_name: ['Test Rate Wanjiru '], site_id: [home.id], choice: ['new'] };
+  await send({ ...row, hourly_rate: ['abc'] });
+  assert.match((await manager.get('/attendance/import')).text, /Clock ID 77990: the hourly rate should be an amount such as 120\. Nothing was saved/);
+  assert.equal(await db('employees').where({ name: 'Test Rate Wanjiru' }).first(), undefined);
+  await send({ ...row, hourly_rate: ['1,30'] });
+  const wanjiru = await db('employees').where({ name: 'Test Rate Wanjiru' }).first();
+  assert.equal(Number(wanjiru.hourly_rate), 130, 'name tidied, rate kept');
+  await db('employees').where({ id: wanjiru.id }).delete(); // not part of the days marked below (clock IDs go with them)
 });
 
 test('the day is filled in from the punches; the supervisor changes it, saves and confirms', async () => {

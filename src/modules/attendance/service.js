@@ -142,20 +142,23 @@ export async function unknownClockIds() {
 /**
  * Links clock IDs to employees. Each choice: an employee id, or "new" (an employee is made from the machine's name;
  * several new IDs with the same name become one person with all of them).
- * @param {{ clock_id: string, choice: string, name: string|null, site_id: number }[]} choices
- * @returns {Promise<{ linked: number, created: number }>}
+ * A new person can come with an hourly rate (withRate: the actor sets pay).
+ * @param {{ clock_id: string, choice: string, name: string|null, site_id: number, hourly_rate?: number|null }[]} choices
+ * @returns {Promise<{ linked: number, created: number, noRate: number }>}
  */
-export async function linkClockIds(choices, actor) {
+export async function linkClockIds(choices, actor, { withRate = false } = {}) {
   return db.transaction(async (trx) => {
     let linked = 0;
     let created = 0;
+    let noRate = 0;
     const fresh = new Map(); // name → ids for new employees
     for (const c of choices) {
       if (await trx('employee_clock_ids').where({ clock_id: c.clock_id }).first('clock_id')) continue; // linked meanwhile
       if (c.choice === 'new') {
         const key = nameKey(c.name) || `id:${c.clock_id}`;
-        const entry = fresh.get(key) ?? { name: c.name || `Clock ID ${c.clock_id}`, site_id: c.site_id, ids: [] };
+        const entry = fresh.get(key) ?? { name: c.name || `Clock ID ${c.clock_id}`, site_id: c.site_id, ids: [], hourly_rate: null };
         entry.ids.push(c.clock_id);
+        entry.hourly_rate ??= c.hourly_rate ?? null;
         fresh.set(key, entry);
       } else {
         const employee = await trx('employees').where({ id: Number(c.choice) }).first('id', 'name');
@@ -166,11 +169,13 @@ export async function linkClockIds(choices, actor) {
       }
     }
     for (const e of fresh.values()) {
-      await createEmployee({ name: e.name.replace(/\b([A-Z])([A-Z]+)\b/g, (_, a, b) => a + b.toLowerCase()), site_id: e.site_id, category: 'casual', clock_ids: e.ids }, actor, {}, trx);
+      const rate = withRate ? e.hourly_rate : null;
+      await createEmployee({ name: e.name.trim().replace(/\s+/g, ' ').replace(/\b([A-Z])([A-Z]+)\b/g, (_, a, b) => a + b.toLowerCase()), site_id: e.site_id, category: 'casual', clock_ids: e.ids, hourly_rate: rate }, actor, { withRate }, trx);
       created++;
+      if (rate === null) noRate++;
       linked += e.ids.length;
     }
-    return { linked, created };
+    return { linked, created, noRate };
   });
 }
 
