@@ -235,3 +235,32 @@ test('a staff list from the salary sheet: daily wage ÷ 10, Doesn’t clock in, 
   assert.match(again, /Already in the app: Test Office Simon/, 'no phone or ID number: the same name is the same person');
   assert.match(again, /Import 0 rows/);
 });
+
+test('people added from the punches get their rate from the staff list: matched by clock ID, shown as Update, applied by Import', async () => {
+  const hq = await db('sites').where({ code: 'HQ' }).first('id');
+  const [punchOnly] = await db('employees').insert({ number: 'EMP-T985', name: 'Test Punch Peter', site_id: hq.id, created_by: adminId }); // no rate yet
+  await db('employee_clock_ids').insert({ clock_id: 'T985', employee_id: punchOnly });
+  const [office] = await db('employees').insert({ number: 'EMP-T986', name: 'Test Office Wanjiru', site_id: hq.id, hourly_rate: 300, created_by: adminId });
+  const book = new ExcelJS.Workbook();
+  const ws = book.addWorksheet('Employees');
+  ws.addRow(['Name *', 'Site *', 'Clock IDs', 'Daily wage', 'Doesn’t clock in']);
+  ws.addRow(['Test Punch Peter Kamau', 'HQ', 'T985', '1,500', '']); // the salary sheet's fuller name: the clock ID finds him
+  ws.addRow(['Test Office Wanjiru', 'HQ', '', '3000', 'Yes']); // same rate, now ticked
+  const buffer = Buffer.from(await book.xlsx.writeBuffer());
+  const csrf = csrfFrom((await admin.get('/')).text);
+  const send = async () => Number((await admin.post('/admin/import/employees').set('x-csrf-token', csrf).set('Accept', 'application/json').attach('file', buffer, 'rates.xlsx')).body.go.split('/').pop());
+  const id = await send();
+  const page = (await admin.get(`/admin/import/${id}`)).text;
+  assert.match(page, /Test Punch Peter \(EMP-T985\): rate none → 150\.00 an hour/);
+  assert.match(page, /Test Office Wanjiru \(EMP-T986\): doesn’t clock in/);
+  assert.match(page, /Will be updated/);
+  assert.match(page, /Import 2 rows/);
+  await post(admin, `/admin/import/${id}/run`);
+  assert.equal(Number((await db('employees').where({ id: punchOnly }).first()).hourly_rate), 150, '1,500 a day = 150 an hour');
+  assert.equal((await db('employees').where({ id: punchOnly }).first()).name, 'Test Punch Peter', 'nothing else changed');
+  assert.equal(Boolean((await db('employees').where({ id: office }).first()).no_clock), true);
+  assert.ok(await db('audit_log').where({ entity: 'employee', entity_id: punchOnly, action: 'update' }).where('summary', 'like', 'From the staff import%').first(), 'in the history');
+  const again = (await admin.get(`/admin/import/${await send()}`)).text;
+  assert.match(again, /Already in the app: Test Punch Peter/, 'nothing to change the second time');
+  assert.match(again, /Import 0 rows/);
+});

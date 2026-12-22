@@ -3,7 +3,7 @@
   While it waits: Import (adds only the rows marked Add) or Discard. Afterwards: what was added.
 %>
 <%
-  const STATUS = { add: { text: 'Add', tone: 'ok' }, skip: { text: 'Skip', tone: 'neutral' }, error: { text: 'Problem', tone: 'bad' } };
+  const STATUS = { add: { text: 'Add', tone: 'ok' }, update: { text: 'Update', tone: 'info' }, skip: { text: 'Skip', tone: 'neutral' }, error: { text: 'Problem', tone: 'bad' } };
   const waiting = imp.status === 'preview';
 %>
 <%- include('partials/page-header', {
@@ -19,6 +19,7 @@
 
 <div class="jt-kpis mb-4">
   <div class="card jt-kpi is-ok"><span class="jt-kpi-label"><i class="bi bi-plus-circle"></i><%= waiting ? 'Will be added' : 'Marked to add' %></span><span class="jt-kpi-value"><%= counts.add %></span></div>
+  <% if (counts.update) { %><div class="card jt-kpi"><span class="jt-kpi-label"><i class="bi bi-pencil-square"></i><%= waiting ? 'Will be updated' : 'Marked to update' %></span><span class="jt-kpi-value"><%= counts.update %></span></div><% } %>
   <div class="card jt-kpi"><span class="jt-kpi-label"><i class="bi bi-skip-forward"></i>Skipped: already in the app</span><span class="jt-kpi-value"><%= counts.skip %></span></div>
   <div class="card jt-kpi<%= counts.error ? ' is-warn' : '' %>"><span class="jt-kpi-label"><i class="bi bi-exclamation-triangle"></i>Problems: not added</span><span class="jt-kpi-value"><%= counts.error %></span></div>
 </div>
@@ -60,9 +61,9 @@
     <span class="jt-savebar-note"><i class="bi bi-info-circle"></i>Only rows marked Add are added. You can’t undo an import.</span>
     <div class="jt-savebar-actions">
       <form method="post" action="/admin/import/<%= imp.id %>/discard"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-outline-secondary" type="submit">Discard</button></form>
-      <form method="post" action="/admin/import/<%= imp.id %>/run" x-data @submit="if (!confirm('Import <%= counts.add %> row<%= counts.add === 1 ? '' : 's' %> now?')) $event.preventDefault()">
+      <form method="post" action="/admin/import/<%= imp.id %>/run" x-data @submit="if (!confirm('Import <%= counts.add + (counts.update ?? 0) %> row<%= counts.add + (counts.update ?? 0) === 1 ? '' : 's' %> now?')) $event.preventDefault()">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button class="btn btn-primary" type="submit"<%= counts.add ? '' : ' disabled' %>><i class="bi bi-database-add"></i>Import <%= counts.add %> row<%= counts.add === 1 ? '' : 's' %></button>
+        <button class="btn btn-primary" type="submit"<%= counts.add || counts.update ? '' : ' disabled' %>><i class="bi bi-database-add"></i>Import <%= counts.add + (counts.update ?? 0) %> row<%= counts.add + (counts.update ?? 0) === 1 ? '' : 's' %></button>
       </form>
     </div>
   </div>

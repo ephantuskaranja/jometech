@@ -24,7 +24,7 @@ const receive = (req, res) => new Promise((resolve, reject) => upload(req, res, 
 const parse = (row) => ({ ...row, rows: typeof row.rows === 'string' ? JSON.parse(row.rows) : row.rows });
 const countOf = (sheets) => {
   const all = Object.values(sheets).flat();
-  return { add: all.filter((r) => r.status === 'add').length, skip: all.filter((r) => r.status === 'skip').length, error: all.filter((r) => r.status === 'error').length };
+  return { add: all.filter((r) => r.status === 'add').length, update: all.filter((r) => r.status === 'update').length, skip: all.filter((r) => r.status === 'skip').length, error: all.filter((r) => r.status === 'error').length };
 };
 
 router.get('/admin/import', async (req, res) => {

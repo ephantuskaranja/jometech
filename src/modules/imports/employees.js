@@ -1,4 +1,5 @@
 import { db } from '../../core/db.js';
+import { audit } from '../../core/audit.js';
 import { normalizePhone, formatPhone } from '../../core/phone.js';
 import { tidyIdNo } from '../../core/validate.js';
 import { isDay } from '../../core/dates.js';
@@ -10,6 +11,9 @@ import { template as makeTemplate } from './sheet.js';
 // (or the same name) is skipped, so the file can be imported again after adding people to it. Admins import,
 // so the pay is set too: an hourly rate, or a daily wage (÷ 10, a weekday's full hours). The site can be
 // named by its clock-in machine (e.g. JOMETECH 1), so a staff list made from the punches matches.
+// Someone already in the app (found by clock ID first, as the punch import added them, then ID number, phone or
+// name) whose row gives a different rate, or Doesn't clock in, is updated instead (shown as Update in the
+// preview, applied only by Import): a staff list with the pay fills in the rates of people added from the punches.
 
 export const KIND = 'employees';
 export const TITLE = 'Employees';
@@ -24,7 +28,7 @@ export function template() {
       ['Hourly rate', 11], ['Daily wage', 11], ['Doesn’t clock in', 14], ['Joined on', 12, false, true], ['M-Pesa phone', 15, false, true], ['Emergency contact', 22], ['Emergency phone', 16, false, true], ['Notes', 30]],
       example: ['John Otieno', 'HQ', 'Casual', 'Welder', '0712 345 678', '29967996', '61', '', '1200', 'No', '2025-03-01', '', 'Mary Otieno', '0722 000 111', ''] },
   ], [
-    ['Employees', 'One row per person. Name and site are needed. Someone already in the app (same ID number, same phone, or the same name) is skipped, so the file can be imported again.'],
+    ['Employees', 'One row per person. Name and site are needed. Someone already in the app (same clock ID, ID number, phone, or the same name) isn’t added again: their hourly rate (or daily wage) and Doesn’t clock in are updated from the file if they differ, so the file can be imported again.'],
     ['Site', 'The site name or code where they normally work, e.g. HQ, or the name of the clock-in machine they use, e.g. JOMETECH 1 (once its site is set under Attendance → Import punches).'],
     ['Category', `${Object.values(CATEGORIES).join(' or ')}. Empty = Casual.`],
     ['Trade', `e.g. ${TRADES.slice(0, 6).join(', ')} …`],
@@ -50,7 +54,11 @@ export async function check(sheets) {
   const sites = await db('sites').where({ is_active: true }).select('id', 'name', 'code');
   const machineKey = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const machines = await db('clock_devices').whereNotNull('site_id').select('name', 'site_id');
-  const named = new Map((await db('employees').select('name', 'number')).map((e) => [e.name.replace(/\s+/g, ' ').trim().toLowerCase(), e]));
+  const people = await db('employees').select('id', 'name', 'number', 'hourly_rate', 'no_clock');
+  const named = new Map(people.map((e) => [e.name.replace(/\s+/g, ' ').trim().toLowerCase(), e]));
+  const byId = new Map(people.map((e) => [e.id, e]));
+  const clockOwner = new Map((await db('employee_clock_ids').select('clock_id', 'employee_id')).map((c) => [String(c.clock_id), byId.get(c.employee_id)]));
+  const PEOPLE = 'id, name, number, hourly_rate, no_clock';
   const rows = [];
   const seen = { id: new Map(), phone: new Map(), clock: new Map() };
   for (const r of sheets.Employees ?? []) {
@@ -98,11 +106,21 @@ export async function check(sheets) {
       if (twice) { status = 'error'; message = `Same person as row ${twice} of this sheet`; }
       else if (clockTwice) { status = 'error'; message = `Clock ID ${clockTwice} is also on row ${seen.clock.get(clockTwice)}`; }
       else {
-        const existing = (idNo && await db('employees').where({ id_no: idNo }).first('name', 'number'))
-          || (phone && await db('employees').where({ phone }).first('name', 'number'))
+        const owners = [...new Set(clockIds.map((id) => clockOwner.get(id)).filter(Boolean))];
+        const existing = (owners.length === 1 ? owners[0] : null)
+          || (idNo && await db('employees').where({ id_no: idNo }).first(PEOPLE.split(', ')))
+          || (phone && await db('employees').where({ phone }).first(PEOPLE.split(', ')))
           || named.get(name.toLowerCase());
-        if (existing) { status = 'skip'; message = `Already in the app: ${existing.name} (${existing.number})`; }
-        else if (clockIds.length) {
+        if (existing) {
+          // Already here: the pay from the file, where it differs; nothing else is changed.
+          const update = {};
+          const was = existing.hourly_rate === null ? null : Number(existing.hourly_rate);
+          if (rate !== null && rate !== was) update.hourly_rate = rate;
+          if (noClock && !existing.no_clock) update.no_clock = true;
+          const said = [update.hourly_rate !== undefined && `rate ${was === null ? 'none' : was.toFixed(2)} → ${rate.toFixed(2)} an hour`, update.no_clock && 'doesn’t clock in'].filter(Boolean);
+          if (said.length) { status = 'update'; message = `${existing.name} (${existing.number}): ${said.join('; ')}`; data.update = { id: existing.id, ...update }; }
+          else { status = 'skip'; message = `Already in the app: ${existing.name} (${existing.number})`; }
+        } else if (clockIds.length) {
           const taken = await db('employee_clock_ids as c').join('employees as e', 'e.id', 'c.employee_id').whereIn('c.clock_id', clockIds).first('c.clock_id', 'e.name');
           if (taken) { status = 'error'; message = `Clock ID ${taken.clock_id} is already ${taken.name}’s`; }
         }
@@ -120,7 +138,24 @@ export async function check(sheets) {
 export async function run(sheets, actor) {
   const failed = [];
   let added = 0;
+  let updated = 0;
   for (const e of sheets.Employees) {
+    if (e.status === 'update') {
+      try {
+        const { id, ...changes } = e.data.update;
+        await db.transaction(async (trx) => {
+          const before = await trx('employees').where({ id }).forUpdate().first('name', 'number', 'hourly_rate', 'no_clock');
+          if (!before) throw new Error('no longer in the app');
+          await trx('employees').where({ id }).update(changes);
+          await audit(trx, actor, { entity: 'employee', id, action: 'update', summary: `From the staff import: ${e.message}`,
+            before: { hourly_rate: before.hourly_rate, no_clock: Boolean(before.no_clock) }, after: { hourly_rate: changes.hourly_rate ?? before.hourly_rate, no_clock: changes.no_clock ?? Boolean(before.no_clock) } });
+        });
+        updated++;
+      } catch (err) {
+        failed.push(`Employees row ${e.row}: ${err.message}`);
+      }
+      continue;
+    }
     if (e.status !== 'add') continue;
     try {
       await createEmployee(e.data, actor, { withRate: true });
@@ -129,5 +164,5 @@ export async function run(sheets, actor) {
       failed.push(`Employees row ${e.row}: ${err.message}`);
     }
   }
-  return { summary: `${added} employee${added === 1 ? '' : 's'} added`, failed };
+  return { summary: `${added} employee${added === 1 ? '' : 's'} added${updated ? `, ${updated} updated` : ''}`, failed };
 }
