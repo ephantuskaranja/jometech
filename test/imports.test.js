@@ -207,3 +207,31 @@ test('employees with clock IDs and hourly rates; someone already on file is skip
 
   assert.match((await admin.get(`/admin/import/${await send()}`)).text, /Already in the app: Test Welder One/);
 });
+
+test('a staff list from the salary sheet: daily wage ÷ 10, Doesn’t clock in, the site by its clock-in machine; the same names again are skipped', async () => {
+  const hq = await db('sites').where({ code: 'HQ' }).first('id');
+  await db('clock_devices').insert({ name: 'TEST-IMPORT 2', site_id: hq.id });
+  const book = new ExcelJS.Workbook();
+  const ws = book.addWorksheet('Employees');
+  ws.addRow(['Name *', 'Site *', 'Clock IDs', 'Daily wage', 'Doesn’t clock in']);
+  ws.addRow(['Test Office Simon', 'test-import2', '', '2,800', 'Yes']);
+  ws.addRow(['Test Gate Lucas', 'HQ', 'T981', '1250', '']);
+  ws.addRow(['Test Odd Answer', 'HQ', '', '1000', 'maybe']);
+  ws.addRow(['Test No Machine', 'JOMETECH 9', '', '1000', 'No']);
+  const buffer = Buffer.from(await book.xlsx.writeBuffer());
+  const csrf = csrfFrom((await admin.get('/')).text);
+  const send = async () => Number((await admin.post('/admin/import/employees').set('x-csrf-token', csrf).set('Accept', 'application/json').attach('file', buffer, 'salary-staff.xlsx')).body.go.split('/').pop());
+  const id = await send();
+  const page = (await admin.get(`/admin/import/${id}`)).text;
+  assert.match(page, /Doesn’t clock in “maybe”: use Yes or No/);
+  assert.match(page, /No site or clock-in machine “JOMETECH 9”/);
+  assert.match(page, /Import 2 rows/);
+  await post(admin, `/admin/import/${id}/run`);
+  const simon = await db('employees').where({ name: 'Test Office Simon' }).first();
+  assert.deepEqual([simon.site_id, Number(simon.hourly_rate), Boolean(simon.no_clock)], [hq.id, 280, true], 'the machine’s site; 2,800 a day = 280 an hour');
+  const lucas = await db('employees').where({ name: 'Test Gate Lucas' }).first();
+  assert.deepEqual([Number(lucas.hourly_rate), Boolean(lucas.no_clock)], [125, false]);
+  const again = (await admin.get(`/admin/import/${await send()}`)).text;
+  assert.match(again, /Already in the app: Test Office Simon/, 'no phone or ID number: the same name is the same person');
+  assert.match(again, /Import 0 rows/);
+});

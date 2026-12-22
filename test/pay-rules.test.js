@@ -131,6 +131,9 @@ test('attendance shows each person’s paid hours and lateness; no clock-out mea
   assert.match(back, /data-attn class="jt-row-attn"/, 'highlighted');
   assert.match(back, /x-init="\$nextTick\(\(\) => nextInput\(\)\)"/, 'brought into view after the save');
   assert.match(back, /Next to fill \(1\)/);
+  assert.match(back, /<strong class="text-nowrap">Monday 12 Jan · [^<]+:<\/strong>&nbsp;save as you go/, 'the save bar names the day and site');
+  assert.match(back, /Paid hours<span class="jt-sub text-nowrap">Mon 12 Jan<\/span>/);
+  assert.match(back, /placeholder="Find a name, number or trade"/, 'a search box');
   assert.equal(Number((await day(brian)).paid_hours), 9);
   assert.equal(await db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first(), undefined);
   assert.doesNotMatch((await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text, /x-init="\$nextTick/, 'only straight after saving');

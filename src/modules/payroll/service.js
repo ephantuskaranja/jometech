@@ -109,7 +109,9 @@ export async function sitesWorked(weekStart, trx = db) {
   const punched = await trx('attendance_punches as p').join('clock_devices as d', 'd.id', 'p.device_id').whereIn('p.day', days).whereNotNull('d.site_id').distinct().pluck('d.site_id');
   const saved = await trx('attendance_days').whereIn('day', days).distinct().pluck('site_id');
   // Staff who don't clock in leave no punches: their site still has days to confirm once anyone has punched that week.
-  const noClock = punched.length ? await trx('employees').where({ is_active: true, no_clock: true }).distinct().pluck('site_id') : [];
+  // Only from when they joined (or were added): nobody is owed days from before.
+  const noClock = punched.length ? await trx('employees').where({ is_active: true, no_clock: true })
+    .whereRaw('COALESCE(joined_on, DATE(created_at)) <= ?', [days.at(-1)]).distinct().pluck('site_id') : [];
   const ids = [...new Set([...punched, ...saved, ...noClock])];
   return ids.length ? trx('sites').whereIn('id', ids).orderBy('name').select('id', 'name') : [];
 }

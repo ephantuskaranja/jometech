@@ -107,9 +107,10 @@
 <% } %>
 
 <%# Rows needing input (not marked, no hours, or not saved) are highlighted; after a save the next one is brought into view. %>
-<form method="post" action="/attendance" x-data="{ copy: <%= JSON.stringify(copy) %>, at: -1,
+<form method="post" action="/attendance" x-data="{ copy: <%= JSON.stringify(copy) %>, at: -1, q: '',
     copyLast() { this.$root.querySelectorAll('select[data-employee]').forEach((el) => { if (!el.value && this.copy[el.dataset.employee]) el.value = this.copy[el.dataset.employee]; }); },
-    nextInput() { const rows = [...this.$root.querySelectorAll('tr[data-attn]')]; if (!rows.length) return; this.at = (this.at + 1) % rows.length; const row = rows[this.at];
+    shown(el) { const q = this.q.trim().toLowerCase(); return !q || el.dataset.name.includes(q); },
+    nextInput() { this.q = ''; const rows = [...this.$root.querySelectorAll('tr[data-attn]')]; if (!rows.length) return; this.at = (this.at + 1) % rows.length; const row = rows[this.at];
       rows.forEach((r) => r.classList.remove('jt-row-now')); row.classList.add('jt-row-now'); row.scrollIntoView({ block: 'center', behavior: 'smooth' });
       (row.querySelector('.is-invalid') ?? row.querySelector('select, input:not([type=hidden])'))?.focus({ preventScroll: true }); } }"
   <%- focusNext ? 'x-init="$nextTick(() => nextInput())"' : '' %>>
@@ -120,6 +121,14 @@
     <% if (!grid.rows.length) { %>
       <%- include('partials/empty', { icon: 'people', heading: `No staff at ${site.name} yet`, text: 'Add employees, or import the clock-in export and add everyone on it in one go.', action: { label: 'Import punches', href: '/attendance/import' } }) %>
     <% } else { %>
+      <%# Search: hides the other rows only; everyone is still saved. %>
+      <div class="jt-toolbar">
+        <div class="jt-search">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input class="form-control" type="search" x-model="q" @keydown.enter.prevent placeholder="Find a name, number or trade" aria-label="Find a person on this day">
+        </div>
+        <span class="jt-count"><%= fmt.date(`${day}T12:00:00Z`) %> · <%= site.name %> · <%= grid.rows.length %> <%= grid.rows.length === 1 ? 'person' : 'people' %></span>
+      </div>
       <% if (last && !locked) { %>
         <div class="card-body border-bottom d-flex align-items-center gap-2 small">
           <span class="me-auto">Last day marked: <%= fmt.date(`${last.day}T12:00:00Z`) %>.</span>
@@ -128,11 +137,11 @@
       <% } %>
       <div class="table-responsive">
         <table class="table jt-table mb-0 align-middle">
-          <thead><tr><th>Name</th><th class="text-nowrap d-none d-md-table-cell">In</th><th class="text-nowrap d-none d-md-table-cell">Out</th><th class="text-end d-none d-md-table-cell">Worked</th><th style="min-width: 9rem">Status</th><th class="text-end" style="width: 6.5rem">Paid hours</th><th class="d-none d-md-table-cell">Note</th></tr></thead>
+          <thead><tr><th>Name</th><th class="text-nowrap d-none d-md-table-cell">In</th><th class="text-nowrap d-none d-md-table-cell">Out</th><th class="text-end d-none d-md-table-cell">Worked</th><th style="min-width: 9rem">Status</th><th class="text-end" style="width: 6.5rem">Paid hours<span class="jt-sub text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }) %></span></th><th class="d-none d-md-table-cell">Note</th></tr></thead>
           <tbody>
             <% grid.rows.forEach((r) => { const s = r.summary; const issue = issues[r.id];
                  const attn = !r.elsewhere && !locked && (Boolean(issue) || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status))); %>
-              <tr<%- attn ? ' data-attn class="jt-row-attn"' : '' %>>
+              <tr data-name="<%= [r.name, r.number, r.trade].filter(Boolean).join(' ').toLowerCase() %>" x-show="shown($el)"<%- attn ? ' data-attn class="jt-row-attn"' : '' %>>
                 <td><a href="/employees/<%= r.id %>"><%= r.name %></a>
                   <span class="jt-sub"><%= [r.trade, r.visiting ? 'from another site' : null, r.no_clock ? 'doesn’t clock in' : null].filter(Boolean).join(' · ') || r.number %></span>
                   <% if (s) { %><span class="jt-sub d-md-none font-monospace"><%= s.first_in ?? '?' %>–<%= s.last_out ?? '?' %><%= s.hours !== null ? ` · ${s.hours} h` : '' %></span><% } %>
@@ -197,7 +206,7 @@
 
   <% if (grid.rows.length && !locked) { %>
     <div class="jt-savebar">
-      <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i>Save as you go. Confirm when everyone is marked: it is then ready for payroll.</span>
+      <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i><strong class="text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }) %> · <%= site.name %>:</strong>&nbsp;save as you go. Confirm when everyone is marked: it is then ready for payroll.</span>
       <div class="jt-savebar-actions">
         <% if (attnCount) { %><button class="btn jt-btn-quiet text-nowrap" type="button" @click="nextInput()" title="Go to the next row that still needs a status or hours"><i class="bi bi-arrow-down-circle"></i>Next to fill (<%= attnCount %>)</button><% } %>
         <button class="btn btn-outline-primary" type="submit" name="action" value="save"><i class="bi bi-check2"></i>Save</button>

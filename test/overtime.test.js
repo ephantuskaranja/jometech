@@ -118,6 +118,7 @@ test('the supervisor approves overtime on the attendance day; only what is appro
   assert.match(shown, /\+2\.5 overtime<\/span>/, 'under the week’s hours');
   assert.match(shown, /incl\. 375\.00 overtime/, 'under what to pay');
   assert.match(shown, /\+1\.5 OT/);
+  assert.match(shown, /placeholder="Find a name or number"/, 'a search box on the payroll');
   await manager.get(`/payroll/${payroll.id}/register.xlsx`).expect(200);
 
   // The payslip: wages and overtime on lines of their own.
@@ -136,7 +137,7 @@ test('someone who doesn’t clock in (office staff) is Present, a full day, with
   const MON = '2026-02-09';
   const SAT = '2026-02-14';
   const csrf = csrfFrom((await manager.get('/employees/new')).text);
-  const made = await manager.post('/employees').type('form').send({ _csrf: csrf, name: 'Test Office Dana', site_id: site.id, category: 'permanent', hourly_rate: '200', no_clock: '1' });
+  const made = await manager.post('/employees').type('form').send({ _csrf: csrf, name: 'Test Office Dana', site_id: site.id, category: 'permanent', hourly_rate: '200', no_clock: '1', joined_on: '2026-01-05' }); // counts from when they joined
   assert.equal(made.status, 302, made.text.slice(0, 300));
   const dana = await db('employees').where({ name: 'Test Office Dana' }).first();
   assert.equal(Boolean(dana.no_clock), true);
@@ -150,6 +151,8 @@ test('someone who doesn’t clock in (office staff) is Present, a full day, with
   const grid = await import('../src/modules/attendance/service.js').then((m) => m.dayGrid(site.id, MON));
   const row = grid.rows.find((r) => r.id === dana.id);
   assert.deepEqual([row.status, row.paid_hours, row.late_penalty], ['present', 10, 0], 'no punches, still a full day');
+  const early = await import('../src/modules/attendance/service.js').then((m) => m.dayGrid(site.id, '2026-01-02'));
+  assert.equal(early.rows.find((r) => r.id === dana.id).status, '', 'before she joined: not owed a day');
 
   await post(supervisor, '/attendance', { ...rows, row_status: ['absent', 'absent', 'absent', 'present'], day: MON, action: 'confirm' });
   assert.deepEqual([(await day(dana.id, MON)).status, Number((await day(dana.id, MON)).paid_hours)], ['present', 10]);

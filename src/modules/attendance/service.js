@@ -214,7 +214,7 @@ export async function dayGrid(siteId, day) {
       .orWhereIn('e.id', punchedHere)
       .orWhereIn('e.id', savedHere))
     .orderBy('e.name')
-    .select('e.id', 'e.name', 'e.number', 'e.trade', 'e.site_id', 'e.is_active', 'e.no_clock');
+    .select('e.id', 'e.name', 'e.number', 'e.trade', 'e.site_id', 'e.is_active', 'e.no_clock', db.raw('COALESCE(e.joined_on, DATE(e.created_at)) as counts_from'));
   const ids = people.map((p) => p.id);
   const saved = await db('attendance_days').where({ day }).whereIn('employee_id', ids).select();
   const punches = await db('attendance_punches as p').join('employee_clock_ids as c', 'c.clock_id', 'p.clock_id')
@@ -236,7 +236,7 @@ export async function dayGrid(siteId, day) {
     const record = saved.find((s) => s.employee_id === e.id) ?? null;
     // Pay from the punches under today's rules; once saved, what was saved. Someone who doesn't clock in (office
     // staff): a full day, no penalty, no overtime, whatever the machine shows.
-    const noClock = Boolean(e.no_clock);
+    const noClock = Boolean(e.no_clock) && (!e.counts_from || e.counts_from <= day); // from when they joined (or were added)
     const pay = noClock ? { ...payForDay(day, null, null, payRule), paid_hours: payForDayFull(day, payRule) } : payForDay(day, summary?.first_in, summary?.last_out, payRule);
     // Saved before pay by the hour (no paid hours): what payroll counts for it, a full or half day.
     // Only on a confirmed day: confirming now needs the hours, so a confirmed day without them is from before. A day

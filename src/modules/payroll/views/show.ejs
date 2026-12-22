@@ -83,7 +83,14 @@
   </div>
 </section>
 
-<section class="card mb-4">
+<section class="card mb-4" x-data="{ q: '' }">
+  <div class="jt-toolbar">
+    <div class="jt-search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input class="form-control" type="search" x-model="q" placeholder="Find a name or number" aria-label="Find a person on this payroll">
+    </div>
+    <span class="jt-count"><%= p.slips.length %> <%= p.slips.length === 1 ? 'person' : 'people' %></span>
+  </div>
   <div class="table-responsive">
     <table class="table jt-table mb-0 align-middle">
       <thead>
@@ -96,7 +103,7 @@
       </thead>
       <tbody>
         <% p.slips.forEach((s) => { %>
-          <tr>
+          <tr data-name="<%= [s.name, s.employee_number].join(' ').toLowerCase() %>" x-show="!q.trim() || $el.dataset.name.includes(q.trim().toLowerCase())">
             <td><a href="/employees/<%= s.employee_id %>"><%= s.name %></a>
               <span class="jt-sub"><%= [s.employee_number, s.trade].filter(Boolean).join(' · ') %></span>
               <% if (s.paid_at) { %><span class="d-block mt-1"><%- include('partials/pill', { text: `Paid: ${methods[s.paid_method]}`, tone: 'ok' }) %></span><% } %></td>
@@ -110,7 +117,7 @@
             <% } %>
           </tr>
           <% if (canManage) { %>
-            <tr class="jt-slip-actions" x-data="{ adding: false, paying: false }">
+            <tr class="jt-slip-actions" x-data="{ adding: false, paying: false }" data-name="<%= [s.name, s.employee_number].join(' ').toLowerCase() %>" x-show="!q.trim() || $el.dataset.name.includes(q.trim().toLowerCase())">
               <td colspan="<%= p.days.length + 6 %>" class="pt-0 border-top-0">
                 <div class="d-grid gap-2 small">
                   <% s.adjustment_lines.forEach((a) => { %>
