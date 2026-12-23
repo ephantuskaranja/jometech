@@ -204,6 +204,12 @@ test('To check has actions: fill a missing punch, excuse a late arrival (with th
   assert.match(page, />Full day</);
   assert.match(page, new RegExp(`Same as punches \\(${noOut.fill_hours} h\\)`));
   assert.match(page, /Looks fine/);
+  // A tap shows on the row at once (Checked · Undo), the bar counts unsaved changes, leaving asks first.
+  assert.match(page, /x-show="!done" @click="looksFine\(/, 'Looks fine goes once tapped');
+  assert.match(page, /x-show="done" x-cloak><i class="bi bi-check2"><\/i> Checked · <button[^>]*@click="undo\(/, 'Checked, with Undo, until Save');
+  assert.match(page, /changes not saved/, 'the bar counts what isn’t saved');
+  assert.match(page, /beforeunload/, 'leaving with unsaved changes asks first');
+  assert.match(page, /@submit="saving = true"/, 'saving doesn’t ask');
 
   let res = await svc.saveDay(siteA.id, MON2, [{ employee_id: homeOnly, status: 'present', note: null, excuse: true }], actor);
   assert.match(res.problems[0]?.message ?? '', /Say why Test Stays Home’s lateness is excused/, 'a reason is needed');
