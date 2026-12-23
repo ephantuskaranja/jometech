@@ -222,3 +222,38 @@ test('To check has actions: fill a missing punch, excuse a late arrival (with th
   assert.match(after, /Late: excused/);
   assert.match(after, new RegExp(`data-row="${leon}" data-tags="present"`), 'checked: no longer on To check');
 });
+
+test('To check → Pay full day: fewer hours worked, paid in full as agreed (with the reason); the worked hours stay beside it', async () => {
+  const svc = await import('../src/modules/attendance/service.js');
+  const TUE = '2026-02-24';
+  const actor = { user: { id: managerId, name: 'Test manager' }, ip: '127.0.0.1' };
+  const device = (await db('clock_devices').where({ name: 'TEST-CROSS-A' }).first('id')).id;
+  const importId = (await db('attendance_imports').where({ created_by: managerId }).first('id')).id;
+  await db('attendance_punches').insert([
+    { clock_id: 'T632', day: TUE, time: '07:55:00', device_id: device, import_id: importId }, // late too: 100/- off
+    { clock_id: 'T632', day: TUE, time: '15:00:00', device_id: device, import_id: importId }, // left early
+  ]);
+  let grid = await svc.dayGrid(siteA.id, TUE);
+  const short = grid.rows.find((r) => r.id === homeOnly);
+  assert.ok(short.pay.paid_hours < grid.fullHours, `from the punches: ${short.pay.paid_hours} h of ${grid.fullHours}`);
+  const page = (await supervisorA.get(`/attendance?day=${TUE}`).expect(200)).text;
+  assert.match(page, new RegExp(`name="row_fullday_${homeOnly}"`), 'offered on the short day');
+  assert.match(page, new RegExp(`data-row="${homeOnly}" data-tags="[^"]*check`), 'on To check');
+
+  let res = await svc.saveDay(siteA.id, TUE, [{ employee_id: homeOnly, status: 'present', note: null, full_day: true }], actor);
+  assert.match(res.problems[0]?.message ?? '', /Say why Test Stays Home is paid a full day/, 'a reason is needed');
+  res = await svc.saveDay(siteA.id, TUE, [{ employee_id: homeOnly, status: 'present', note: 'Agreed: hospital visit', full_day: true, paid_hours: '6' }], actor);
+  assert.deepEqual(res.problems, []);
+  const saved = await db('attendance_days').where({ employee_id: homeOnly, day: TUE }).first();
+  assert.equal(Number(saved.paid_hours), grid.fullHours, 'the full day, whatever was typed');
+  assert.deepEqual([Boolean(saved.full_day), saved.full_day_by], [true, managerId]);
+  assert.ok(Number(saved.hours) < grid.fullHours, `the punches’ hours kept (${saved.hours} h)`);
+  assert.ok(Number(saved.late_penalty) > 0, 'the late deduction stays unless excused too');
+  grid = await svc.dayGrid(siteA.id, TUE);
+  assert.ok(grid.rows.find((r) => r.id === homeOnly).full_day);
+  const after = (await supervisorA.get(`/attendance?day=${TUE}`).expect(200)).text;
+  assert.match(after, /Full day agreed/);
+  assert.match(after, /worked \d+(\.\d+)? h/);
+  await db('attendance_days').where({ day: TUE }).delete();
+  await db('attendance_punches').where({ day: TUE }).delete();
+});

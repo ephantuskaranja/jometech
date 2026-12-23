@@ -25,7 +25,7 @@ function lines(payroll, slip) {
   const dayText = (day) => {
     const h = slip.day_hours?.[day];
     const status = ATTENDANCE[slip.detail[day]]?.label ?? '—';
-    const what = h && h.hours ? `${hrs(h.hours)}${h.full ? (Number(h.hours) >= h.full ? ' (a full day)' : ` of ${Number(h.full)}`) : ''}${h.late ? `, late −${money(h.late)}` : ''}${h.overtime ? `, overtime ${hrs(h.overtime)}` : ''}` : status;
+    const what = h && h.hours ? `${hrs(h.hours)}${h.full ? (Number(h.hours) >= h.full ? ' (a full day)' : ` of ${Number(h.full)}`) : ''}${h.late ? `, late −${money(h.late)}` : ''}${h.overtime ? `, overtime ${hrs(h.overtime)}` : ''}${h.agreed ? `, full day agreed (worked ${h.agreed.worked === null ? '?' : hrs(h.agreed.worked)})` : ''}` : status;
     return `${what}${slip.worked_at[day] ? ` (${slip.worked_at[day]})` : ''}`;
   };
   return {
@@ -109,7 +109,7 @@ export async function registerXlsx(payroll, company) {
   const head = ws.addRow(['Number', 'Name', ...payroll.days.map((d) => dayName(d, { weekday: 'short', day: 'numeric' })), 'Hours', 'Paid as (h)', 'Hourly rate', 'Late', 'Overtime (h)', 'Overtime pay', 'Wages', 'Adjustments', 'To pay', 'Paid by', 'Reference', 'M-Pesa']);
   head.font = { bold: true };
   for (const s of payroll.slips) {
-    const cell = (d) => { const h = s.day_hours?.[d]; return `${h && h.hours ? Number(Number(h.hours).toFixed(2)) : ATTENDANCE[s.detail[d]]?.short ?? ''}${h?.late ? '*' : ''}${s.worked_at[d] ? ` (${s.worked_at[d]})` : ''}`; };
+    const cell = (d) => { const h = s.day_hours?.[d]; return `${h && h.hours ? Number(Number(h.hours).toFixed(2)) : ATTENDANCE[s.detail[d]]?.short ?? ''}${h?.agreed ? ` (worked ${h.agreed.worked ?? '?'}, full day agreed)` : ''}${h?.late ? '*' : ''}${s.worked_at[d] ? ` (${s.worked_at[d]})` : ''}`; };
     ws.addRow([s.employee_number, s.name, ...payroll.days.map(cell),
       s.hourly ? Number(s.hours) : `${Number(s.days)} days`, s.hourly ? Number(Number(s.paid_as ?? s.hours).toFixed(2)) : '', s.hourly ? (s.hourly_rate === null ? null : Number(s.hourly_rate)) : (s.daily_rate === null ? null : `${money(s.daily_rate)}/day`),
       Number(s.late_penalties), Number(s.overtime_hours), Number(s.overtime_pay), Number(s.base), Number(s.adjustments), Number(s.net),

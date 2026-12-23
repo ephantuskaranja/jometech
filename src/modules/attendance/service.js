@@ -257,7 +257,7 @@ export async function dayGrid(siteId, day) {
       visiting: e.site_id !== siteId, elsewhere: owner !== siteId, owner_name: siteNames.get(owner), no_clock: noClock,
       // To check: hours for a missing punch taken at the usual time; a late arrival excused; looked at already.
       fill_hours: summary && ['no_out', 'no_in'].includes(summary.flag) ? hoursFromOnePunch(day, summary.first_in, summary.last_out, payRule) : null,
-      late_excused: Boolean(record?.late_excused), checked: Boolean(record?.checked_by),
+      late_excused: Boolean(record?.late_excused), checked: Boolean(record?.checked_by), full_day: Boolean(record?.full_day),
     };
   });
   const fullDay = payForDayFull(day, payRule);
@@ -318,10 +318,19 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
         problems.push({ employee_id: r.employee_id, value: typed, message: `Say why ${g.name}’s lateness is excused, in the note.` });
         continue;
       }
+      // Pay full day (To check): fewer hours worked than a full day, paid in full as agreed; the reason in the note.
+      // The punches' hours stay beside it. A late deduction stays unless excused too (user's choice).
+      const fullDay = worked && Boolean(r.full_day);
+      if (fullDay && !r.note) {
+        problems.push({ employee_id: r.employee_id, value: typed, message: `Say why ${g.name} is paid a full day, in the note (e.g. what was agreed).` });
+        continue;
+      }
+      if (fullDay) paid = grid.fullHours;
       const checked = Boolean(r.checked);
       const values = {
         status: r.status, note: r.note, site_id: siteId, paid_hours: worked ? paid : null, late_penalty: worked && !excused ? g.pay.late_penalty : 0,
         late_excused: excused, late_excused_by: excused ? (g.record?.late_excused_by ?? actor.user.id) : null,
+        full_day: fullDay, full_day_by: fullDay ? (g.record?.full_day_by ?? actor.user.id) : null,
         checked_by: checked ? (g.record?.checked_by ?? actor.user.id) : null, checked_at: checked ? (g.record?.checked_at ?? new Date()) : null,
         overtime_offered: offered, overtime_hours: approved ? offered : 0, overtime_approved_by: approved ? (g.record?.overtime_approved_by ?? actor.user.id) : null, // who first approved it
         first_in: g.summary?.first_in ?? null, last_out: g.summary?.last_out ?? null, hours: g.summary?.hours ?? null, updated_by: actor.user.id,

@@ -231,18 +231,21 @@
             <% grid.rows.forEach((r) => { const s = r.summary; const issue = issues[r.id]; const rowLocked = locked || Boolean(r.locked);
                  const attn = !r.elsewhere && !rowLocked && (Boolean(issue) || !r.status || (r.paid_hours === null && ['present', 'half'].includes(r.status)));
                  const excusable = !r.elsewhere && !rowLocked && r.pay.arrival === 'late' && r.pay.late_penalty > 0;
-                 const toCheck = !r.elsewhere && !rowLocked && !r.checked && (Boolean(s?.flag) || (Boolean(arrival[r.pay.arrival]) && !r.late_excused) || (r.overtime_offered > 0 && !(r.overtime_hours > 0)));
+                 // Fewer hours from the punches than a full day (came late, left early): can be paid in full when agreed.
+                 const shortable = !r.elsewhere && !rowLocked && Boolean(s?.first_in && s?.last_out) && r.pay.paid_hours !== null && r.pay.paid_hours < grid.fullHours;
+                 const toCheck = !r.elsewhere && !rowLocked && !r.checked && (Boolean(s?.flag) || (Boolean(arrival[r.pay.arrival]) && !r.late_excused) || (r.overtime_offered > 0 && !(r.overtime_hours > 0)) || (shortable && !r.full_day));
                  const tags = [attn && 'fill', toCheck && 'check', !r.elsewhere && ['present', 'half'].includes(r.status) && 'present', !r.elsewhere && ['absent', 'sick', 'leave', 'off', 'holiday'].includes(r.status) && 'out'].filter(Boolean).join(' '); %>
-              <tr data-row="<%= r.id %>" data-tags="<%= tags %>" x-data="{ excuse: <%= r.late_excused %> }" data-name="<%= [r.name, r.number, r.trade, r.site_name].filter(Boolean).join(' ').toLowerCase() %>" data-site="<%= r.site_id ?? '' %>" x-show="shown($el)"<%- attn ? ' data-attn class="jt-row-attn"' : '' %>>
+              <tr data-row="<%= r.id %>" data-tags="<%= tags %>" x-data="{ excuse: <%= r.late_excused %>, fullDay: <%= r.full_day %> }" data-name="<%= [r.name, r.number, r.trade, r.site_name].filter(Boolean).join(' ').toLowerCase() %>" data-site="<%= r.site_id ?? '' %>" x-show="shown($el)"<%- attn ? ' data-attn class="jt-row-attn"' : '' %>>
                 <td><a href="/employees/<%= r.id %>"><%= r.name %></a>
                   <span class="jt-sub"><%= [r.trade, r.visiting && !all ? 'from another site' : null, r.no_clock ? 'doesn’t clock in' : null].filter(Boolean).join(' · ') || r.number %></span>
                   <% if (s) { %><span class="jt-sub d-md-none font-monospace"><%= s.first_in ?? '?' %>–<%= s.last_out ?? '?' %><%= s.hours !== null ? ` · ${s.hours} h` : '' %></span><% } %>
                   <% if (s?.flag) { %><span class="d-block mt-1"><%- include('partials/pill', { text: flags[s.flag], tone: 'warn' }) %></span><% } %>
+                  <% if (r.full_day && !r.elsewhere) { %><span class="d-block mt-1"><%- include('partials/pill', { text: 'Full day agreed', tone: 'ok' }) %></span><% } %>
                   <% const late = arrival[r.pay.arrival]; if (late && !r.elsewhere) { %><span class="d-block mt-1"><%- include('partials/pill', { text: r.late_excused ? `${late.label}: excused` : r.pay.arrival === 'late' && r.late_penalty ? `${late.label}: ${fmt.money(r.late_penalty)}/- less` : late.label, tone: r.late_excused ? 'neutral' : late.tone }) %></span><% } %>
                   <% if (!r.elsewhere && !rowLocked) { %>
                     <%# To check: a one-tap fix for each reason; Looks fine takes the row off To check (saved with Save). %>
                     <input type="hidden" name="row_checked_<%= r.id %>" value="1" id="chk-<%= r.id %>"<%= r.checked ? '' : ' disabled' %>>
-                    <% if (toCheck || excusable || r.checked) { %>
+                    <% if (toCheck || excusable || shortable || r.checked || r.full_day) { %>
                       <span class="d-flex flex-wrap gap-1 align-items-center mt-1 jt-check-actions">
                         <% if (s && ['no_out', 'no_in'].includes(s.flag)) { %>
                           <button class="btn btn-outline-secondary btn-sm py-0" type="button" @click="fill(<%= r.id %>, <%= grid.fullHours %>)" title="Paid hours: the full day">Full day</button>
@@ -254,6 +257,13 @@
                             <span class="form-check-label">Excuse late</span>
                           </label>
                         <% } %>
+                        <% if (shortable || r.full_day) { %>
+                          <label class="form-check small mb-0" title="Worked <%= s?.hours ?? '?' %> h: pay the full day (<%= grid.fullHours %> h) as agreed; say why in the note">
+                            <input class="form-check-input" type="checkbox" name="row_fullday_<%= r.id %>" value="1" x-model="fullDay"<%= r.full_day ? ' checked' : '' %>
+                              @change="const box = $el.closest('tr').querySelector('input[name=row_hours]'); if (!box) return; if ($el.checked) { box.dataset.was = box.value; box.value = '<%= grid.fullHours %>'; box.classList.remove('is-invalid'); } else box.value = box.dataset.was ?? '<%= r.pay.paid_hours ?? '' %>'">
+                            <span class="form-check-label">Pay full day</span>
+                          </label>
+                        <% } %>
                         <% if (toCheck) { %><button class="btn btn-link btn-sm p-0" type="button" @click="looksFine(<%= r.id %>)">Looks fine</button>
                         <% } else if (r.checked) { %><span class="jt-sub text-success-emphasis"><i class="bi bi-check2"></i> Checked</span><% } %>
                       </span>
@@ -261,7 +271,7 @@
                   <% } %></td>
                 <% if (all) { %><td class="text-nowrap"><%= r.site_name %><% if (r.locked) { %><span class="jt-sub"><%= grid.sites.find((x) => x.site.id === r.site_id)?.confirmation ? 'Confirmed' : 'Not marked here' %></span><% } %></td><% } %>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.first_in ?? '—' %></td>
-                <td class="font-monospace small d-none d-md-table-cell"><%= s?.last_out ?? '—' %><% if (s && s.punches.length > 2) { %><span class="jt-sub text-nowrap" title="All punches"><%= s.punches.join(' · ') %></span><% } %></td>
+                <td class="font-monospace small d-none d-md-table-cell"><%= s?.last_out ?? '—' %><% if (s && s.punches.length > 2) { %><span class="jt-sub" title="All punches"><%= s.punches.join(' · ') %></span><% } %></td>
                 <td class="text-end jt-num d-none d-md-table-cell"><%= s?.hours ?? '—' %></td>
                 <td>
                   <% if (r.elsewhere) { %>
@@ -285,9 +295,10 @@
                 </td>
                 <td class="text-end">
                   <% if (r.elsewhere) { %>—
-                  <% } else if (rowLocked) { %><span class="jt-num"><%= r.paid_hours ?? '—' %></span><input type="hidden" name="row_hours" value="<%= r.paid_hours ?? '' %>">
+                  <% } else if (rowLocked) { %><span class="jt-num"><%= r.paid_hours ?? '—' %></span><input type="hidden" name="row_hours" value="<%= r.paid_hours ?? '' %>"><% if (r.full_day) { %><span class="jt-sub">worked <%= s?.hours ?? '?' %> h</span><input type="hidden" name="row_fullday_<%= r.id %>" value="1"><% } %>
                   <% } else { %>
-                    <input class="form-control form-control-sm text-end<%= issue || (r.paid_hours === null && ['present', 'half'].includes(r.status)) ? ' is-invalid' : '' %>" name="row_hours" value="<%= issue ? issue.value : (r.paid_hours ?? '') %>" data-for="<%= r.id %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong.">
+                    <input class="form-control form-control-sm text-end<%= issue || (r.paid_hours === null && ['present', 'half'].includes(r.status)) ? ' is-invalid' : '' %>" name="row_hours" value="<%= issue ? issue.value : (r.paid_hours ?? '') %>" data-for="<%= r.id %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong." :readonly="fullDay">
+                    <span class="jt-sub text-success-emphasis text-nowrap" x-show="fullDay" x-cloak>worked <%= s?.hours ?? '?' %> h</span>
                     <% if (issue) { %><span class="jt-sub text-danger-emphasis">Not saved: up to <%= grid.fullHours %> this day<%= grid.fullHours < 10 ? ' (a full day)' : '' %></span>
                     <% } else if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
                   <% } %>
@@ -307,7 +318,7 @@
                 <td class="d-none d-md-table-cell">
                   <% if (r.elsewhere) { %><span class="small"><%= r.note %></span>
                   <% } else if (rowLocked) { %><span class="small"><%= r.note %></span><input type="hidden" name="row_note" value="<%= r.note %>">
-                  <% } else { %><input class="form-control form-control-sm" name="row_note" value="<%= r.note %>" maxlength="255" placeholder="e.g. Left early, sick" :placeholder="excuse ? 'Why is the lateness excused?' : 'e.g. Left early, sick'" :required="excuse" aria-label="Note for <%= r.name %>"><% } %>
+                  <% } else { %><input class="form-control form-control-sm" name="row_note" value="<%= r.note %>" maxlength="255" placeholder="e.g. Left early, sick" :placeholder="fullDay ? 'What was agreed? (paid a full day)' : excuse ? 'Why is the lateness excused?' : 'e.g. Left early, sick'" :required="excuse || fullDay" aria-label="Note for <%= r.name %>"><% } %>
                 </td>
               </tr>
             <% }) %>

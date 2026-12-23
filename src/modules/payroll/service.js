@@ -143,7 +143,7 @@ async function workedOut(trx, siteId, weekStart, exceptPayrollId = null) {
   const days = [sundayBefore(weekStart), ...weekDays(weekStart).days]; // a Sunday is only saved once opened
   const rows = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id').join('sites as s', 's.id', 'a.site_id')
     .where((w) => (siteId === null ? w : w.where('e.site_id', siteId))).whereIn('a.day', days) // the company payroll: everyone
-    .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'a.overtime_hours', 'a.site_id', 'e.hourly_rate', 's.name as site_name');
+    .select('a.employee_id', 'a.day', 'a.status', 'a.paid_hours', 'a.late_penalty', 'a.overtime_hours', 'a.site_id', 'a.full_day', 'a.hours as worked', 'a.note', 'e.hourly_rate', 's.name as site_name');
   const rules = await payRules();
   // Closed days aren't paid (the client's choice, 2026-12-22), even if something was saved on one.
   const closed = await trx('closed_days').whereIn('day', days).select('day', 'site_id');
@@ -163,7 +163,9 @@ async function workedOut(trx, siteId, weekStart, exceptPayrollId = null) {
     // A full Saturday (8.5 h) or Sunday (8.25 h) pays a full day: each day's hours count as their share of it.
     const full = fullHours(r.day, rules);
     const payHours = full === weekday ? hours : (hours * weekday) / full;
-    p.detail[r.day] = { status: r.status, site: r.site_name, hours, late, ...(overtime ? { overtime } : {}), ...(full !== weekday && hours ? { full } : {}) };
+    // Paid a full day as agreed (To check): what the punches showed, and why, stay with it.
+    const agreed = WORKED.has(r.status) && r.full_day ? { worked: r.worked === null ? null : Number(r.worked), why: r.note ?? null } : null;
+    p.detail[r.day] = { status: r.status, site: r.site_name, hours, late, ...(overtime ? { overtime } : {}), ...(full !== weekday && hours ? { full } : {}), ...(agreed ? { agreed } : {}) };
     p.pay_hours += payHours;
     p.days += ATTENDANCE[r.status]?.days ?? 0;
     p.hours = round(p.hours + hours);
@@ -357,7 +359,7 @@ export async function getPayroll(id) {
   for (const s of p.slips) {
     const stored = JSON.parse(s.days_detail || '{}');
     s.detail = Object.fromEntries(Object.entries(stored).map(([day, d]) => [day, d.status]));
-    s.day_hours = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.hours !== undefined).map(([day, d]) => [day, { hours: d.hours, late: d.late, overtime: d.overtime ?? 0, full: d.full ?? null }]));
+    s.day_hours = Object.fromEntries(Object.entries(stored).filter(([, d]) => d.hours !== undefined).map(([day, d]) => [day, { hours: d.hours, late: d.late, overtime: d.overtime ?? 0, full: d.full ?? null, agreed: d.agreed ?? null }]));
     // Paid for more hours than worked when a short day (Saturday, Sunday) was worked: its share of a full day.
     s.paid_as = s.pay_hours !== null && Math.abs(Number(s.pay_hours) - Number(s.hours)) >= 0.005 ? Number(s.pay_hours) : null;
     s.hourly = s.hours !== null; // false: a payslip from before pay by the hour (days × daily rate)
