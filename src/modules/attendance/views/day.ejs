@@ -245,23 +245,30 @@
                   <% if (!r.elsewhere && !rowLocked) { %>
                     <%# To check: a one-tap fix for each reason; Looks fine takes the row off To check (saved with Save). %>
                     <input type="hidden" name="row_checked_<%= r.id %>" value="1" id="chk-<%= r.id %>"<%= r.checked ? '' : ' disabled' %>>
-                    <% if (toCheck || excusable || shortable || r.checked || r.full_day) { %>
+                    <% if (toCheck || excusable || shortable || r.checked || r.full_day || r.overtime_offered > 0) { %>
                       <span class="d-flex flex-wrap gap-1 align-items-center mt-1 jt-check-actions">
                         <% if (s && ['no_out', 'no_in'].includes(s.flag)) { %>
                           <button class="btn btn-outline-secondary btn-sm py-0" type="button" @click="fill(<%= r.id %>, <%= grid.fullHours %>)" title="Paid hours: the full day">Full day</button>
                           <% if (r.fill_hours !== null && r.fill_hours !== grid.fullHours) { %><button class="btn btn-outline-secondary btn-sm py-0" type="button" @click="fill(<%= r.id %>, <%= r.fill_hours %>)" title="As if the missing punch were at the usual time">Same as punches (<%= r.fill_hours %> h)</button><% } %>
                         <% } %>
                         <% if (excusable) { %>
-                          <label class="form-check small mb-0" title="No <%= fmt.money(r.pay.late_penalty) %>/- late deduction this day; say why in the note">
+                          <label class="jt-tick is-warn" title="No <%= fmt.money(r.pay.late_penalty) %>/- late deduction this day; say why in the note">
                             <input class="form-check-input" type="checkbox" name="row_excuse_<%= r.id %>" value="1" x-model="excuse"<%= r.late_excused ? ' checked' : '' %>>
-                            <span class="form-check-label">Excuse late</span>
+                            <span>Excuse late</span>
                           </label>
                         <% } %>
                         <% if (shortable || r.full_day) { %>
-                          <label class="form-check small mb-0" title="Worked <%= s?.hours ?? '?' %> h: pay the full day (<%= grid.fullHours %> h) as agreed; say why in the note">
+                          <label class="jt-tick is-ok" title="Worked <%= s?.hours ?? '?' %> h: pay the full day (<%= grid.fullHours %> h) as agreed; say why in the note">
                             <input class="form-check-input" type="checkbox" name="row_fullday_<%= r.id %>" value="1" x-model="fullDay"<%= r.full_day ? ' checked' : '' %>
                               @change="const box = $el.closest('tr').querySelector('input[name=row_hours]'); if (!box) return; if ($el.checked) { box.dataset.was = box.value; box.value = '<%= grid.fullHours %>'; box.classList.remove('is-invalid'); } else box.value = box.dataset.was ?? '<%= r.pay.paid_hours ?? '' %>'">
-                            <span class="form-check-label">Pay full day</span>
+                            <span>Pay full day</span>
+                          </label>
+                        <% } %>
+                        <%# Overtime: only offered when they clocked out long enough after the end (pay rules); paid once ticked. %>
+                        <% if (r.overtime_offered > 0) { %>
+                          <label class="jt-tick is-info" title="Clocked out at <%= s?.last_out %>: overtime is counted from the end of the day. Paid only if approved.">
+                            <input class="form-check-input" type="checkbox" name="row_overtime_<%= r.id %>" value="1"<%= r.overtime_hours > 0 ? ' checked' : '' %>>
+                            <span>Approve <%= fmt.hm(r.overtime_offered) %> overtime</span>
                           </label>
                         <% } %>
                         <% if (toCheck) { %><button class="btn btn-link btn-sm p-0" type="button" @click="looksFine(<%= r.id %>)">Looks fine</button>
@@ -271,7 +278,7 @@
                   <% } %></td>
                 <% if (all) { %><td class="text-nowrap"><%= r.site_name %><% if (r.locked) { %><span class="jt-sub"><%= grid.sites.find((x) => x.site.id === r.site_id)?.confirmation ? 'Confirmed' : 'Not marked here' %></span><% } %></td><% } %>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.first_in ?? '—' %></td>
-                <td class="font-monospace small d-none d-md-table-cell"><%= s?.last_out ?? '—' %><% if (s && s.punches.length > 2) { %><span class="jt-sub" title="All punches"><%= s.punches.join(' · ') %></span><% } %></td>
+                <td class="font-monospace small d-none d-md-table-cell"><%= s?.last_out ?? '—' %><% if (s && s.punches.length > 2) { %><span class="jt-sub" title="All punches"><% for (let i = 0; i < s.punches.length; i += 2) { %><span class="d-block text-nowrap"><%= s.punches.slice(i, i + 2).join('–') %></span><% } %></span><% } %></td>
                 <td class="text-end jt-num d-none d-md-table-cell"><%= s?.hours ?? '—' %></td>
                 <td>
                   <% if (r.elsewhere) { %>
@@ -302,16 +309,11 @@
                     <% if (issue) { %><span class="jt-sub text-danger-emphasis">Not saved: up to <%= grid.fullHours %> this day<%= grid.fullHours < 10 ? ' (a full day)' : '' %></span>
                     <% } else if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
                   <% } %>
-                  <%# Overtime: only offered when they clocked out long enough after the end (pay rules); paid once ticked. %>
+                  <%# Overtime on a locked day: shown, not changeable. %>
                   <% if (!r.elsewhere && r.overtime_offered > 0) { %>
                     <% if (rowLocked) { %>
                       <span class="jt-sub text-nowrap<%= r.overtime_hours > 0 ? ' text-success-emphasis' : '' %>">Overtime <%= fmt.hm(r.overtime_offered) %>: <%= r.overtime_hours > 0 ? 'approved' : 'not approved' %></span>
                       <% if (r.overtime_hours > 0) { %><input type="hidden" name="row_overtime_<%= r.id %>" value="1"><% } %>
-                    <% } else { %>
-                      <label class="form-check jt-ot mt-1 text-nowrap small" title="Clocked out at <%= s?.last_out %>: overtime is counted from the end of the day. Paid only if approved.">
-                        <input class="form-check-input" type="checkbox" name="row_overtime_<%= r.id %>" value="1"<%= r.overtime_hours > 0 ? ' checked' : '' %>>
-                        <span class="form-check-label">Approve <%= fmt.hm(r.overtime_offered) %> overtime</span>
-                      </label>
                     <% } %>
                   <% } %>
                 </td>
