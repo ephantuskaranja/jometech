@@ -210,6 +210,8 @@ test('To check has actions: fill a missing punch, excuse a late arrival (with th
   assert.match(page, /changes not saved/, 'the bar counts what isn’t saved');
   assert.match(page, /beforeunload/, 'leaving with unsaved changes asks first');
   assert.match(page, /@submit="saving = true"/, 'saving doesn’t ask');
+  assert.match(page, /this\.looksFine\(id\); this\.reattn\(\); \}/, 'Full day clears the needs-input highlight at once');
+  assert.match(page, /@change="recount\(\); reattn\(\)"/, 'typed hours or a status clear it too');
 
   let res = await svc.saveDay(siteA.id, MON2, [{ employee_id: homeOnly, status: 'present', note: null, excuse: true }], actor);
   assert.match(res.problems[0]?.message ?? '', /Say why Test Stays Home’s lateness is excused/, 'a reason is needed');

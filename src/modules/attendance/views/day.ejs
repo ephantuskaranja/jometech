@@ -175,25 +175,32 @@
     rows() { return [...this.$root.closest('form').querySelectorAll('tr[data-tags]')]; },
     untag(id) { const row = this.$root.closest('form').querySelector(`tr[data-row='${id}']`); row.dataset.tags = row.dataset.tags.split(' ').filter((t) => t !== 'check').join(' '); this.bump++; },
     looksFine(id) { this.$root.closest('form').querySelector(`#chk-${id}`).disabled = false; this.untag(id); this.done = true; this.recount(); },
-    fill(id, hours) { const box = this.$root.closest('form').querySelector(`input[name=row_hours][data-for='${id}']`); if (!('was' in box.dataset)) box.dataset.was = box.value; box.value = hours; box.classList.remove('is-invalid'); this.looksFine(id); },
+    fill(id, hours) { const box = this.$root.closest('form').querySelector(`input[name=row_hours][data-for='${id}']`); if (!('was' in box.dataset)) box.dataset.was = box.value; box.value = hours; box.classList.remove('is-invalid'); this.looksFine(id); this.reattn(); },
     undo(id) { const form = this.$root.closest('form'); form.querySelector(`#chk-${id}`).disabled = true; const box = form.querySelector(`input[name=row_hours][data-for='${id}']`);
       if (box && 'was' in box.dataset) { box.value = box.dataset.was; delete box.dataset.was; } const row = form.querySelector(`tr[data-row='${id}']`); row.dataset.tags = [...row.dataset.tags.split(' ').filter(Boolean), 'check'].join(' ');
-      this.done = false; this.bump++; this.recount(); },
+      this.done = false; this.bump++; this.recount(); this.reattn(); },
     fieldState(el) { return el.type === 'checkbox' ? String(el.checked) : el.type === 'hidden' ? String(el.disabled) : el.value; },
     fields(row) { return row.querySelectorAll('input, select, textarea'); },
     snapshot() { this.rows().forEach((row) => this.fields(row).forEach((el) => { el.dataset.init = this.fieldState(el); })); },
     recount() { this.changes = this.rows().filter((row) => [...this.fields(row)].some((el) => 'init' in el.dataset && el.dataset.init !== this.fieldState(el))).length; },
+    /* A row's needs-input state follows what is on the page: highlight, the To fill / Present / Not in tags, the hint. */
+    reattn() { this.rows().forEach((row) => { const st = row.querySelector('select[name=row_status]'); if (!st) return; const box = row.querySelector('input[name=row_hours]');
+        const worked = ['present', 'half'].includes(st.value); const noHours = worked && Boolean(box) && box.value.trim() === ''; const need = !st.value || noHours || Boolean(box?.classList.contains('is-invalid'));
+        row.classList.toggle('jt-row-attn', need); row.toggleAttribute('data-attn', need); row.querySelector('.jt-need-hours')?.toggleAttribute('hidden', !noHours);
+        const keep = row.dataset.tags.split(' ').filter((t) => t && !['fill', 'present', 'out'].includes(t));
+        row.dataset.tags = [...keep, need && 'fill', worked && 'present', ['absent', 'sick', 'leave', 'off', 'holiday'].includes(st.value) && 'out'].filter(Boolean).join(' '); });
+      this.bump++; },
     guard() { this.snapshot(); window.addEventListener('beforeunload', (e) => { if (this.changes && !this.saving) { e.preventDefault(); e.returnValue = ''; } }); },
-    approveAll() { this.rows().filter((el) => this.shown(el)).forEach((el) => el.querySelectorAll('input[name^=row_overtime_]').forEach((box) => { box.checked = true; })); this.recount(); },
+    approveAll() { this.rows().filter((el) => this.shown(el)).forEach((el) => el.querySelectorAll('input[name^=row_overtime_]').forEach((box) => { box.checked = true; })); this.recount(); this.reattn(); },
     n(tag) { this.q; this.only; this.bump; return this.rows().filter((el) => this.inView(el) && (tag === 'all' || el.dataset.tags.split(' ').includes(tag))).length; },
     inView(el) { const q = this.q.trim().toLowerCase(); return (!q || el.dataset.name.includes(q)) && (!this.only || el.dataset.site === this.only); },
-    copyLast() { this.$root.querySelectorAll('select[data-employee]').forEach((el) => { if (!el.value && this.copy[el.dataset.employee]) el.value = this.copy[el.dataset.employee]; }); this.recount(); },
+    copyLast() { this.$root.querySelectorAll('select[data-employee]').forEach((el) => { if (!el.value && this.copy[el.dataset.employee]) el.value = this.copy[el.dataset.employee]; }); this.recount(); this.reattn(); },
     shown(el) { this.bump; return this.inView(el) && (this.tab === 'all' || el.dataset.tags.split(' ').includes(this.tab)); },
     nextInput() { this.q = ''; this.only = ''; if (this.tab !== 'fill') this.tab = 'all'; const rows = [...this.$root.querySelectorAll('tr[data-attn]')]; if (!rows.length) return; this.at = (this.at + 1) % rows.length; const row = rows[this.at];
       rows.forEach((r) => r.classList.remove('jt-row-now')); row.classList.add('jt-row-now'); row.dispatchEvent(new CustomEvent('jt:show-row', { bubbles: true })); row.scrollIntoView({ block: 'center', behavior: 'smooth' });
       (row.querySelector('.is-invalid') ?? row.querySelector('select, input:not([type=hidden])'))?.focus({ preventScroll: true }); } }"
   x-init="guard(); tab = sessionStorage.getItem('jt.attendanceTab') || 'all'; $watch('tab', (v) => sessionStorage.setItem('jt.attendanceTab', v))<%- focusNext ? '; $nextTick(() => nextInput())' : '' %>"
-  @invalid.capture="$event.target.closest('tr')?.dispatchEvent(new CustomEvent('jt:show-row', { bubbles: true }))" @input="recount()" @change="recount()" @submit="saving = true">
+  @invalid.capture="$event.target.closest('tr')?.dispatchEvent(new CustomEvent('jt:show-row', { bubbles: true }))" @input="recount()" @change="recount(); reattn()" @submit="saving = true">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <input type="hidden" name="site" value="<%= place.id %>">
   <input type="hidden" name="day" value="<%= day %>">
@@ -317,7 +324,7 @@
                     <input class="form-control form-control-sm text-end<%= issue || (r.paid_hours === null && ['present', 'half'].includes(r.status)) ? ' is-invalid' : '' %>" name="row_hours" value="<%= issue ? issue.value : (r.paid_hours ?? '') %>" data-for="<%= r.id %>" inputmode="decimal" data-number="decimal" aria-label="Paid hours for <%= r.name %>" title="From the punches and the pay rules. Change it if a punch is missing or wrong." :readonly="fullDay">
                     <span class="jt-sub text-success-emphasis text-nowrap" x-show="fullDay" x-cloak>worked <%= s?.hours ?? '?' %> h</span>
                     <% if (issue) { %><span class="jt-sub text-danger-emphasis">Not saved: up to <%= grid.fullHours %> this day<%= grid.fullHours < 10 ? ' (a full day)' : '' %></span>
-                    <% } else if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap">Enter the hours</span><% } %>
+                    <% } else if (r.paid_hours === null && ['present', 'half'].includes(r.status)) { %><span class="jt-sub text-nowrap jt-need-hours">Enter the hours</span><% } %>
                   <% } %>
                   <%# Overtime on a locked day: shown, not changeable. %>
                   <% if (!r.elsewhere && r.overtime_offered > 0) { %>
@@ -345,7 +352,7 @@
       <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i><strong class="text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }) %> · <%= place.name %>:</strong>&nbsp;save as you go. Confirm when everyone is marked: <%= all ? 'every site is then' : 'it is then' %> ready for payroll.</span>
       <div class="jt-savebar-actions">
         <span class="jt-unsaved" x-show="changes" x-cloak role="status"><i class="bi bi-pencil"></i><span x-text="changes === 1 ? '1 change not saved' : `${changes} changes not saved`"></span></span>
-        <% if (attnCount) { %><button class="btn jt-btn-quiet text-nowrap" type="button" @click="nextInput()" title="Go to the next row that still needs a status or hours"><i class="bi bi-arrow-down-circle"></i>Next to fill (<%= attnCount %>)</button><% } %>
+        <% if (attnCount) { %><button class="btn jt-btn-quiet text-nowrap" type="button" x-show="n('fill')" @click="nextInput()" title="Go to the next row that still needs a status or hours"><i class="bi bi-arrow-down-circle"></i><span x-text="`Next to fill (${n('fill')})`">Next to fill (<%= attnCount %>)</span></button><% } %>
         <button class="btn btn-outline-primary" type="submit" name="action" value="save"><i class="bi bi-check2"></i>Save</button>
         <button class="btn btn-primary" type="submit" name="action" value="confirm"><i class="bi bi-lock"></i><%= all ? 'Save and confirm every site' : 'Save and confirm the day' %></button>
       </div>
