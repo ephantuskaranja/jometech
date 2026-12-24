@@ -103,11 +103,11 @@ router.post('/attendance', manage, async (req, res) => {
       : await attendance.saveDay(site.id, day, rows, req, { confirm });
     const savedText = `Saved ${saved} ${saved === 1 ? 'person' : 'people'}.`;
     if (problems.length) {
-      req.session.flash = { type: 'warning', text: `${savedText} Not saved: ${problems.map((p) => p.message).join(' ')}${confirm ? ' The day isn’t confirmed yet.' : ''}` };
+      req.session.flash = { type: 'warning', text: `${savedText} Not saved: ${problems.map((p) => p.message).join(' ')}${confirm ? ' The day isn’t locked yet.' : ''}` };
     } else if (confirmError) {
       req.session.flash = { type: 'warning', text: `${savedText} ${confirmError}` };
     } else {
-      req.session.flash = { type: 'success', text: confirm ? `${site.id === 'all' ? 'Every site' : site.name}, ${res.locals.fmt.date(`${day}T12:00:00Z`)}: confirmed. It is now ready for payroll.` : `${savedText} Confirm the day when everyone is marked.` };
+      req.session.flash = { type: 'success', text: confirm ? `${site.id === 'all' ? 'Every site' : site.name}, ${res.locals.fmt.date(`${day}T12:00:00Z`)}: locked for payroll.` : `${savedText} You can edit and save again; lock the day for payroll when everyone is marked.` };
     }
     // Back on the page: the rows not saved keep what was typed, and the next row needing input is brought into view.
     req.session.attendanceIssues = { site: site.id, day, rows: Object.fromEntries(problems.map((p) => [p.employee_id, { value: p.value, message: p.message }])) };
@@ -132,7 +132,7 @@ router.post('/attendance/sunday', manage, async (req, res) => {
       req.session.flash = { type: 'success', text: 'This Sunday is closed again: not a working day.' };
     } else {
       await openSunday(site.id, day, req.body.reason, req);
-      req.session.flash = { type: 'success', text: 'Sunday opened for work. Mark it like any other day and confirm it; it is paid with next week’s payroll.' };
+      req.session.flash = { type: 'success', text: 'Sunday opened for work. Mark it like any other day and lock it for payroll; it is paid with next week’s payroll.' };
     }
   } catch (err) {
     if (!err.expose) throw err;
@@ -146,7 +146,7 @@ router.post('/attendance/reopen', reopen, async (req, res) => {
   try {
     if (site.id === 'all') await attendance.reopenAllSites(req.user.sites, day, req, { reason: req.body.reason });
     else await attendance.reopenDay(site.id, day, req, { reason: req.body.reason });
-    req.session.flash = { type: 'warning', text: 'Reopened: the day can be changed again. Confirm it when done.' };
+    req.session.flash = { type: 'warning', text: 'Reopened: the day can be changed again. Lock it for payroll when done.' };
   } catch (err) {
     if (!err.expose) throw err;
     req.session.flash = { type: 'warning', text: err.message };

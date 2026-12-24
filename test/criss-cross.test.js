@@ -88,12 +88,12 @@ test('he is paid once, on the company payroll, which waits for every site’s da
   // Take back Site A's Friday: the payroll waits for it.
   await post(manager, '/attendance/reopen', { site: siteA.id, day: friday });
   let res = await post(manager, '/payroll', { week: WEEK });
-  assert.match((await manager.get(res.headers.location)).text, new RegExp(`Not confirmed yet: Test Site A ${friday}`));
+  assert.match((await manager.get(res.headers.location)).text, new RegExp(`Not locked yet: Test Site A ${friday}`));
   assert.equal(await db('payrolls').where({ week_start: WEEK }).first(), undefined);
   const page = (await manager.get(`/payroll?week=${WEEK}`)).text;
   assert.match(page, /Test Site A/);
   assert.match(page, /Test Site B/);
-  assert.match(page, /Every site’s days must be confirmed first \(1 not yet\)/);
+  assert.match(page, /Every site’s days must be locked for payroll first \(1 not yet\)/);
   await save(supervisorA, siteA, friday, [[leon, 'present'], [homeOnly, 'present']], 'confirm');
 
   res = await post(manager, '/payroll', { week: WEEK });
@@ -140,12 +140,15 @@ test('admins and managers mark every site on one list, with a Site column; the a
   assert.match(page, /<th>Site<\/th>/);
   assert.match(page, new RegExp(`<option value="${siteB.id}">Test Site B \\(\\d+\\)</option>`), 'narrow it to one site');
   assert.match(page, new RegExp(`x-data="[^"]*only: '${siteB.id}'`), 'the site asked for (e.g. from Payroll) is picked');
-  assert.match(page, /Save and confirm every site/);
+  assert.match(page, /Save &amp; lock for payroll<small>Every site · can’t be edited unless reopened<\/small>/);
+  assert.match(page, /Save for now<small>You can edit and save again<\/small>/);
+  assert.match(page, /type="button" @click="askLock\(\)"><i class="bi bi-lock"><\/i><span>Save &amp; lock for payroll/, 'asks before locking');
+  assert.match(page, /id="lock-day"[\s\S]*Save and lock for payroll\?[\s\S]*Everything on this page is saved, then the day is locked at every site: it goes to payroll and <strong>can’t be edited<\/strong> unless a manager reopens it, with a reason\.[\s\S]*name="action" value="confirm"><i class="bi bi-lock"><\/i>Save &amp; lock<\/button>/, 'in the app’s own modal, saying it saves too');
   for (const tab of ['All', 'To fill', 'To check', 'Present', 'Not in']) assert.match(page, new RegExp(`@click="tab = '[a-z]+'">${tab} \\(`), `${tab} tab`);
   assert.match(page, /data-tags="[a-z ]*"/, 'each row tagged for the tabs');
   assert.match(page, /data-paginate="on" x-effect="q; only; tab; bump;/, 'in pages, made from what the tabs and search leave');
   assert.equal((page.match(/name="row_employee"/g) ?? []).length, (page.match(/<tr data-row=/g) ?? []).length, 'every row is in the form, whatever page it is on');
-  assert.match(page, /Not confirmed yet this week:/, 'the week’s other days still to confirm');
+  assert.match(page, /Not locked yet this week:/, 'the week’s other days still to confirm');
   const leonRow = page.slice(page.indexOf('Test Crisscross Leon'));
   assert.match(leonRow.slice(0, 2000), /Test Site A/, 'Leon on the site of his first punch');
   assert.equal((page.match(/>Test Crisscross Leon</g) ?? []).length, 1, 'each person once');
@@ -165,7 +168,7 @@ test('one list, every site: confirming waits for every site, then confirms them 
 
   let res = await svc.saveAllSites(sites, thursday, [{ employee_id: homeOnly, status: 'absent', note: null }], actor, { confirm: true });
   assert.equal(res.saved, 1, 'Site A saved');
-  assert.match(res.confirmError, /Test Site B: Mark everyone before confirming: Test Crisscross Leon/);
+  assert.match(res.confirmError, /Test Site B: Mark everyone before locking the day: Test Crisscross Leon/);
   assert.deepEqual(await confirmedSites(), [], 'none confirmed while one site isn’t ready');
 
   res = await svc.saveAllSites(sites, thursday, [{ employee_id: homeOnly, status: 'absent', note: null }, { employee_id: leon, status: 'present', note: null, paid_hours: '10' }], actor, { confirm: true });

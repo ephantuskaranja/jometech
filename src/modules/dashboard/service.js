@@ -107,7 +107,7 @@ async function people(user, site, siteIds, known) {
       db('attendance_confirmations').where({ site_id: site.id, day: today }).first('day'),
     ]);
     items.push({ label: 'Staff here', value: staff, foot: `active at ${site.name}`, icon: 'people', href: '/employees' });
-    items.push({ label: 'Today’s attendance', value: confirmed ? 'Done' : 'Not yet', foot: confirmed ? 'confirmed' : 'not confirmed', icon: 'calendar-check', href: '/attendance', tone: confirmed ? null : 'warn' });
+    items.push({ label: 'Today’s attendance', value: confirmed ? 'Done' : 'Not yet', foot: confirmed ? 'locked for payroll' : 'not locked', icon: 'calendar-check', href: '/attendance', tone: confirmed ? null : 'warn' });
   }
   if (can(user, 'payroll.manage', 'payroll.approve')) {
     const [drafts, checked] = await Promise.all([

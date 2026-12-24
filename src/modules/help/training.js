@@ -148,8 +148,8 @@ export const SHEETS = {
       { title: 'Attendance, each day', where: 'Staff → Attendance', steps: [
         'Tap **Import punches** and upload the clock machine’s file.',
         'Correct anyone the machine got wrong. No clock-out? Type their paid hours. Office staff who don’t clock in come marked Present: change them only if away.',
-        'Stayed over an hour after closing? Tick **Approve** under their paid hours only if you agreed the overtime.',
-        'Tap **Save and confirm**. Sunday worked? First **Open this Sunday for work**, with the reason.'] },
+        'Stayed over an hour after closing? Tick **Approve** (… overtime) under their name only if you agreed it.',
+        'Tap **Save for now** as you go, then **Save & lock for payroll** when everyone is marked (it asks first, saves, then locks; once locked, only a manager can reopen it). Sunday worked? First **Open this Sunday for work**, with the reason.'] },
       { title: 'Our own vehicles', where: 'Vehicles → Trips', steps: [
         'Tap **Record a trip** the same day.',
         'Choose the vehicle and driver. Add each place and the reason.'] },

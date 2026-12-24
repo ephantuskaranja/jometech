@@ -1,7 +1,7 @@
 <%#
   One site's day: everyone, filled in from the clock-in punches; the supervisor changes the exceptions,
-  saves, then confirms the day (locked for payroll; a manager can reopen it).
-  Admins and managers (all): every site's day on one list, with a Site column; confirming confirms every site.
+  saves (Save for now), or saves and locks the day for payroll (Save & lock for payroll, after a modal asks; a manager can reopen it).
+  Admins and managers (all): every site's day on one list, with a Site column; locking locks every site.
 %>
 <%
   const closedSunday = Boolean(grid.sunday && !grid.sunday.open);
@@ -21,7 +21,7 @@
   heading: `Attendance · ${place.name}`,
   sub: grid.sunday
     ? `Sunday: worked only when opened for work. Then ${rules.sunday_start}–${rules.sunday_end}, break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours. Clocked in after ${rules.sunday_grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.sunday_late_until}: only the hours worked. Worked in full it pays a full day; less, its share. Paid with next week’s payroll.`
-    : `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day${grid.shortDay ? ': worked in full it pays a full day; less, its share' : ''}. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save, then confirm the day.`,
+    : `Filled in from the clock-in machines. Paid by the hour: ${rules.day_start}–${rules.day_end} (Saturday to ${rules.saturday_end}), break ${rules.break_start}–${rules.break_end}, so ${grid.fullHours} hours this day${grid.shortDay ? ': worked in full it pays a full day; less, its share' : ''}. Clocked in after ${rules.grace_until}: ${fmt.money(rules.late_penalty)}/- less; after ${rules.late_until}: only the hours worked. Change what’s wrong, save for now, then lock the day for payroll.`,
   actions: [...(canSetRules ? [{ label: 'Pay rules', href: '/payroll/rules', icon: 'sliders' }] : []), { label: 'Import punches', href: '/attendance/import', icon: 'upload' }],
 }) %>
 <%- include('partials/staff-tabs', { tab: 'attendance' }) %>
@@ -43,7 +43,7 @@
   <% if (waiting.length) { %>
     <%# This week's other days that payroll is still waiting for. %>
     <div class="card-body border-top py-2 small d-flex flex-wrap gap-2 align-items-center">
-      <i class="bi bi-hourglass-split text-warning-emphasis"></i><span class="fw-semibold">Not confirmed yet this week:</span>
+      <i class="bi bi-hourglass-split text-warning-emphasis"></i><span class="fw-semibold">Not locked yet this week:</span>
       <% waiting.forEach((w, i) => { %>
         <a href="<%= all ? `/attendance?day=${w.day}` : href({ day: w.day }) %>"><%= new Date(`${w.day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric' }) %></a><% if (all) { %> <span class="text-body-secondary">(<%= w.sites.join(', ') %>)</span><% } %><%= i < waiting.length - 1 ? ' ·' : '' %>
       <% }) %>
@@ -113,7 +113,7 @@
   <%# Some sites are done (or closed) while others are still being marked: their rows are only looked at. %>
   <div class="jt-info-box mb-4"><i class="bi bi-buildings"></i><span class="d-flex flex-wrap gap-2 align-items-center">
     <% grid.sites.forEach((s) => { %>
-      <span class="text-nowrap"><strong><%= s.site.name %>:</strong> <%= s.closed ? 'closed this day' : s.confirmation ? `confirmed by ${s.confirmation.confirmed_by_name ?? 'a removed user'}` : s.sunday && !s.sunday.open ? 'Sunday not opened' : 'to mark' %></span>
+      <span class="text-nowrap"><strong><%= s.site.name %>:</strong> <%= s.closed ? 'closed this day' : s.confirmation ? `locked by ${s.confirmation.confirmed_by_name ?? 'a removed user'}` : s.sunday && !s.sunday.open ? 'Sunday not opened' : 'to mark' %></span>
       <% if (s.confirmation && s.prepared.length) { %><span class="small text-body-secondary">On payroll <%= s.prepared.join(', ') %>.</span><% } %>
       <% if (s.confirmation && canReopen) { %>
         <%# Payroll prepared from this day: reopening needs a reason (it then has to be worked out again). %>
@@ -138,7 +138,7 @@
 <% } %>
 <% if (closedSunday || closedDay) { %>
 <% } else if (locked) { %>
-  <div class="jt-info-box mb-4"><i class="bi bi-lock"></i><span>Confirmed by <%= grid.confirmation.confirmed_by_name ?? 'a removed user' %>, <%= fmt.dateTime(grid.confirmation.confirmed_at) %>. Ready for payroll.</span>
+  <div class="jt-info-box mb-4"><i class="bi bi-lock"></i><span>Locked for payroll by <%= grid.confirmation.confirmed_by_name ?? 'a removed user' %>, <%= fmt.dateTime(grid.confirmation.confirmed_at) %>.</span>
     <% if (canReopen) { %>
       <% if (grid.prepared.length) { %>
         <%# Payroll was prepared from this day: locked; reopening needs a reason and sends that payroll back to be worked out again. %>
@@ -165,7 +165,7 @@
   <div class="jt-info-box mb-4"><i class="bi bi-info-circle"></i><span>No punches imported for this day at <%= place.name %> yet. <a href="/attendance/import">Import the machine’s export</a>, or mark everyone by hand<%= last ? ', or start from the last day marked' : '' %>.</span></div>
 <% } else if (!grid.confirmation && grid.rows.some((r) => !r.record && !r.elsewhere)) { %>
   <%# Sheet row 56: suggestions from the punches are filled in; nothing counts until it's saved. %>
-  <div class="jt-info-box mb-4"><i class="bi bi-info-circle"></i><span>Filled in from the punches: anyone without a punch is marked <strong>Absent</strong>. Check, change what’s wrong (sick, leave), then <strong>Save</strong>.</span></div>
+  <div class="jt-info-box mb-4"><i class="bi bi-info-circle"></i><span>Filled in from the punches: anyone without a punch is marked <strong>Absent</strong>. Check, change what’s wrong (sick, leave), then <strong>Save for now</strong>, or <strong>Save &amp; lock for payroll</strong> when it’s all right.</span></div>
 <% } %>
 
 <%# Rows needing input (not marked, no hours, or not saved) are highlighted; after a save the next one is brought into view. %>
@@ -190,6 +190,8 @@
         const keep = row.dataset.tags.split(' ').filter((t) => t && !['fill', 'present', 'out'].includes(t));
         row.dataset.tags = [...keep, need && 'fill', worked && 'present', ['absent', 'sick', 'leave', 'off', 'holiday'].includes(st.value) && 'out'].filter(Boolean).join(' '); });
       this.bump++; },
+    /* Save & lock for payroll: anything the browser would refuse (a note required) is shown first; then the modal asks. */
+    askLock() { const form = this.$el.closest('form'); if (!form.checkValidity()) { form.reportValidity(); return; } window.bootstrap.Modal.getOrCreateInstance(document.getElementById('lock-day')).show(); },
     guard() { this.snapshot(); window.addEventListener('beforeunload', (e) => { if (this.changes && !this.saving) { e.preventDefault(); e.returnValue = ''; } }); },
     approveAll() { this.rows().filter((el) => this.shown(el)).forEach((el) => el.querySelectorAll('input[name^=row_overtime_]').forEach((box) => { box.checked = true; })); this.recount(); this.reattn(); },
     n(tag) { this.q; this.only; this.bump; return this.rows().filter((el) => this.inView(el) && (tag === 'all' || el.dataset.tags.split(' ').includes(tag))).length; },
@@ -293,7 +295,7 @@
                       </span>
                     <% } %>
                   <% } %></td>
-                <% if (all) { %><td class="text-nowrap"><%= r.site_name %><% if (r.locked) { %><span class="jt-sub"><%= grid.sites.find((x) => x.site.id === r.site_id)?.confirmation ? 'Confirmed' : 'Not marked here' %></span><% } %></td><% } %>
+                <% if (all) { %><td class="text-nowrap"><%= r.site_name %><% if (r.locked) { %><span class="jt-sub"><%= grid.sites.find((x) => x.site.id === r.site_id)?.confirmation ? 'Locked' : 'Not marked here' %></span><% } %></td><% } %>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.first_in ?? '—' %></td>
                 <td class="font-monospace small d-none d-md-table-cell"><%= s?.last_out ?? '—' %><% if (s && s.punches.length > 2) { %><span class="jt-sub" title="All punches"><% for (let i = 0; i < s.punches.length; i += 2) { %><span class="d-block text-nowrap"><%= s.punches.slice(i, i + 2).join('–') %></span><% } %></span><% } %></td>
                 <td class="text-end jt-num d-none d-md-table-cell"><%= s?.hours ?? '—' %></td>
@@ -349,12 +351,34 @@
 
   <% if (grid.rows.length && !locked) { %>
     <div class="jt-savebar">
-      <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i><strong class="text-nowrap"><%= new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }) %> · <%= place.name %>:</strong>&nbsp;save as you go. Confirm when everyone is marked: <%= all ? 'every site is then' : 'it is then' %> ready for payroll.</span>
+      <% const dayShort = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }); %>
+      <span class="jt-savebar-note"><i class="bi bi-calendar-check"></i><span><strong class="text-nowrap"><%= dayShort %> · <%= place.name %>:</strong> save as you go, then lock the day for payroll when everyone is marked.</span></span>
       <div class="jt-savebar-actions">
         <span class="jt-unsaved" x-show="changes" x-cloak role="status"><i class="bi bi-pencil"></i><span x-text="changes === 1 ? '1 change not saved' : `${changes} changes not saved`"></span></span>
         <% if (attnCount) { %><button class="btn jt-btn-quiet text-nowrap" type="button" x-show="n('fill')" @click="nextInput()" title="Go to the next row that still needs a status or hours"><i class="bi bi-arrow-down-circle"></i><span x-text="`Next to fill (${n('fill')})`">Next to fill (<%= attnCount %>)</span></button><% } %>
-        <button class="btn btn-outline-primary" type="submit" name="action" value="save"><i class="bi bi-check2"></i>Save</button>
-        <button class="btn btn-primary" type="submit" name="action" value="confirm"><i class="bi bi-lock"></i><%= all ? 'Save and confirm every site' : 'Save and confirm the day' %></button>
+        <button class="btn btn-outline-primary jt-btn-2l" type="submit" name="action" value="save"><i class="bi bi-check2"></i><span>Save for now<small>You can edit and save again</small></span></button>
+        <button class="btn btn-primary jt-btn-2l" type="button" @click="askLock()"><i class="bi bi-lock"></i><span>Save &amp; lock for payroll<small><%= all ? 'Every site · can’t be edited unless reopened' : 'Can’t be edited unless reopened' %></small></span></button>
+      </div>
+    </div>
+    <%# Locking asks first, in the app's own modal (outside the sticky bar, so the backdrop sits behind it). %>
+    <div class="modal fade" id="lock-day" tabindex="-1" aria-labelledby="lock-day-title" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="lock-day-title"><i class="bi bi-lock me-2"></i>Save and lock for payroll?</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body d-grid gap-2">
+            <p class="mb-0 fw-semibold"><%= dayShort %> · <%= place.name %></p>
+            <p class="mb-0">Everything on this page is saved, then the day is locked<%= all ? ' at every site' : '' %>: it goes to payroll and <strong>can’t be edited</strong> unless a manager reopens it, with a reason.</p>
+            <p class="small text-body-secondary mb-0">If anyone still needs a status or hours, your changes are saved but the day isn’t locked.</p>
+            
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn jt-btn-quiet" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" name="action" value="confirm"><i class="bi bi-lock"></i>Save &amp; lock</button>
+          </div>
+        </div>
       </div>
     </div>
   <% } %>

@@ -119,19 +119,19 @@ test('attendance shows each person’s paid hours and lateness; no clock-out mea
   await post(supervisor, '/attendance', { ...rows, action: 'confirm', row_hours: ['10', '9', ''] });
   assert.equal(await db('attendance_confirmations').where({ site_id: site.id, day: MONDAY }).first(), undefined);
   const noOut = (await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text;
-  assert.match(noOut, /Enter the paid hours before confirming \(no clock-out\): Test Pay Cate/);
+  assert.match(noOut, /Enter the paid hours before locking the day \(no clock-out\): Test Pay Cate/);
   assert.equal((await day(cate)).paid_hours, null, 'saved without hours');
   assert.match(noOut, /Enter the hours/, 'still asked for: never shown as a full day');
 
   await post(supervisor, '/attendance', { ...rows, action: 'confirm', row_hours: ['10', '9', '11'] });
   const back = (await supervisor.get(`/attendance?site=${site.id}&day=${MONDAY}`)).text;
-  assert.match(back, /Saved 2 people\. Not saved: Paid hours for Test Pay Cate: from 0 to 10\. The day isn’t confirmed yet/, 'the others are saved');
+  assert.match(back, /Saved 2 people\. Not saved: Paid hours for Test Pay Cate: from 0 to 10\. The day isn’t locked yet/, 'the others are saved');
   assert.match(back, /value="11"/, 'what was typed stays, to correct');
   assert.match(back, /Not saved: up to 10 this day/);
   assert.match(back, /data-attn class="jt-row-attn"/, 'highlighted');
   assert.match(back, /; \$nextTick\(\(\) => nextInput\(\)\)"/, 'brought into view after the save');
   assert.match(back, /Next to fill \(1\)/);
-  assert.match(back, /<strong class="text-nowrap">Monday 12 Jan · [^<]+:<\/strong>&nbsp;save as you go/, 'the save bar names the day and site');
+  assert.match(back, /<strong class="text-nowrap">Monday 12 Jan · [^<]+:<\/strong> save as you go/, 'the save bar names the day and site');
   assert.match(back, /Paid hours<span class="jt-sub text-nowrap">Mon 12 Jan<\/span>/);
   assert.match(back, /placeholder="Find a name, number or trade"/, 'a search box');
   assert.equal(Number((await day(brian)).paid_hours), 9);
@@ -173,7 +173,7 @@ test('a Sunday is worked only once a supervisor opens it, with the reason; it is
   let page = (await supervisor.get(`/attendance?site=${site.id}&day=${SUNDAY}`).expect(200)).text;
   assert.match(page, /Sunday: not a working day at Test Pay Site/);
   assert.match(page, /Sunday not opened for work/, 'Amina clocked in: flagged');
-  assert.doesNotMatch(page, /Save and confirm the day/, 'nothing to mark yet');
+  assert.doesNotMatch(page, /Save &amp; lock for payroll/, 'nothing to mark yet');
   const rows = { site: site.id, day: SUNDAY, row_employee: [amina, brian, cate], row_status: ['present', 'off', 'off'], row_note: ['', '', ''], row_hours: ['', '', ''] };
   await post(supervisor, '/attendance', { ...rows, action: 'save' });
   assert.equal(await day(amina).then(() => db('attendance_days').where({ employee_id: amina, day: SUNDAY }).first()), undefined, 'refused while closed');

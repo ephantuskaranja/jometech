@@ -34,7 +34,7 @@
             <span class="fw-semibold me-1" style="min-width: 7rem"><%= s.name %></span>
             <% s.days.forEach((d) => { %>
               <a class="text-decoration-none" href="/attendance?<%= new URLSearchParams({ site: s.id, day: d.day }) %>">
-                <%- include('partials/pill', { text: `${label(d.day, { weekday: 'short', day: 'numeric' })}: ${d.closed ? 'closed' : d.confirmed ? 'confirmed' : 'not confirmed'}`, tone: d.closed ? 'neutral' : d.confirmed ? 'ok' : 'warn' }) %>
+                <%- include('partials/pill', { text: `${label(d.day, { weekday: 'short', day: 'numeric' })}: ${d.closed ? 'closed' : d.confirmed ? 'locked' : 'not locked'}`, tone: d.closed ? 'neutral' : d.confirmed ? 'ok' : 'warn' }) %>
               </a>
             <% }) %>
           </div>
@@ -51,10 +51,10 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="week" value="<%= week %>">
         <button class="btn btn-primary" type="submit"<%= missing.length || !sitesDays.length ? ' disabled' : '' %>><i class="bi bi-calculator"></i>Prepare payroll</button>
-        <% if (missing.length) { %><span class="small text-body-secondary">Every site’s days must be confirmed first (<%= missing.length %> not yet). A day nobody worked: mark everyone Off and confirm it.</span><% } %>
+        <% if (missing.length) { %><span class="small text-body-secondary">Every site’s days must be locked for payroll first (<%= missing.length %> not yet). A day nobody worked: mark everyone Off and confirm it.</span><% } %>
       </form>
     <% } else { %>
-      <p class="small text-body-secondary mb-0">A manager prepares the payroll once every site’s days are confirmed.</p>
+      <p class="small text-body-secondary mb-0">A manager prepares the payroll once every site’s days are locked for payroll.</p>
     <% } %>
     <% if (older.length) { %>
       <div class="small text-body-secondary">Made per site before the company payroll: <% older.forEach((o, i) => { %><a class="font-monospace" href="/payroll/<%= o.id %>"><%= o.number %></a> (<%= o.site_name %>)<%= i < older.length - 1 ? ', ' : '' %><% }) %>. Their staff stay on them for this week.</div>
@@ -65,7 +65,7 @@
 <section class="card">
   <div class="card-header"><h2 class="h6 mb-0">Recent payrolls</h2></div>
   <% if (!list.length) { %>
-    <%- include('partials/empty', { icon: 'wallet2', heading: 'No payrolls yet', text: 'Confirm each day of the week in Attendance, then prepare the payroll here.' }) %>
+    <%- include('partials/empty', { icon: 'wallet2', heading: 'No payrolls yet', text: 'Lock each day of the week for payroll in Attendance, then prepare the payroll here.' }) %>
   <% } else { %>
     <div class="jt-toolbar"><%- include('partials/list-filter', { placeholder: 'Payroll number or week', label: 'Find a payroll' }) %></div>
     <%- include('partials/list-filter-none') %>

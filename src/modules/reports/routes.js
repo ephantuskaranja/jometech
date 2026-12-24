@@ -183,7 +183,7 @@ for (const [key, path] of Object.entries(PATHS)) {
   const report = more.REPORTS[key];
   router.get(`/reports/${path}`, see, async (req, res) => {
     const { month, site, siteIds } = reportChoice(req);
-    const data = await report.fn({ month, siteIds });
+    const data = await report.fn({ month, siteIds, user: req.user });
     const qs = new URLSearchParams({ ...(report.monthly ? { month } : {}), ...(site ? { site: site.id } : {}) }).toString();
     res.render('reports/views/table-report', {
       // reportPath, not path: path is the page's address the menu uses to light up the current item.
@@ -203,7 +203,8 @@ for (const [key, path] of Object.entries(PATHS)) {
     glance.addRow([]);
     for (const k of data.kpis) glance.addRow([k.label, k.value, k.foot ?? '']);
     if (data.note) { glance.addRow([]); glance.addRow([data.note]); }
-    for (const t of data.tables) {
+    for (const table of data.tables) {
+      const t = { ...table, columns: table.columns.filter((c) => c.type !== 'files') }; // download links stay on the page
       const ws = book.addWorksheet(t.title.replace(/[\/?*[\]:]/g, '').slice(0, 31));
       ws.columns = t.columns.map((c) => ({ header: c.label, key: c.key, width: c.type === 'money' ? 16 : c.type === 'qty' ? 11 : 24, style: c.type === 'money' ? { numFmt: MONEY } : {} }));
       ws.getRow(1).font = { bold: true };

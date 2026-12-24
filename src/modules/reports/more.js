@@ -9,6 +9,7 @@ import { vehicleLabel } from '../../core/vehicle-format.js';
 //
 //   { kpis: [{ label, value, foot }], tables: [{ title, columns: [{ key, label, type }], rows, total }], note }
 //   type: 'money' | 'qty' | 'text' (default) | 'date' | 'link' (row[key] = { text, href })
+//         | 'files' (row[key] = [{ text, href, icon }], downloads; left out of the Excel)
 //
 // Sales, purchases and labour are for a month; stock value is as of now. All for one site or all of
 // the person's sites.
@@ -187,7 +188,7 @@ export async function purchases({ month, siteIds }) {
 
 // ---------- labour: attendance and wages ----------
 
-export async function labour({ month, siteIds }) {
+export async function labour({ month, siteIds, user }) {
   const { from, to } = range(month);
   const payrolls = (await db('payrolls as p').leftJoin('sites as s', 's.id', 'p.site_id').where((w) => w.whereIn('p.site_id', siteIds).orWhereNull('p.site_id')).whereBetween('p.pay_day', [from, to])
     .orderBy('p.week_start').orderBy('s.name')
@@ -203,6 +204,16 @@ export async function labour({ month, siteIds }) {
   const att = attendance.map((a) => ({ site: a.site, people: Number(a.people), present: Number(a.present), half: Number(a.half), absent: Number(a.absent), away: Number(a.away),
     worked: Number(a.present) + Number(a.half) / 2 }));
   const STATUS = { draft: 'Draft', checked: 'Checked', approved: 'Approved', paid: 'Paid', closed: 'Closed' };
+  // An approved payroll (everyone's days and pay) to download: for those who prepare or approve payroll.
+  const downloads = user?.can('payroll.manage') || user?.can('payroll.approve');
+  const files = (p) => (counted.includes(p) ? [{ text: 'Excel', href: `/payroll/${p.id}/register.xlsx`, icon: 'file-earmark-spreadsheet' }, { text: 'PDF', href: `/payroll/${p.id}/register.pdf`, icon: 'file-earmark-pdf' }] : []);
+  // Each person's pay over the month's approved payrolls.
+  const people = counted.length ? (await db('payslips as sl').join('employees as e', 'e.id', 'sl.employee_id').whereIn('sl.payroll_id', counted.map((p) => p.id))
+    .groupBy('e.id', 'e.name', 'e.number').orderBy('e.name')
+    .select('e.name', 'e.number', db.raw('COUNT(*) AS weeks'), db.raw('SUM(COALESCE(sl.pay_hours, sl.hours)) AS hours'), db.raw('SUM(sl.overtime_pay) AS overtime'),
+      db.raw('SUM(sl.late_penalties) AS late'), db.raw('SUM(sl.adjustments) AS adjustments'), db.raw('SUM(sl.net) AS net'), db.raw('SUM(sl.paid_at IS NOT NULL) AS paid')))
+    .map((r) => ({ name: r.name, number: r.number, weeks: Number(r.weeks), hours: round(Number(r.hours ?? 0)), overtime: Number(r.overtime ?? 0), late: Number(r.late ?? 0),
+      adjustments: Number(r.adjustments ?? 0), net: Number(r.net), paid: `${Number(r.paid)} of ${Number(r.weeks)}` })) : [];
   return {
     kpis: [
       { label: 'Wages', value: `KES ${fmt.money(sum(counted, 'total'))}`, foot: `${counted.length} approved payroll${counted.length === 1 ? '' : 's'}` },
@@ -211,8 +222,11 @@ export async function labour({ month, siteIds }) {
     ],
     tables: [
       { title: 'Payrolls (paid in the month)', columns: [{ key: 'number', label: 'Payroll', type: 'link' }, { key: 'site_name', label: 'Site' }, { key: 'week_start', label: 'Week of', type: 'date' }, { key: 'status', label: 'Status' },
-        { key: 'staff', label: 'Staff', type: 'qty' }, { key: 'days', label: 'Days', type: 'qty' }, { key: 'total', label: 'Total', type: 'money' }],
-        rows: payrolls.map((p) => ({ ...p, number: { text: p.number, href: `/payroll/${p.id}` }, status: STATUS[p.status] ?? p.status })), total: { number: 'Total', staff: sum(payrolls, 'staff'), days: sum(payrolls, 'days'), total: sum(payrolls, 'total') } },
+        { key: 'staff', label: 'Staff', type: 'qty' }, { key: 'days', label: 'Days', type: 'qty' }, { key: 'total', label: 'Total', type: 'money' }, ...(downloads ? [{ key: 'files', label: 'Download', type: 'files' }] : [])],
+        rows: payrolls.map((p) => ({ ...p, number: { text: p.number, href: `/payroll/${p.id}` }, status: STATUS[p.status] ?? p.status, files: files(p) })), total: { number: 'Total', staff: sum(payrolls, 'staff'), days: sum(payrolls, 'days'), total: sum(payrolls, 'total') } },
+      { title: 'Wages by person (approved payrolls)', columns: [{ key: 'name', label: 'Name' }, { key: 'number', label: 'Number' }, { key: 'weeks', label: 'Weeks', type: 'qty' }, { key: 'hours', label: 'Hours paid', type: 'qty' },
+        { key: 'overtime', label: 'Overtime', type: 'money' }, { key: 'late', label: 'Late', type: 'money' }, { key: 'adjustments', label: 'Adjustments', type: 'money' }, { key: 'net', label: 'To pay', type: 'money' }, { key: 'paid', label: 'Paid' }],
+        rows: people, total: { name: 'Total', weeks: sum(people, 'weeks'), hours: sum(people, 'hours'), overtime: sum(people, 'overtime'), late: sum(people, 'late'), adjustments: sum(people, 'adjustments'), net: sum(people, 'net') } },
       { title: 'Attendance by site', columns: [{ key: 'site', label: 'Site' }, { key: 'people', label: 'People', type: 'qty' }, { key: 'present', label: 'Present', type: 'qty' }, { key: 'half', label: 'Half days', type: 'qty' },
         { key: 'absent', label: 'Absent', type: 'qty' }, { key: 'away', label: 'Sick / leave', type: 'qty' }, { key: 'worked', label: 'Days worked', type: 'qty' }],
         rows: att, total: { site: 'Total', present: sum(att, 'present'), half: sum(att, 'half'), absent: sum(att, 'absent'), away: sum(att, 'away'), worked: sum(att, 'worked') } },

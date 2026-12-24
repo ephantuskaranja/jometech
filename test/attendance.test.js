@@ -163,7 +163,7 @@ test('the day is filled in from the punches; the supervisor changes it, saves an
   let res = await post(supervisor, '/attendance', { site: home.id, day, action: 'confirm', row_employee: [otieno.id, kelvin.id], row_status: ['present', 'half'], row_note: ['', 'Left at lunch'] });
   const others = grid.filter((g) => ![otieno.id, kelvin.id].includes(g));
   if (others.length) {
-    assert.match((await supervisor.get(`/attendance?day=${day}&site=${home.id}`)).text, /Mark everyone before confirming/);
+    assert.match((await supervisor.get(`/attendance?day=${day}&site=${home.id}`)).text, /Mark everyone before locking the day/);
     res = await post(supervisor, '/attendance', { site: home.id, day, action: 'confirm', row_employee: grid, row_status: grid.map((g) => (g === kelvin.id ? 'half' : g === otieno.id ? 'present' : 'absent')), row_note: grid.map(() => '') });
   }
   assert.equal(res.status, 302);
@@ -175,7 +175,7 @@ test('the day is filled in from the punches; the supervisor changes it, saves an
 
   // Locked: no more changes until a manager reopens it.
   page = (await supervisor.get(`/attendance?day=${day}&site=${home.id}`)).text;
-  assert.match(page, /Confirmed by/);
+  assert.match(page, /Locked for payroll by/);
   assert.doesNotMatch(page, /Reopen to change it/, 'supervisors can’t reopen');
   await post(supervisor, '/attendance', { site: home.id, day, row_employee: [kelvin.id], row_status: ['present'] });
   assert.equal((await db('attendance_days').where({ employee_id: kelvin.id, day }).first()).status, 'half');

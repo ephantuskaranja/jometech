@@ -126,11 +126,11 @@ export async function companyDays(weekStart, trx = db) {
 async function requireConfirmed(trx, siteId, weekStart) {
   if (siteId === null) {
     const open = (await companyDays(weekStart, trx)).flatMap((s) => s.days.filter((d) => !d.confirmed && !d.closed).map((d) => `${s.name} ${d.day}`));
-    if (open.length) throw httpError(409, `Confirm every day of the week in Attendance first. Not confirmed yet: ${open.slice(0, 8).join(', ')}${open.length > 8 ? ` and ${open.length - 8} more` : ''}.`);
+    if (open.length) throw httpError(409, `Lock every day of the week for payroll in Attendance first. Not locked yet: ${open.slice(0, 8).join(', ')}${open.length > 8 ? ` and ${open.length - 8} more` : ''}.`);
     return;
   }
   const missing = (await confirmedDays(siteId, weekStart, trx)).filter((d) => !d.confirmed && !d.closed);
-  if (missing.length) throw httpError(409, `Confirm every day of the week in Attendance first. Not confirmed yet: ${missing.map((d) => d.day).join(', ')}.`);
+  if (missing.length) throw httpError(409, `Lock every day of the week for payroll in Attendance first. Not locked yet: ${missing.map((d) => d.day).join(', ')}.`);
   const others = await waitingOnOtherSites(siteId, weekStart, trx);
   if (others.length) throw httpError(409, `Some of your staff worked at another site. Waiting for it to confirm: ${others.map((o) => `${o.site_name} ${o.day}`).join(', ')}.`);
 }

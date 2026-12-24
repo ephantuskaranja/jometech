@@ -23,8 +23,12 @@
           <% if (canSeePay) { %><span class="jt-total-chip"><i class="bi bi-cash"></i>KES <%= fmt.money(p.total) %></span><% } %>
         </div>
       </div>
-      <% if (canManage) { %>
-        <div class="jt-page-actions"><a class="btn btn-outline-secondary" href="/payroll/<%= p.id %>/register.xlsx"><i class="bi bi-file-earmark-spreadsheet"></i>Register (Excel)</a></div>
+      <% if (canManage || canApprove) { %>
+        <%# The week's payroll (everyone's days and pay) to download: Excel at any stage, to check it; a stamped PDF once approved. %>
+        <div class="jt-page-actions">
+          <a class="btn btn-outline-secondary" href="/payroll/<%= p.id %>/register.xlsx"><i class="bi bi-file-earmark-spreadsheet"></i>Download Excel</a>
+          <% if (ready) { %><a class="btn btn-outline-secondary" href="/payroll/<%= p.id %>/register.pdf" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i>Download PDF</a><% } %>
+        </div>
       <% } %>
     </div>
   </div>
@@ -35,7 +39,7 @@
   <div class="card-body d-grid gap-3">
     <% if (p.status === 'draft' && p.recalc_needed) { %>
       <%# A day it was worked out from was reopened: locked from checking and approval until worked out again. %>
-      <div class="jt-warn-box"><i class="bi bi-exclamation-triangle"></i><span><%= p.recalc_needed %>. Once that day is confirmed again, tap <strong>Work it out again</strong>: until then this payroll can’t be checked or approved.</span></div>
+      <div class="jt-warn-box"><i class="bi bi-exclamation-triangle"></i><span><%= p.recalc_needed %>. Once that day is locked for payroll again, tap <strong>Work it out again</strong>: until then this payroll can’t be checked or approved.</span></div>
       <% if (canManage) { %>
         <form method="post" action="/payroll/<%= p.id %>/recalculate"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat"></i>Work it out again</button></form>
       <% } %>

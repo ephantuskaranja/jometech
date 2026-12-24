@@ -59,7 +59,7 @@ test('who can open payroll, and that every day must be confirmed first', async (
 
   const res = await post(manager, '/payroll', { week: WEEK });
   assert.equal(res.status, 302);
-  assert.match((await manager.get(res.headers.location)).text, new RegExp(`Not confirmed yet: ${hq.name} ${payDay}`), 'the site and its day still open');
+  assert.match((await manager.get(res.headers.location)).text, new RegExp(`Not locked yet: ${hq.name} ${payDay}`), 'the site and its day still open');
   assert.equal(await db('payrolls').where({ week_start: WEEK }).first(), undefined);
 });
 
@@ -107,6 +107,9 @@ test('adjustments need a reason; supervisors see the days and no money, and chec
   assert.doesNotMatch(page, /Advance 3 Mar/);
   assert.equal((await post(supervisor, `/payroll/${payrollId}/approve`)).status, 403);
   await supervisor.get(`/payroll/${payrollId}/register.xlsx`).expect(403);
+  await supervisor.get(`/payroll/${payrollId}/register.pdf`).expect(403);
+  assert.match((await manager.get(`/payroll/${payrollId}/register.pdf`).expect(409)).text, /The payroll PDF is ready once the payroll is approved/, 'no stamped PDF before approval');
+  assert.doesNotMatch((await manager.get(`/payroll/${payrollId}`)).text, /Download PDF/);
 
   res = await post(supervisor, `/payroll/${payrollId}/check`);
   assert.equal(res.status, 302);
@@ -172,7 +175,20 @@ test('payslips: a small PDF and an Excel file; the register; for managers only',
   const regCells = regBook.worksheets[0].getSheetValues().flat().map(String);
   assert.ok(regCells.includes('Test Payroll Painter'));
   assert.ok(regCells.includes('10700'), 'the total');
-  assert.match((await manager.get(`/payroll/${payrollId}`)).text, /Send on WhatsApp/);
+  const shown = (await manager.get(`/payroll/${payrollId}`)).text;
+  assert.match(shown, /Send on WhatsApp/);
+  assert.match(shown, new RegExp(`href="/payroll/${payrollId}/register\\.pdf"[^>]*>.*Download PDF`), 'approved: the payroll as a PDF too');
+  const regPdf = await binary(manager.get(`/payroll/${payrollId}/register.pdf`)).expect(200);
+  assert.equal(regPdf.body.subarray(0, 4).toString(), '%PDF');
+  assert.match(regPdf.headers['content-disposition'], /Payroll .+\.pdf/);
+  assert.doesNotMatch(regPdf.headers['content-disposition'], /not approved/);
+
+  // Reports → Labour: the month's payrolls with the approved register to download, and each person's pay.
+  const labour = (await manager.get('/reports/labour?month=2026-03').expect(200)).text;
+  assert.match(labour, new RegExp(`/payroll/${payrollId}/register\\.pdf`));
+  assert.match(labour, new RegExp(`/payroll/${payrollId}/register\\.xlsx`));
+  assert.match(labour, /Wages by person \(approved payrolls\)/);
+  assert.match(labour, /Test Payroll Welder[\s\S]*9,200\.00/);
 });
 
 test('paid one by one or all at once; then closed', async () => {

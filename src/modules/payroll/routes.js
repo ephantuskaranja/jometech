@@ -7,7 +7,7 @@ import { check, httpError, optionalText } from '../../core/validate.js';
 import { fileTitle } from '../../core/file-title.js';
 import { config } from '../../config.js';
 import * as payroll from './service.js';
-import { payslipPdf, payslipXlsx, registerXlsx } from './payslip-files.js';
+import { payslipPdf, payslipXlsx, registerPdf, registerXlsx } from './payslip-files.js';
 import { STATUSES as ATTENDANCE } from '../attendance/service.js';
 import { RULES, payRules, checkRules, saveRules, fullHours } from '../attendance/pay.js';
 
@@ -94,7 +94,7 @@ router.post('/payroll', manage, async (req, res) => {
   if (!week) throw httpError(400, 'Choose the week.');
   try {
     const { id, number } = await payroll.preparePayroll(null, week, req);
-    req.session.flash = { type: 'success', text: `${number} prepared from the confirmed attendance. Add any advances or allowances, then the supervisor checks the days.` };
+    req.session.flash = { type: 'success', text: `${number} prepared from the locked attendance. Add any advances or allowances, then the supervisor checks the days.` };
     res.redirect(`/payroll/${id}`);
   } catch (err) {
     if (!err.expose) throw err;
@@ -115,7 +115,7 @@ router.get('/payroll/:id', view, async (req, res) => {
 
 router.post('/payroll/:id/recalculate', manage, async (req, res) => {
   const p = await loadPayroll(req);
-  await act(req, res, () => payroll.recalculate(p.id, req), 'Worked out again from the confirmed attendance. Adjustments were kept.');
+  await act(req, res, () => payroll.recalculate(p.id, req), 'Worked out again from the locked attendance. Adjustments were kept.');
 });
 
 router.post('/payroll/:id/check', checker, async (req, res) => {
@@ -202,7 +202,17 @@ router.get('/payroll/:id/slips/:slip.xlsx', manage, async (req, res) => {
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment(`${slipName(p, slip)}.xlsx`).send(await payslipXlsx(p, slip, config.company));
 });
 
-router.get('/payroll/:id/register.xlsx', manage, async (req, res) => {
+// The week's register: Excel at any stage (to check a draft), PDF once approved, stamped. Approvers get both too.
+const registerName = (p, ext) => `Payroll ${p.number} ${p.site_name}${['draft', 'checked'].includes(p.status) ? ' (not approved)' : ''}.${ext}`.replace(/[\\/:*?"<>|]+/g, ' ');
+const registers = canAny('payroll.manage', 'payroll.approve');
+
+router.get('/payroll/:id/register.xlsx', registers, async (req, res) => {
   const p = await loadPayroll(req);
-  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment(`Payroll ${p.number} ${p.site_name}.xlsx`.replace(/[\\/:*?"<>|]+/g, ' ')).send(await registerXlsx(p, config.company));
+  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').attachment(registerName(p, 'xlsx')).send(await registerXlsx(p, config.company));
+});
+
+router.get('/payroll/:id/register.pdf', registers, async (req, res) => {
+  const p = await loadPayroll(req);
+  if (['draft', 'checked'].includes(p.status)) throw httpError(409, 'The payroll PDF is ready once the payroll is approved. Until then, download it as Excel to check it.');
+  res.type('application/pdf').attachment(registerName(p, 'pdf')).send(await registerPdf(p, config.company));
 });

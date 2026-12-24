@@ -339,7 +339,7 @@ export async function saveDay(siteId, day, rows, actor, { confirm = false } = {}
       saved++;
     }
     let confirmError = null;
-    if (confirm && problems.length) confirmError = 'Not confirmed: correct the highlighted hours first.';
+    if (confirm && problems.length) confirmError = 'Not locked: correct the highlighted hours first.';
     else if (confirm) {
       confirmError = await whyNotConfirmable(trx, siteId, day, grid);
       if (!confirmError) await trx('attendance_confirmations').insert({ site_id: siteId, day, confirmed_by: actor.user.id });
@@ -358,8 +358,8 @@ async function whyNotConfirmable(trx, siteId, day, grid) {
   const missing = grid.rows.filter((r) => !r.elsewhere && !marked.has(r.id)).map((r) => r.name);
   const noHours = await trx('attendance_days as a').join('employees as e', 'e.id', 'a.employee_id')
     .where({ 'a.site_id': siteId, 'a.day': day }).whereIn('a.status', [...WORKED]).whereNull('a.paid_hours').pluck('e.name');
-  if (missing.length) return `Mark everyone before confirming: ${someNames(missing)}.`;
-  if (noHours.length) return `Enter the paid hours before confirming (no clock-out): ${someNames(noHours)}.`;
+  if (missing.length) return `Mark everyone before locking the day: ${someNames(missing)}.`;
+  if (noHours.length) return `Enter the paid hours before locking the day (no clock-out): ${someNames(noHours)}.`;
   return null;
 }
 
@@ -414,7 +414,7 @@ export async function saveAllSites(sites, day, rows, actor, { confirm = false } 
     problems.push(...res.problems);
   }
   let confirmError = null;
-  if (confirm && problems.length) confirmError = 'Not confirmed: correct the highlighted hours first.';
+  if (confirm && problems.length) confirmError = 'Not locked: correct the highlighted hours first.';
   else if (confirm) {
     await db.transaction(async (trx) => {
       const waiting = before.sites.filter((x) => x.open);
@@ -423,7 +423,7 @@ export async function saveAllSites(sites, day, rows, actor, { confirm = false } 
         const why = await whyNotConfirmable(trx, s.site.id, day, await dayGrid(s.site.id, day));
         if (why) reasons.push(`${s.site.name}: ${why}`);
       }
-      if (reasons.length) { confirmError = `Not confirmed. ${reasons.join(' ')}`; return; }
+      if (reasons.length) { confirmError = `Not locked. ${reasons.join(' ')}`; return; }
       for (const s of waiting) {
         await trx('attendance_confirmations').insert({ site_id: s.site.id, day, confirmed_by: actor.user.id });
         await audit(trx, actor, { entity: 'attendance', id: s.site.id, action: 'attendance_confirmed', summary: `${day}: confirmed with every site` });

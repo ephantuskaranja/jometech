@@ -151,8 +151,8 @@ async function siteState(site, today) {
 function attendanceNotConfirmed(site, state) {
   if (!state.staff || state.confirmed) return null;
   const d = state.day;
-  return group('attendance', 'warn', 'calendar-check', 'Attendance not confirmed', [{
-    text: `${new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${day(d)} at ${site.name}`, sub: 'Check and confirm it, so payroll can use it', href: `/attendance?day=${d}&site=${site.id}`,
+  return group('attendance', 'warn', 'calendar-check', 'Attendance not locked for payroll', [{
+    text: `${new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${day(d)} at ${site.name}`, sub: 'Check it and lock it, so payroll can use it', href: `/attendance?day=${d}&site=${site.id}`,
   }], '/attendance');
 }
 
